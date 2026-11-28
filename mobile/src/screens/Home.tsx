@@ -8,6 +8,7 @@ import { useParametres } from "../settings";
 import { BadgeTeste, usePortefeuilleCible } from "./Portfolio";
 import { libelleSource } from "../fiabilite";
 import { EntrainerButton } from "./Relance";
+import { InfoHypotheseRendement, RatiosRisque } from "../ratios";
 
 const EURUSD_SECOURS = 1.08;
 
@@ -111,11 +112,10 @@ function Conseil({ go }: { go: (h: string) => void }) {
     <Card title="Portefeuille conseillé" class="tint-accent" right={<button class="link" onClick={() => go("#/portefeuille")}>Ouvrir ›</button>}>
       <p class="verdict" style={{ marginTop: 0 }}>Pour <b>{num(e.capital, 0)} €</b> sur <b>{h.label}</b> :
         {" "}{lignes.length} titres, risque <b>{pct(pt.volatilite, 0, false)}</b> par an{volIA ? ` (prévu, ${libelleSource(fiab.source)}, testé)` : ""},
-        rentabilité de long terme <b>{pct(pt.rendement, 1, false)}</b> par an (hypothèse).</p>
+        rentabilité de long terme <b>{pct(pt.rendement, 1, false)}</b> par an (hypothèse<InfoHypotheseRendement />).</p>
       <div class="stats">
         <Stat label="Volatilité" value={pct(pt.volatilite, 0, false)} sub={volIA ? <>prévue ({libelleSource(fiab.source)}) <BadgeTeste /></> : "historique 3 ans"} tone={toneOf("volatility", pt.volatilite)} />
-        <Stat label="Rentabilité pour 1 % de risque" value={<>{ratioPct(pt.rendement, pt.volatilite)}<Info>Pour chaque 1 % de risque (volatilité) supporté,
-          {" "}{num(pt.rendement / pt.volatilite, 2)} % de rentabilité de long terme par an (hypothèse CAPM). Plus c'est haut, mieux le risque est payé.</Info></>} tone={pt.rendement / pt.volatilite >= 0.6 ? "good" : "neutral"} />
+        <RatiosRisque rendement={pt.rendement} vol={pt.volatilite} />
       </div>
       <Verifier href="#/parametres/calculs/risque" />
     </Card>
