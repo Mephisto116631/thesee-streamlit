@@ -148,3 +148,12 @@ describe("seuil de rentabilité", () => {
     expect(seuilRentabilite(1000, 5, 5, 1, 0, 0).mois).toBeNull();
   });
 });
+
+import { sharpe } from "./format";
+describe("ratio de Sharpe", () => {
+  it("retire le taux sans risque avant de diviser par le risque", () => {
+    expect(sharpe(0.136, 0.15, 0.037)).toBeCloseTo(0.66, 2);     // exemple de l'appli
+    expect(sharpe(0.0435 + 0.05, 0.18, 0.0435)).toBeCloseTo(0.278, 3);   // S&P 500 dans les hypothèses (bêta 1)
+    expect(sharpe(0.03, 0.1, 0.04)).toBeLessThan(0);              // moins bien qu'un placement sans risque
+  });
+});

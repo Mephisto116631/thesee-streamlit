@@ -1964,3 +1964,16 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
 - **Avant** : l'explication n'apparaissait que si le curseur était dans la zone.
 - **Maintenant** : une légende permanente, avec un échantillon du motif hachuré, l'explique sous le curseur, avec les deux chiffres
   (risque le plus calme possible et limite correspondante).
+
+## 32. Ratio de Sharpe à côté de « Rentabilité pour 1 % de risque » (28/11/2026 ; affichage)
+- **Demande de l'utilisateur** : afficher les deux mesures, avec le taux sans risque, et expliquer l'hypothèse de rentabilité dans une bulle « i ».
+- **Rentabilité pour 1 % de risque** = rentabilité ÷ volatilité (inchangée). Simple à lire, mais elle ne retire pas ce que rapporte un placement
+  sans risque : elle flatte un peu les portefeuilles calmes.
+- **Ratio de Sharpe** = (rentabilité − taux sans risque) ÷ volatilité. C'est la mesure de référence.
+  - Le taux est celui des Paramètres : par défaut le taux du Trésor américain à 3 mois, publié par le serveur (§ 2.1). La bulle donne le calcul
+    chiffré et l'origine du taux.
+  - **Repère** : le S&P 500 dans les mêmes hypothèses (bêta 1) a un Sharpe = prime de risque ÷ 18 % ≈ 0,28.
+- **Bulle « i » de la rentabilité de long terme** : 90 % CAPM (taux sans risque + bêta × prime 5 %) et 10 % de rendement des 3 dernières années,
+  avec les valeurs réglées. C'est une hypothèse, pas une prévision (§ 29).
+- **Où** : l'Accueil (portefeuille conseillé) et le Portefeuille (grille 2 × 2). Les tableaux de backtest gardent la mesure simple : le taux
+  sans risque a varié sur la période.

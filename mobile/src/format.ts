@@ -40,3 +40,5 @@ export const pb = (v: number | null | undefined) =>
   v === null || v === undefined || Number.isNaN(v) ? "—" : `${(v / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2, minimumFractionDigits: 2 })} %`;
 /** Rentabilité obtenue pour 1 % de risque (volatilité) : 12 % de rendement pour 15 % de risque -> « 0,80 % ». Plus haut = mieux. */
 export const ratioPct = (rendement: number, vol: number) => `${num(rendement / Math.max(vol, 1e-9), 2)} %`;
+/** Ratio de Sharpe : (rentabilité − taux sans risque) ÷ volatilité. Ce que le risque rapporte en plus d'un placement sans risque. */
+export const sharpe = (rendement: number, vol: number, rf: number) => (rendement - rf) / Math.max(vol, 1e-9);

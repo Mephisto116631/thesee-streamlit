@@ -11,6 +11,7 @@ import { MonteCarlo } from "./MonteCarlo";
 import { PlanAchat } from "./PlanAchat";
 import { FaceAuxChocs, type UniversJour } from "./FaceAuxChocs";
 import { EntrainerButton } from "./Relance";
+import { InfoHypotheseRendement, RatiosRisque } from "../ratios";
 
 const KEY = "thesee:objectif:v1";
 // Hold : horizons de 6 mois et plus (en dessous, c'est le mode court terme)
@@ -182,15 +183,11 @@ export function Portfolio() {
                 : <>{pct(e.cible, 0, false)} par an n'est pas atteignable (20 % au plus par titre) : voici donc <b>le plus rentable possible</b>,
                   à {pct(choix.max, 1, false)} par an (hypothèse).</>}</p>
             )}
-            <div class="stats">
+            <div class="stats stats-2">
               <Stat label="Titres" value={String(lignes.length)} sub={`${num(e.capital, 0)} € investis`} />
-              <Stat label={<>Rentabilité de long terme<Info>Hypothèse, pas une prévision : la récompense moyenne du risque sur longue
-                période (modèle CAPM, Capital Asset Pricing Model : taux sans risque + bêta × prime de risque). Aucun modèle testé ne
-                prévoit les rendements de façon fiable. Réglable dans les Paramètres.</Info></>}
-                value={`${pct(choix.point.rendement, 1, false)}/an`} sub="hypothèse" />
-              <Stat label="Rentabilité pour 1 % de risque" value={<>{ratioPct(choix.point.rendement, choix.point.volatilite)}<Info>
-                Pour chaque 1 % de risque (volatilité) supporté, {num(choix.point.rendement / choix.point.volatilite, 2)} % de rentabilité de long terme par an (hypothèse).
-                Plus c'est haut, mieux le risque est payé.</Info></>} />
+              <Stat label={<>Rentabilité de long terme<InfoHypotheseRendement /></>}
+                value={`${pct(choix.point.rendement, 1, false)}/an`.replace(" ", "\u00a0")} sub="hypothèse" />
+              <RatiosRisque rendement={choix.point.rendement} vol={choix.point.volatilite} />
             </div>
             <JaugeRisque vol={choix.point.volatilite} source={volIA ? nomPrev : "historique 3 ans"} teste={volIA} />
             {maxAuRisque != null && (
