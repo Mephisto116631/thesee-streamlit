@@ -1956,3 +1956,11 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
   - après un calcul : **compte à rebours** avant de pouvoir relancer (10 min, « 6:38 »), en gris ;
   - au repos : l'icône. Un toucher demande confirmation, puis lance le calcul.
 - **Inchangé** : il faut être connecté (onglet Positions) ; la barre de progression en haut de l'écran donne toujours l'étape et le pourcentage.
+
+## 31. Légende de la zone hachurée du curseur « Je limite le risque » (28/11/2026 ; affichage)
+- **Question de l'utilisateur** : à quoi correspond la barre hachurée sous le curseur ?
+- **Sens** : les limites trop basses pour les titres retenus. Le portefeuille le plus calme possible a un risque `volMin`. Comme l'appli vise
+  la limite × marge (§ 25), toute limite sous `volMin / marge` donne le même portefeuille.
+- **Avant** : l'explication n'apparaissait que si le curseur était dans la zone.
+- **Maintenant** : une légende permanente, avec un échantillon du motif hachuré, l'explique sous le curseur, avec les deux chiffres
+  (risque le plus calme possible et limite correspondante).
