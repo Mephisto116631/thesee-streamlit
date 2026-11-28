@@ -142,10 +142,15 @@ export function Portfolio() {
               onInput={(ev) => maj({ volMax: Number((ev.target as HTMLInputElement).value) })} />
             <Reperes min={0.08} max={0.35} repere={0.18} texte="S&P 500 ≈ 18 %" gauche="calme" droite="agité"
               zoneMin={volMin != null ? volMin / margeInfo.m : undefined} />
-            {volMin != null && e.volMax < volMin / margeInfo.m && (
+            {volMin != null && volMin / margeInfo.m > 0.08 && (e.volMax < volMin / margeInfo.m ? (
               <p class="hint">Le plus calme possible avec ces titres : <b>{pct(volMin, 0, false)}</b>. Sous {pct(volMin / margeInfo.m, 0, false)}
-                {" "}(zone grisée), baisser la limite ne change plus rien : l'appli garde ce portefeuille.</p>
-            )}
+                {" "}(zone hachurée), baisser la limite ne change plus rien : l'appli garde ce portefeuille.</p>
+            ) : (
+              <p class="hint legende-hors"><span class="echantillon-hors" aria-hidden="true" />
+                Zone hachurée : limites trop basses pour ces titres. Le portefeuille le plus calme possible a un risque de {pct(volMin, 0, false)}{"\u00a0;"}
+                avec la marge de prudence, cela correspond à une limite de {pct(volMin / margeInfo.m, 0, false)}. En dessous, baisser le curseur
+                ne change plus rien.</p>
+            ))}
             {choix && <MontantsObjectif capital={e.capital} point={choix.point} />}
             {margeInfo.connue ? (
               <p class="hint">L'appli vise <b>{pct(e.volMax * margeInfo.m, 1, false)}</b> pour tenir ta limite de {pct(e.volMax, 0, false)}
