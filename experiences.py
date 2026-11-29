@@ -26,6 +26,7 @@ import modele_regime as mreg
 import modele_cnn as mcnn
 import examen_risque as ex
 import audit_modeles as am
+import monte_carlo_verif as mcv
 import universe
 from publish import _clean
 
@@ -119,6 +120,8 @@ EXPERIENCES_EXAMEN = {
     "examen_ia_informee": "IA plus informée (+ volatilités 1 jour, 1 semaine, 1 mois, part baissière) contre l'IA actuelle sur l'ordre des titres, placebo (§ 4.24)",
     "examen_har_protege": "HAR relatif protégé en crise (le plus élevé du relatif et de HAR quand v22 > 2 × risque habituel) contre HAR (§ 4.25)",
     "examen_ia_climat": "IA + climat de marché (log VIX, VIX / sa moyenne 1 an) contre l'IA actuelle sur l'ordre des titres, placebo VIX décalé d'un an (§ 4.26)",
+    "examen_monte_carlo": "Le Monte Carlo de l'appli dit-il vrai ? Couverture des bandes 5-95 % et 25-75 % à 6 mois, 1 an, 3 ans ; "
+                          "versions A (actuelle), B (long historique par blocs), C (volatilité variable) (§ 4.33)",
 }
 DEBUT_EXAMEN = "1998-01-01"
 
@@ -443,6 +446,25 @@ def _examen_asymetrie(ctx: Contexte, nom: str):
     _inserer(cli, lot, nom, v, c, ic=a.get("ecart"), t=a.get("t"), seuil=2.0, n_essais=ex.N_ESSAIS_ASYM)
 
 
+def _examen_monte_carlo(ctx: Contexte, nom: str):
+    """§ 4.33 : couverture des bandes du Monte Carlo sur le backtest (source hybride), et règle d'adoption."""
+    portefeuilles = {"sharpe_max": None, "risque_15": 0.15}
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut="2006-01-01", base="sp500", variantes=["hybride"],
+                      secteurs=ctx.secteurs, portefeuilles=portefeuilles, garder_poids=True)
+    px = mh.cours_ajustes(ctx.raw)   # rentabilités réalisées, dividendes compris (§ 4.28)
+    c = {"portefeuilles": {p: mcv.verifier(res, px, p) for p in portefeuilles}}
+    cov = {}
+    for v in mcv.VERSIONS:
+        vals = [c["portefeuilles"][p]["versions"][v]["1a"].get("couverture_90") for p in portefeuilles]
+        vals = [x for x in vals if x is not None]
+        cov[v] = sum(vals) / len(vals) if vals else None
+    c["couverture_90_1a"] = cov
+    c["decision"] = mcv.decision(cov)
+    d = c["decision"]
+    _inserer(ctx.cli, ctx.lot, nom, f"{d['adoptee']} : {d['raison']}", c, ic=cov.get("A_actuelle"), n_essais=0)
+    print(f"[LABO] examen_monte_carlo : couverture 90 % à 1 an {cov} -> {d}")
+
+
 def calculer_marges(raw: pd.DataFrame, symboles, compo, secteurs) -> tuple[dict, bool]:
     """Marges de « Je limite le risque » apprises sur le backtest (§ 7.4) : (diagnostics, règle 3 tenue)."""
     tous = {**bt.PORTEFEUILLES, **bt.PORTEFEUILLES_RISQUE}
@@ -634,6 +656,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_placebo": (_examen_placebo, False),
     "examen_sensibilite": (_examen_sensibilite, False),
     "examen_midcap": (_examen_midcap, False),
+    "examen_monte_carlo": (_examen_monte_carlo, False),
     "examen_hybride": (_examen_hybride, True),
     "examen_ia_contre_har": (_examen_ia_contre_har, True),
     "examen_xgb_niveau": (_examen_xgb_niveau, False),

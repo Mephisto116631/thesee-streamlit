@@ -1138,6 +1138,36 @@ proposées, et une décomposition pour savoir d'où viendrait un gain.
 - **Effet attendu** (calculé au § 27) : une seule variante change, « IA de volatilité avec les comptes SEC, 1 an », qui n'est pas publiée.
   Rien de visible dans l'appli. Le garde-fou de publication de l'IA de risque lit toujours le verdict de `risque_volatilite` à 6 mois.
 
+
+### 4.33 Le Monte Carlo de l'appli dit-il vrai ? Vérification et deux corrections (protocole écrit le 29/11/2026, AVANT tout code ; réglage d'un outil, aucun essai de prévision)
+- **Origine** : question de l'utilisateur sur les processus stochastiques (Heston, Merton). Deux défauts possibles du Monte Carlo de l'appli :
+  - la volatilité est **fixe** sur toute la durée, alors qu'en réalité les périodes agitées durent (idée de Heston) ;
+  - il tire ses journées dans la **seule dernière année** : si elle a été calme, les krachs n'y figurent pas (idée de Merton).
+- **Mesure** : backtest de l'appli depuis 2006, source « hybride », portefeuilles « meilleur ratio » et « limite 15 % », révisés toutes les
+  4 semaines, rentabilités dividendes compris.
+  - À chaque date, le portefeuille est gardé tel quel. On simule 1 000 trajectoires **comme l'appli** et on note où tombe le résultat réel
+    parmi les trajectoires (rang entre 0 et 1).
+  - Horizons : **6 mois, 1 an, 3 ans**.
+  - Si le Monte Carlo dit vrai, le résultat réel tombe dans la bande 5 %-95 % **90 % du temps**, et dans la bande 25 %-75 % 50 % du temps.
+- **Trois versions, fixées ici** (même tendance : la rentabilité de long terme supposée ; même volatilité visée : le risque prévu) :
+  - **A, actuelle** : journées tirées au hasard dans la dernière année du portefeuille, recentrées et ramenées au risque prévu ;
+  - **B, long historique par blocs** : blocs de 21 jours consécutifs tirés dans tout l'historique du portefeuille disponible à la date
+    (krachs compris, avec leurs enchaînements), ramenés en moyenne au risque prévu ;
+  - **C, volatilité variable** (type GJR-GARCH, simulation historique filtrée) :
+    - variance du jour = ω + 0,03 × choc² + 0,09 × choc² si le choc est une baisse + 0,90 × variance de la veille ;
+    - variance de long terme = risque prévu² ; départ à ce niveau ;
+    - chocs tirés dans la dernière année, standardisés ;
+    - paramètres **fixés, pas ajustés** : persistance 0,975, effet de levier (les baisses font monter la volatilité, comme le ρ de Heston).
+- **Règle de décision, fixée AVANT le calcul** (critère principal : bande 5 %-95 % à **1 an**, moyenne des deux portefeuilles) :
+  - si A est déjà entre 85 % et 95 %, **A reste** ;
+  - sinon, on adopte la version (B ou C) qui rapproche le plus la couverture de 90 %, à condition de gagner **au moins 5 points**. À écart égal,
+    B, plus simple ;
+  - sinon, A reste, et l'appli signale que la bande est trop étroite (ou trop large) de tant de points.
+- **Constats rapportés** : couvertures 90 % et 50 % pour les trois horizons, part des résultats sous la bande (trop optimiste) et au-dessus,
+  nombre de dates et nombre de périodes indépendantes (dates qui se chevauchent).
+- **Si une version est adoptée** : elle est portée dans l'appli par une PR séparée, documentée. Ce calcul n'écrit rien dans l'appli.
+- **Résultats** : § 33.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
@@ -1977,3 +2007,37 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
   avec les valeurs réglées. C'est une hypothèse, pas une prévision (§ 29).
 - **Où** : l'Accueil (portefeuille conseillé) et le Portefeuille (grille 2 × 2). Les tableaux de backtest gardent la mesure simple : le taux
   sans risque a varié sur la période.
+
+---
+
+## 33. Résultat de la vérification du Monte Carlo (§ 4.33 ; lot du 29/11/2026 21:41 UTC, run n° 80, PR #55)
+
+### 33.1 Couverture de la bande 5 %-95 % (attendu : 90 %), backtest hybride 2006-2026
+| Version | Horizon | « Meilleur ratio » | « Limite 15 % » | Sous la bande (attendu 5 %) | Au-dessus (attendu 5 %) |
+|---|---|---|---|---|---|
+| **A, actuelle** | 6 mois | 88 % | 87 % | 6 % | 5-7 % |
+| **A, actuelle** | **1 an** | **84 %** | **84 %** | **4-5 %** | **11-12 %** |
+| **A, actuelle** | 3 ans | 73 % | 77 % | 0-3 % | 23 % |
+| B, long historique par blocs | 1 an | 79 % | 79 % | 5-6 % | 15-16 % |
+| C, volatilité variable | 1 an | 81 % | 78 % | 4-5 % | 15-17 % |
+
+- Environ 250 dates mensuelles, mais qui se chevauchent : environ **20 périodes indépendantes à 1 an**, 41 à 6 mois et 6 seulement à 3 ans.
+- Rang moyen du résultat réel parmi les trajectoires : 0,56-0,58 à 6 mois, 0,60-0,62 à 1 an, 0,68-0,76 à 3 ans. Un Monte Carlo juste donnerait 0,50.
+
+### 33.2 Décision (règle du § 4.33)
+- A couvre 84 % à 1 an, juste sous la zone 85-95 %. B et C font **moins bien** (79-80 %), donc aucune ne gagne 5 points : **A reste**.
+- Signal prévu par la règle : bande **trop étroite d'environ 6 points** à 1 an. Il est affiché dans l'appli, sous le Monte Carlo.
+
+### 33.3 Lecture
+- **Le mauvais cas est fiable** : le résultat réel n'est tombé sous la borne « défavorable 5 % » que 4 à 5 % du temps à 1 an, et 0 à 3 % à 3 ans.
+  Ce qui compte le plus pour la prudence est donc respecté.
+- **Les écarts sont des bonnes surprises** : le résultat réel a souvent **dépassé** la borne « favorable 95 % » (11-12 % du temps à 1 an,
+  23 % à 3 ans). Le problème n'est pas la largeur des queues (risque), mais le **centre** : l'hypothèse de rentabilité (CAPM, prime 5 %) a été
+  plus basse que ce qu'ont donné les marchés américains de 2006 à 2026, une période très favorable.
+- **Pourquoi B et C font moins bien** : elles ajoutent des krachs et une volatilité qui monte après les baisses. Cela élargit surtout le **bas**
+  de la distribution et abaisse la médiane. Or les écarts étaient en haut : elles corrigent un défaut que le Monte Carlo n'avait pas.
+- **Prudence statistique** : avec environ 20 périodes indépendantes, l'incertitude sur une couverture de 90 % est d'environ ±7 points.
+  84 % n'est donc **pas significativement** différent de 90 %. Et cette période n'est qu'**un seul** passé possible : une décennie plate
+  donnerait l'inverse.
+- **Conséquence** : on ne change ni le Monte Carlo ni l'hypothèse de rentabilité. Relever la prime de risque pour coller à 2006-2026 serait
+  ajuster l'hypothèse sur le passé, ce que la clôture du § 29 exclut.
