@@ -2007,3 +2007,37 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
   avec les valeurs réglées. C'est une hypothèse, pas une prévision (§ 29).
 - **Où** : l'Accueil (portefeuille conseillé) et le Portefeuille (grille 2 × 2). Les tableaux de backtest gardent la mesure simple : le taux
   sans risque a varié sur la période.
+
+---
+
+## 33. Résultat de la vérification du Monte Carlo (§ 4.33 ; lot du 29/11/2026 21:41 UTC, run n° 80, PR #55)
+
+### 33.1 Couverture de la bande 5 %-95 % (attendu : 90 %), backtest hybride 2006-2026
+| Version | Horizon | « Meilleur ratio » | « Limite 15 % » | Sous la bande (attendu 5 %) | Au-dessus (attendu 5 %) |
+|---|---|---|---|---|---|
+| **A, actuelle** | 6 mois | 88 % | 87 % | 6 % | 5-7 % |
+| **A, actuelle** | **1 an** | **84 %** | **84 %** | **4-5 %** | **11-12 %** |
+| **A, actuelle** | 3 ans | 73 % | 77 % | 0-3 % | 23 % |
+| B, long historique par blocs | 1 an | 79 % | 79 % | 5-6 % | 15-16 % |
+| C, volatilité variable | 1 an | 81 % | 78 % | 4-5 % | 15-17 % |
+
+- Environ 250 dates mensuelles, mais qui se chevauchent : environ **20 périodes indépendantes à 1 an**, 41 à 6 mois et 6 seulement à 3 ans.
+- Rang moyen du résultat réel parmi les trajectoires : 0,56-0,58 à 6 mois, 0,60-0,62 à 1 an, 0,68-0,76 à 3 ans. Un Monte Carlo juste donnerait 0,50.
+
+### 33.2 Décision (règle du § 4.33)
+- A couvre 84 % à 1 an, juste sous la zone 85-95 %. B et C font **moins bien** (79-80 %), donc aucune ne gagne 5 points : **A reste**.
+- Signal prévu par la règle : bande **trop étroite d'environ 6 points** à 1 an. Il est affiché dans l'appli, sous le Monte Carlo.
+
+### 33.3 Lecture
+- **Le mauvais cas est fiable** : le résultat réel n'est tombé sous la borne « défavorable 5 % » que 4 à 5 % du temps à 1 an, et 0 à 3 % à 3 ans.
+  Ce qui compte le plus pour la prudence est donc respecté.
+- **Les écarts sont des bonnes surprises** : le résultat réel a souvent **dépassé** la borne « favorable 95 % » (11-12 % du temps à 1 an,
+  23 % à 3 ans). Le problème n'est pas la largeur des queues (risque), mais le **centre** : l'hypothèse de rentabilité (CAPM, prime 5 %) a été
+  plus basse que ce qu'ont donné les marchés américains de 2006 à 2026, une période très favorable.
+- **Pourquoi B et C font moins bien** : elles ajoutent des krachs et une volatilité qui monte après les baisses. Cela élargit surtout le **bas**
+  de la distribution et abaisse la médiane. Or les écarts étaient en haut : elles corrigent un défaut que le Monte Carlo n'avait pas.
+- **Prudence statistique** : avec environ 20 périodes indépendantes, l'incertitude sur une couverture de 90 % est d'environ ±7 points.
+  84 % n'est donc **pas significativement** différent de 90 %. Et cette période n'est qu'**un seul** passé possible : une décennie plate
+  donnerait l'inverse.
+- **Conséquence** : on ne change ni le Monte Carlo ni l'hypothèse de rentabilité. Relever la prime de risque pour coller à 2006-2026 serait
+  ajuster l'hypothèse sur le passé, ce que la clôture du § 29 exclut.

@@ -138,6 +138,10 @@ export function MonteCarlo({ lignes, capital, annees, volCible, source, rendemen
         {rendement != null && <>, autour de la rentabilité de long terme ({pct(rendement, 1, false)}/an, hypothèse)</>}.
         On garde la <b>forme</b> des journées réelles (krachs, séries de baisses), pas leur tendance : il ne prédit pas le marché, il montre l'éventail des résultats possibles.
         Les probabilités affichées dépendent de cette hypothèse de rentabilité ; leur <b>dispersion</b> vient du risque, qui, lui, se prévoit.</p>
+      <p class="hint"><b>Vérifié sur le passé</b> (portefeuilles de l'appli, 2006-2026) : à 1 an, le résultat réel est tombé dans la bande
+        5-95 % <b>84 % du temps</b> au lieu de 90 %, une bande un peu trop étroite. Le <b>mauvais cas a été respecté</b> (résultat sous la bande
+        4 à 5 % du temps) ; les écarts étaient surtout de <b>bonnes surprises</b> (au-dessus de la bande 11 % du temps), car ces années ont
+        rapporté plus que l'hypothèse. À 3 ans, la bande est encore plus étroite vers le haut.</p>
     </>
   );
 }
