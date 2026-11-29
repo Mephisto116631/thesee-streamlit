@@ -1138,6 +1138,36 @@ proposées, et une décomposition pour savoir d'où viendrait un gain.
 - **Effet attendu** (calculé au § 27) : une seule variante change, « IA de volatilité avec les comptes SEC, 1 an », qui n'est pas publiée.
   Rien de visible dans l'appli. Le garde-fou de publication de l'IA de risque lit toujours le verdict de `risque_volatilite` à 6 mois.
 
+
+### 4.33 Le Monte Carlo de l'appli dit-il vrai ? Vérification et deux corrections (protocole écrit le 29/11/2026, AVANT tout code ; réglage d'un outil, aucun essai de prévision)
+- **Origine** : question de l'utilisateur sur les processus stochastiques (Heston, Merton). Deux défauts possibles du Monte Carlo de l'appli :
+  - la volatilité est **fixe** sur toute la durée, alors qu'en réalité les périodes agitées durent (idée de Heston) ;
+  - il tire ses journées dans la **seule dernière année** : si elle a été calme, les krachs n'y figurent pas (idée de Merton).
+- **Mesure** : backtest de l'appli depuis 2006, source « hybride », portefeuilles « meilleur ratio » et « limite 15 % », révisés toutes les
+  4 semaines, rentabilités dividendes compris.
+  - À chaque date, le portefeuille est gardé tel quel. On simule 1 000 trajectoires **comme l'appli** et on note où tombe le résultat réel
+    parmi les trajectoires (rang entre 0 et 1).
+  - Horizons : **6 mois, 1 an, 3 ans**.
+  - Si le Monte Carlo dit vrai, le résultat réel tombe dans la bande 5 %-95 % **90 % du temps**, et dans la bande 25 %-75 % 50 % du temps.
+- **Trois versions, fixées ici** (même tendance : la rentabilité de long terme supposée ; même volatilité visée : le risque prévu) :
+  - **A, actuelle** : journées tirées au hasard dans la dernière année du portefeuille, recentrées et ramenées au risque prévu ;
+  - **B, long historique par blocs** : blocs de 21 jours consécutifs tirés dans tout l'historique du portefeuille disponible à la date
+    (krachs compris, avec leurs enchaînements), ramenés en moyenne au risque prévu ;
+  - **C, volatilité variable** (type GJR-GARCH, simulation historique filtrée) :
+    - variance du jour = ω + 0,03 × choc² + 0,09 × choc² si le choc est une baisse + 0,90 × variance de la veille ;
+    - variance de long terme = risque prévu² ; départ à ce niveau ;
+    - chocs tirés dans la dernière année, standardisés ;
+    - paramètres **fixés, pas ajustés** : persistance 0,975, effet de levier (les baisses font monter la volatilité, comme le ρ de Heston).
+- **Règle de décision, fixée AVANT le calcul** (critère principal : bande 5 %-95 % à **1 an**, moyenne des deux portefeuilles) :
+  - si A est déjà entre 85 % et 95 %, **A reste** ;
+  - sinon, on adopte la version (B ou C) qui rapproche le plus la couverture de 90 %, à condition de gagner **au moins 5 points**. À écart égal,
+    B, plus simple ;
+  - sinon, A reste, et l'appli signale que la bande est trop étroite (ou trop large) de tant de points.
+- **Constats rapportés** : couvertures 90 % et 50 % pour les trois horizons, part des résultats sous la bande (trop optimiste) et au-dessus,
+  nombre de dates et nombre de périodes indépendantes (dates qui se chevauchent).
+- **Si une version est adoptée** : elle est portée dans l'appli par une PR séparée, documentée. Ce calcul n'écrit rien dans l'appli.
+- **Résultats** : § 33.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
