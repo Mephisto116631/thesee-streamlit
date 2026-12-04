@@ -46,6 +46,19 @@ export function choisirPointRisque(frontiere: PointFrontiere[], volMax: number) 
 }
 
 // ---------------------------------------------------------------------------
+// Poche sans risque (docs/METHODE.md § 4.34) : quand le risque visé est sous le portefeuille d'actions le plus calme,
+// une part x = risque visé / risque le plus calme va en actions, le reste dans une poche sans risque en euros.
+// ---------------------------------------------------------------------------
+export interface Melange { partActions: number; volatilite: number; rendement: number }
+
+export function melangePoche(actions: { volatilite: number; rendement: number }, volVisee: number, active: boolean,
+                             rendementPoche: number): Melange {
+  const x = active && actions.volatilite > 0 && volVisee < actions.volatilite
+    ? Math.max(0, Math.min(1, volVisee / actions.volatilite)) : 1;
+  return { partActions: x, volatilite: x * actions.volatilite, rendement: x * actions.rendement + (1 - x) * rendementPoche };
+}
+
+// ---------------------------------------------------------------------------
 // Projection à l'horizon (rendements composés, écarts Student à 5 degrés) : fourchette et probabilités.
 // ---------------------------------------------------------------------------
 function erf(x: number) { // Abramowitz-Stegun 7.1.26, précision ~1e-7

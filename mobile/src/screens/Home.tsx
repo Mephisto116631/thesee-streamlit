@@ -105,13 +105,14 @@ function MonArgent({ go }: { go: (h: string) => void }) {
 
 /** Ce que conseille l'appli pour mon objectif. */
 function Conseil({ go }: { go: (h: string) => void }) {
-  const { e, h, choix, lignes, volIA, fiab } = usePortefeuilleCible();
-  if (!choix) return null;
-  const pt = choix.point;
+  const { e, h, choix, lignes, volIA, fiab, melange } = usePortefeuilleCible();
+  if (!choix || !melange) return null;
+  const pt = melange;   // poche sans risque comprise (METHODE § 4.34)
+  const poche = melange.partActions < 1;
   return (
     <Card title="Portefeuille conseillé" class="tint-accent" right={<button class="link" onClick={() => go("#/portefeuille")}>Ouvrir ›</button>}>
       <p class="verdict" style={{ marginTop: 0 }}>Pour <b>{num(e.capital, 0)} €</b> sur <b>{h.label}</b> :
-        {" "}{lignes.length} titres, risque <b>{pct(pt.volatilite, 0, false)}</b> par an{volIA ? ` (prévu, ${libelleSource(fiab.source)}, testé)` : ""},
+        {" "}{lignes.length} titres{poche ? ` (${pct(melange.partActions, 0, false)} en actions, le reste dans une poche sans risque)` : ""}, risque <b>{pct(pt.volatilite, 0, false)}</b> par an{volIA ? ` (prévu, ${libelleSource(fiab.source)}, testé)` : ""},
         rentabilité de long terme <b>{pct(pt.rendement, 1, false)}</b> par an (hypothèse<InfoHypotheseRendement />).</p>
       <div class="stats">
         <Stat label="Volatilité" value={pct(pt.volatilite, 0, false)} sub={volIA ? <>prévue ({libelleSource(fiab.source)}) <BadgeTeste /></> : "historique 3 ans"} tone={toneOf("volatility", pt.volatilite)} />

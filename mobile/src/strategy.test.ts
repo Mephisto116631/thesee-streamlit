@@ -157,3 +157,20 @@ describe("ratio de Sharpe", () => {
     expect(sharpe(0.03, 0.1, 0.04)).toBeLessThan(0);              // moins bien qu'un placement sans risque
   });
 });
+
+import { melangePoche } from "./strategy";
+describe("poche sans risque (METHODE § 4.34)", () => {
+  const actions = { volatilite: 0.11, rendement: 0.08 };
+  it("rien ne change si la limite est atteignable en actions", () => {
+    expect(melangePoche(actions, 0.12, true, 0.02)).toEqual({ partActions: 1, volatilite: 0.11, rendement: 0.08 });
+  });
+  it("sous le plus calme : part en actions = risque visé / risque des actions, la poche ne bouge pas", () => {
+    const m = melangePoche(actions, 0.066, true, 0.02);
+    expect(m.partActions).toBeCloseTo(0.6, 6);
+    expect(m.volatilite).toBeCloseTo(0.066, 6);
+    expect(m.rendement).toBeCloseTo(0.6 * 0.08 + 0.4 * 0.02, 6);
+  });
+  it("désactivée : 100 % actions", () => {
+    expect(melangePoche(actions, 0.05, false, 0.02).partActions).toBe(1);
+  });
+});

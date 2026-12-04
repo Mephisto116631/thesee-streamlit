@@ -1168,6 +1168,29 @@ proposées, et une décomposition pour savoir d'où viendrait un gain.
 - **Si une version est adoptée** : elle est portée dans l'appli par une PR séparée, documentée. Ce calcul n'écrit rien dans l'appli.
 - **Résultats** : § 33.
 
+
+### 4.34 Poche sans risque dans « Je limite le risque » (écrit le 04/12/2026, AVANT le code ; règle de construction, aucun essai)
+- **Constat** : 100 % du montant va en actions. Avec 12 titres au plus, le portefeuille le plus calme possible a un risque d'environ 11 %, ce qui
+  correspond à une limite d'environ 16 % avec la marge (zone hachurée, § 31). En dessous, l'appli ne pouvait plus rien faire.
+- **Règle** (séparation de Tobin, appliquée seulement là où elle manque) : en mode « Je limite le risque », si le risque visé (limite × marge)
+  est **sous** celui du portefeuille d'actions le plus calme (σ_min), l'appli place :
+  - la part x = risque visé ÷ σ_min dans ce portefeuille d'actions le plus calme ;
+  - le reste (1 − x) dans une **poche sans risque en euros** (livret A, fonds euros, ETF monétaire), au rendement r_poche.
+- **Pourquoi le portefeuille le plus calme, et pas celui au meilleur ratio** : il ne dépend que du risque, qui se prévoit (§ 24), et non de
+  l'hypothèse de rentabilité (§ 29). La théorie mélangerait le portefeuille au meilleur ratio, mais ce ratio repose sur la rentabilité supposée.
+- **Mélange** : risque = x × σ_min (la poche ne bouge pas) ; rentabilité = x × μ_min + (1 − x) × r_poche.
+- **Marge** : le risque réel du mélange vaut exactement x fois celui du portefeuille d'actions. Le rapport risque réel ÷ risque prévu est donc le
+  même, et la marge apprise (§ 25) s'applique telle quelle. Pas de nouveau test : c'est une identité.
+- **Réglages** (Paramètres) :
+  - poche activée par défaut, désactivable ;
+  - r_poche = 2 % par an par défaut (ordre de grandeur du livret A et des fonds monétaires en euros fin 2026), modifiable.
+- **Affichage** :
+  - part en actions et montant de la poche ;
+  - le plan d'achat ne porte que sur la part en actions ;
+  - risque, rentabilité, ratios, projection et Monte Carlo portent sur le **mélange** ;
+  - la zone hachurée devient « une poche sans risque complète les actions ».
+- **Hors champ pour l'instant** : le mode « Je vise une rentabilité » (cibles basses rares) et le risque de change euro-dollar (étape suivante).
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
@@ -2041,3 +2064,11 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
   donnerait l'inverse.
 - **Conséquence** : on ne change ni le Monte Carlo ni l'hypothèse de rentabilité. Relever la prime de risque pour coller à 2006-2026 serait
   ajuster l'hypothèse sur le passé, ce que la clôture du § 29 exclut.
+
+## 34. Poche sans risque en service (04/12/2026 ; § 4.34)
+- **Vérifié avec les vraies données** (portefeuille du 19 nov. 2026, 1 000 €, limite 10 %, mesure historique 3 ans) :
+  - le portefeuille d'actions le plus calme est à 9 % ; la limite de 10 % avec la marge vise environ 8 % ;
+  - l'appli place donc **89 % en actions (888 €)** et **11 % (112 €) dans la poche** ; risque du mélange 8 %, rentabilité supposée 6,6 %/an ;
+  - le plan d'achat, les montants par titre et les crises rejouées portent sur les 888 € en actions ; la projection et le Monte Carlo
+    portent sur les 1 000 €.
+- **Réglages** : Paramètres › « Comment je construis le portefeuille ? » (poche activée par défaut, rendement 2 %/an).
