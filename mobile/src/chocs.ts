@@ -1,7 +1,7 @@
 // Face aux chocs (docs/METHODE.md §§ 13 à 15).
 // 1. Stress test : les crises passées rejouées sur le portefeuille d'aujourd'hui. Ce n'est PAS une prévision :
 //    c'est ce qui s'est passé, avec des poids fixes pendant la chute. Titre absent à l'époque : bêta × chute du marché.
-// 2. Risque du mois à venir : volatilité prévue à 22 séances par HAR-X (HAR + VIX), publiée par le serveur
+// 2. Risque du mois à venir : volatilité prévue à 22 jours de bourse par HAR-X (HAR + VIX), publiée par le serveur
 //    seulement si sa confirmation sur des titres jamais utilisés (S&P MidCap 400) est réussie.
 import { covariance, type Univers } from "./optim";
 import { zStudent5 } from "./strategy";
@@ -25,7 +25,7 @@ export function rejouerCrises(chocs: Chocs | null | undefined, symbols: string[]
       else { r += l.poids * (i != null ? beta[i] : 1) * c.marche; estime += l.poids; }
     }
     return { ...c, portefeuille: r / total, partEstimee: estime / total };
-  }).sort((a, b) => a.marche - b.marche);
+  }).sort((a, b) => (a.debut < b.debut ? -1 : a.debut > b.debut ? 1 : 0));   // ordre chronologique (demande de l'utilisateur)
 }
 
 /** Volatilité annuelle du portefeuille √(wᵀΣw), corrélations de l'univers ; `vols` (facultatif) remplace la
@@ -46,7 +46,7 @@ export function volPortefeuille(u: Univers, lignes: LignePoids[], vols?: (number
 
 export const JOURS_MOIS = 22;
 
-/** Risque du mois à venir : volatilité sur 22 séances et « mauvais cas 5 % » (loi de Student à 5 degrés, échelle σ,
+/** Risque du mois à venir : volatilité sur 22 jours de bourse et « mauvais cas 5 % » (loi de Student à 5 degrés, échelle σ,
  *  rendement moyen supposé nul, comme le protocole § 4.16), comparés au risque habituel (3 ans). */
 export function risqueMois(u: Univers & { vol_1m?: (number | null)[] }, lignes: LignePoids[]) {
   if (!u.vol_1m?.length) return null;
@@ -67,7 +67,7 @@ export interface Asymetrie {
   partBaisse: number;      // Σ r² des jours de baisse / Σ r² : 0,5 = symétrique
   volBaisse: number;       // semi-volatilité baissière annualisée : √(252 × moyenne(min(r, 0)²))
   volHausse: number;       // semi-volatilité haussière annualisée
-  pireJour: number;        // plus forte baisse en une séance
+  pireJour: number;        // plus forte baisse en un jour de bourse
   jours: number;
 }
 

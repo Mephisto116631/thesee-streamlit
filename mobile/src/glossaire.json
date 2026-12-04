@@ -66,7 +66,7 @@
   "risque_mois": {
     "categorie": "Risque",
     "titre": "Risque du mois à venir (HAR + VIX)",
-    "def": "Volatilité prévue sur les 22 prochaines séances par HAR, plus le VIX (ce que le marché des options anticipe), pondéré par le bêta de chaque titre.",
+    "def": "Volatilité prévue sur les 22 prochains jours de bourse (environ un mois) par HAR, plus le VIX (ce que le marché des options anticipe), pondéré par le bêta de chaque titre.",
     "lecture": "Confirmé sur des titres jamais utilisés (S&P MidCap 400) : environ 5 % d'erreur en moins que HAR seul. Re-testé chaque mois et suivi en conditions réelles.",
     "limites": "Gain faible et presque nul ces dernières années ; prévision prudente (le mauvais cas n'a été dépassé qu'environ 1,5 % des mois). Ne change pas le portefeuille."
   },

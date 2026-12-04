@@ -146,3 +146,37 @@ def test_chocs_historiques_sans_indice():
     import portefeuille as pf
     raw = pd.DataFrame({"symbol": ["AAA"], "date": [pd.Timestamp("2020-01-02")], "close": [1.0]})
     assert pf.chocs_historiques(raw, ["AAA"]) is None
+
+
+def test_univers_publie_tous_les_titres_suivis():
+    """L'appli peut chercher et imposer un titre hors S&P 500 ; l'univers du S&P 500 et le conseil ne changent pas (§ 4.39)."""
+    raw, snap = _marche(n_titres=24, jours=800)
+    snap["indice"] = ["S&P 500"] * 21 + ["ETF", "Nasdaq-100", "S&P 500"]
+    snap["is_etf"] = [False] * 21 + [True, False, False]
+    assert pf.candidats(raw, snap, tous=True) == [f"T{i:02d}" for i in range(24)]
+    reco = pf.portefeuille_recommande(raw, snap)
+    u = reco["univers_facteurs"]
+    assert "T21" not in u["symbols"] and "T22" not in u["symbols"]            # anciennes versions de l'appli : inchangé
+    h = u["hors_sp500"]
+    assert h["symbols"] == ["T21", "T22"]
+    assert len(h["beta"]) == len(h["mu_hist"]) == len(h["facteurs"]) == len(h["idio"]) == 2
+    assert len(h["facteurs"][0]) == len(u["facteurs"][0])                      # mêmes facteurs
+    assert all(l["symbol"] not in h["symbols"] for l in reco["lignes"])         # conseil : S&P 500 seulement
+    assert "T21" in reco["titres"]                                             # infos publiées pour la recherche
+
+
+def test_projection_hors_indice_conserve_variance_et_covariances():
+    """Un titre projeté sur les facteurs garde sa variance exacte et des covariances proches avec le S&P 500."""
+    rng = np.random.default_rng(5)
+    f = rng.normal(0, 0.01, (900, 3))
+    R = pd.DataFrame(f @ rng.normal(1, 0.5, (3, 60)) + rng.normal(0, 0.008, (900, 60)),
+                     index=pd.bdate_range("2023-01-02", periods=900), columns=[f"S{i}" for i in range(60)])
+    sp, hors = R.iloc[:, :50], R.iloc[:, 50:]
+    cov = np.cov(sp.values.T) * pf.JOURS
+    B, _ = pf.facteurs(cov)
+    m = sp.mean(axis=1)
+    h = pf.projeter_hors_indice(sp, B, m, hors)
+    Bh, Dh = np.array(h["facteurs"]), np.array(h["idio"])
+    vraie = np.cov(R.values.T)[50:, :50] * pf.JOURS
+    assert np.allclose((Bh ** 2).sum(axis=1) + Dh, hors.var().values * pf.JOURS, rtol=1e-4)
+    assert np.abs(Bh @ B.T - vraie).max() / np.abs(vraie).max() < 0.05

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "preact/hooks";
 import { api } from "../api";
 import { BarreSeuil, Card, ChartBox, cssVar, HelpButton, Info, Loading, OfflineNote, ReglagesButton, Stat, toneOf, useData, Verifier } from "../components";
-import { frontiere as calculerFrontiere, rendementsAttendus, sousUnivers, variance, type Univers } from "../optim";
+import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, rendementsAttendus, sousUnivers, variance, type Univers } from "../optim";
 import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
 import { choisirMarge, seuilRentabilite, choisirPoint, choisirPointRisque, HORIZON_DEFAUT, HORIZONS, melangePoche, planAchat, projection } from "../strategy";
@@ -50,7 +50,12 @@ export function usePortefeuilleCible() {
   // Univers figé à la dernière révision de mon rythme (6 ou 12 mois) ; sinon celui du jour
   const revs = useData(api.revisions);
   const revision = choisirRevision(revs.data, params.rythmeRevision ?? 6);
-  const u = universFiable((revision?.univers_facteurs ?? reco.data?.univers_facteurs ?? reco.data?.univers ?? undefined) as Univers | undefined, fiab);
+  // Univers figé à la dernière révision ; si l'utilisateur impose un titre absent de cet univers (ex. hors S&P 500, ajouté depuis),
+  // on prend celui du jour, qui contient tous les titres suivis (docs/UX_2026-12.md § 11)
+  const uRevision = avecHorsIndice(revision?.univers_facteurs as Univers | undefined);
+  const uJour = (avecHorsIndice(reco.data?.univers_facteurs as UniversJour | undefined) ?? reco.data?.univers ?? undefined) as UniversJour | undefined;
+  const uBase = uRevision && e.imposes.every((s) => uRevision.symbols.includes(s)) ? uRevision : uJour ?? uRevision;
+  const u = universFiable(uBase, fiab);
   // Marge de sécurité du mode « Je limite le risque », apprise sur le passé par le laboratoire
   const runs = useData(api.models);
   const margeRun = runs.data?.find((r) => r.kind === "marge_risque");
@@ -61,7 +66,8 @@ export function usePortefeuilleCible() {
   // Frontière recalculée sur le téléphone avec les hypothèses de la page Paramètres
   // (repli : celle du serveur si l'univers n'est pas encore publié).
   // Titres exclus / imposés par l'utilisateur : même optimiseur, sur le sous-univers
-  const frontiere = useMemo(() => (u ? calculerFrontiere(sousUnivers(u, e.exclus), { ...params, imposes: e.imposes }) : reco.data?.frontiere ?? []),
+  const frontiere = useMemo(() => (u ? calculerFrontiere(sousUnivers(u, [...e.exclus, ...horsIndiceNonImposes(u, e.imposes)]), { ...params, imposes: e.imposes })
+    : reco.data?.frontiere ?? []),
     [u, revision?.date, reco.data?.frontiere, params.tauxSansRisque, params.primeRisque, params.poidsHistorique, params.poidsMax, params.nMaxLignes,
       params.poidsMin, params.sourceVol, fiab.probant, e.exclus.join(","), e.imposes.join(",")]);
   const modifies = nbModifies(params);
@@ -80,12 +86,12 @@ export function usePortefeuilleCible() {
   const revisionInfo = { date: revision?.date ?? null, prochaine: prochaineRevision(params.rythmeRevision ?? 6) };
   const margeInfo = { ...infoMarge, source: sourceMarge, depuis: margeRun?.diagnostics?.depuis as string | undefined, connue: Boolean(margeRun) };
   return { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
-    revisionInfo, margeInfo, melange, capitalActions, courbesPassees: margeRun?.diagnostics?.courbes as CourbesPassees | undefined };
+    revisionInfo, margeInfo, melange, capitalActions, courbesPassees: margeRun?.diagnostics?.courbes as CourbesPassees | undefined, uJour };
 }
 
 export function Portfolio() {
   const { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
-    revisionInfo, margeInfo, melange, capitalActions, courbesPassees } = usePortefeuilleCible();
+    revisionInfo, margeInfo, melange, capitalActions, courbesPassees, uJour } = usePortefeuilleCible();
   const poche = melange && melange.partActions < 1 ? melange : null;
   // Scénarios de marché bull / flat / bear par le bêta (METHODE § 4.35)
   const sc = scenariosDe(params);
@@ -295,10 +301,6 @@ export function Portfolio() {
             {fiab.probant && <BacktestVol />}
           </Card>
 
-          <FaceAuxChocs u={(reco.data?.univers_facteurs ?? undefined) as UniversJour | undefined} lignes={lignes} capital={capitalActions} />
-
-          <EncartFaisceau symbols={lignes.map((l) => l.symbol)} />
-
           <Card title={`Détail des ${lignes.length} titres`} repliable ouvert={false} id="titres" rail="Titres">
             <table class="table">
               <thead><tr><th>Titre</th><th>Part</th><th>Risque<br /><small>{u?.vol_ia ? "3 ans · IA" : "3 ans"}</small></th><th>Montant</th></tr></thead>
@@ -321,7 +323,11 @@ export function Portfolio() {
               (verte si plus calme que l'historique), <BadgeTeste />.</> : ""} Touche un titre pour sa fiche.</p>
           </Card>
 
-          {u && <AjusterTitres u={u} e={e} maj={maj} retenus={lignes.map((l) => l.symbol)} volHistDe={volHistDe} />}
+          <FaceAuxChocs u={uJour} lignes={lignes} capital={capitalActions} />
+
+          <EncartFaisceau symbols={lignes.map((l) => l.symbol)} />
+
+          {u && <AjusterTitres u={u} tous={uJour} e={e} maj={maj} retenus={lignes.map((l) => l.symbol)} volHistDe={volHistDe} />}
 
 
           {/* Passer à l'action (le bouton de la réponse y mène) */}
@@ -389,8 +395,13 @@ function JaugeRisque({ vol, source, teste }: { vol: number; source: string; test
 }
 
 /** Ajuster les titres : exclure ou imposer parmi les candidats ; même calcul derrière. */
-function AjusterTitres({ u, e, maj, retenus, volHistDe }: {
-  u: Univers; e: Etat; maj: (p: Partial<Etat>) => void; retenus: string[]; volHistDe: Map<string, number>;
+/** Mot sur le risque d'un titre, comparé au S&P 500 (≈ 18 % par an). */
+function motRisque(vol: number): string {
+  return vol < 0.144 ? "calme" : vol <= 0.225 ? "comme le marché" : vol < 0.35 ? "agité" : vol < 0.6 ? "très agité" : "extrêmement agité";
+}
+
+function AjusterTitres({ u, tous, e, maj, retenus, volHistDe }: {
+  u: Univers; tous?: Univers; e: Etat; maj: (p: Partial<Etat>) => void; retenus: string[]; volHistDe: Map<string, number>;
 }) {
   const reco = useData(api.portefeuilleReco);
   const etat = (s: string) => (e.exclus.includes(s) ? "exclu" : e.imposes.includes(s) ? "impose" : "auto");
@@ -402,12 +413,23 @@ function AjusterTitres({ u, e, maj, retenus, volHistDe }: {
   // ~500 titres : on montre ceux ajustés et retenus, puis le résultat de la recherche
   const ajustes = [...e.exclus, ...e.imposes];
   const qq = q.trim().toUpperCase();
-  const trouves = qq ? u.symbols.filter((s) => s.includes(qq) || (reco.data?.titres?.[s]?.nom ?? "").toUpperCase().includes(qq)).slice(0, 30) : [];
-  const liste = [...new Set([...ajustes, ...retenus, ...trouves])].filter((s) => u.symbols.includes(s) || e.exclus.includes(s));
+  // Recherche dans tous les titres suivis (S&P 500, Nasdaq-100, ETF), pas seulement dans l'univers figé de la révision
+  const base = tous ?? u;
+  const horsSp = (s: string) => base.sp500?.[base.symbols.indexOf(s)] === false;
+  const trouves = qq ? base.symbols.filter((s) => s.includes(qq) || (reco.data?.titres?.[s]?.nom ?? "").toUpperCase().includes(qq)).slice(0, 30) : [];
+  // Pendant une recherche : les résultats seulement (sinon ils arrivent sous les titres retenus)
+  const liste = [...new Set(qq ? trouves : [...ajustes, ...retenus])].filter((s) => base.symbols.includes(s) || u.symbols.includes(s) || e.exclus.includes(s));
+  const risque = (s: string) => volHistDe.get(s) ?? reco.data?.titres?.[s]?.volatilite;
   return (
     <Card title="Ajuster les titres" repliable ouvert={false} class="ajuster">
-      <p class="hint" style={{ marginTop: 0 }}>Exclus un titre que tu ne veux pas, ou impose un titre que tu veux garder, parmi les
-        {" "}{u.symbols.length} titres du S&P 500. Le portefeuille est recalculé avec exactement la même méthode et tes réglages.</p>
+      <p class="hint" style={{ marginTop: 0 }}>Exclus un titre que tu ne veux pas, ou impose un titre que tu veux, parmi les
+        {" "}{base.symbols.length} titres {base.sp500?.includes(false)
+          ? <>suivis (S&P 500, Nasdaq-100 et ETF). Les titres hors S&P 500 n'entrent dans le calcul que si tu les imposes.</>
+          : <>du S&P 500.</>} Le portefeuille est recalculé avec exactement la même méthode et tes réglages.
+        <Info>« Risque » = volatilité annuelle : de combien le cours s'écarte en général sur un an (2 années sur 3). Le S&P 500 est à
+          environ 18 %. À 80 %, le cours peut facilement doubler ou perdre la moitié en un an ; au-delà de 100 %, encore plus.
+          Un titre très agité peut quand même être retenu : mélangé à d'autres qui ne bougent pas en même temps, il pèse moins sur le risque
+          du portefeuille qu'on ne le croit.</Info></p>
       <input type="search" placeholder="Chercher un titre (ex. KO, Coca-Cola)" value={q} aria-label="Chercher un titre"
         onInput={(ev) => setQ((ev.target as HTMLInputElement).value)} />
       {(e.exclus.length > 0 || e.imposes.length > 0) && <button class="link" onClick={() => maj({ exclus: [], imposes: [] })}>↺ Revenir au conseil</button>}
@@ -416,7 +438,9 @@ function AjusterTitres({ u, e, maj, retenus, volHistDe }: {
         const v = etat(s);
         return (
           <li><span class="nom"><b>{s}</b>{retenus.includes(s) && <small class="accent"> · retenu</small>}
-            <small>{t?.nom ?? ""}{volHistDe.has(s) ? ` · risque ${pct(volHistDe.get(s), 0, false)}` : ""}</small></span>
+            {horsSp(s) && <small class="muted"> · hors S&P 500</small>}
+            <small>{t?.nom ?? ""}{risque(s) != null && <> · <span class="nowrap">risque {pct(risque(s), 0, false).replace(" ", "\u00a0")}/an</span>
+              {" "}<span class="nowrap">({motRisque(risque(s)!)})</span></>}</small></span>
             <span class="tri" role="group" aria-label={`Réglage ${s}`}>
               <button class={v === "exclu" ? "on" : ""} onClick={() => regler(s, "exclu")}>Exclure</button>
               <button class={v === "auto" ? "on" : ""} onClick={() => regler(s, "auto")}>Auto</button>
@@ -424,7 +448,7 @@ function AjusterTitres({ u, e, maj, retenus, volHistDe }: {
             </span></li>
         );
       })}</ul>
-      {qq && !trouves.length && <p class="hint">Aucun titre du S&P 500 ne correspond.</p>}
+      {qq && !trouves.length && <p class="hint">Aucun titre suivi ne correspond.</p>}
     </Card>
   );
 }

@@ -18,6 +18,7 @@ export interface Univers {
   idio?: number[];         // D : risque propre (variance) de chaque titre
   cov?: number[][];        // ancien format : covariance dense (n x n)
   vol_ia?: (number | null)[];   // volatilité annuelle prévue par l'IA de risque (6 mois)
+  sp500?: boolean[];       // membre du S&P 500 ; les autres titres (Nasdaq-100, ETF) ne servent que s'ils sont imposés
 }
 
 export interface HypothesesModele {
@@ -31,6 +32,43 @@ export interface HypothesesModele {
   imposes?: string[];        // titres que l'utilisateur veut garder (au moins le poids minimal)
 }
 
+/** Bloc publié à part par le serveur : titres suivis hors S&P 500 (Nasdaq-100, ETF), sur les facteurs du S&P 500 (METHODE § 4.39). */
+export interface HorsIndice {
+  symbols: string[]; mu_hist: number[]; beta: number[]; facteurs: number[][]; idio: number[];
+  vol_ia?: (number | null)[]; chocs_rendements?: (number | null)[][];
+}
+
+const fusions = new WeakMap<object, Univers>();
+/** Univers du S&P 500 + titres hors S&P 500 (marqués `sp500: false`). Même objet renvoyé pour la même entrée (calculs mémorisés).
+ *  Les anciennes réponses du serveur, sans bloc `hors_sp500`, sont renvoyées telles quelles. */
+export function avecHorsIndice<U extends Univers>(u: (U & { hors_sp500?: HorsIndice | null }) | null | undefined): U | undefined {
+  if (!u) return undefined;
+  const h = u.hors_sp500;
+  if (!h?.symbols?.length || !u.facteurs || !u.idio) return u;
+  const deja = fusions.get(u);
+  if (deja) return deja as U;
+  const n = u.symbols.length, m = h.symbols.length;
+  const vides = <T,>(k: number): (T | null)[] => Array.from({ length: k }, () => null);
+  const x = u as U & { vol_1m?: (number | null)[]; chocs?: { crises: unknown[]; rendements: (number | null)[][] } | null };
+  const r: any = {
+    ...u,
+    symbols: [...u.symbols, ...h.symbols], mu_hist: [...u.mu_hist, ...h.mu_hist], beta: [...u.beta, ...h.beta],
+    facteurs: [...u.facteurs, ...h.facteurs], idio: [...u.idio, ...h.idio],
+    sp500: [...Array(n).fill(true), ...Array(m).fill(false)],
+  };
+  delete r.hors_sp500;
+  if (u.vol_ia) r.vol_ia = [...u.vol_ia, ...(h.vol_ia ?? vides(m))];
+  if (x.vol_1m) r.vol_1m = [...x.vol_1m, ...vides(m)];   // risque du mois : pas testé hors S&P 500, on garde le risque habituel
+  if (x.chocs?.rendements) r.chocs = { ...x.chocs, rendements: [...x.chocs.rendements, ...(h.chocs_rendements ?? [])] };
+  fusions.set(u, r);
+  return r as U;
+}
+
+/** Titres hors S&P 500 que l'utilisateur n'a pas imposés : retirés du calcul (le conseil par défaut reste sur le S&P 500). */
+export function horsIndiceNonImposes(u: Univers, imposes: string[]): string[] {
+  return u.sp500 ? u.symbols.filter((s, i) => u.sp500![i] === false && !imposes.includes(s)) : [];
+}
+
 /** Univers sans les titres exclus par l'utilisateur (même ingrédients, mêmes calculs). */
 export function sousUnivers(u: Univers, exclus: string[]): Univers {
   if (!exclus.length) return u;
@@ -41,6 +79,7 @@ export function sousUnivers(u: Univers, exclus: string[]): Univers {
     ...(u.facteurs ? { facteurs: garde.map((i) => u.facteurs![i]), idio: garde.map((i) => u.idio![i]) }
       : { cov: garde.map((i) => garde.map((j) => u.cov![i][j])) }),
     vol_ia: u.vol_ia ? garde.map((i) => u.vol_ia![i]) : undefined,
+    sp500: u.sp500 ? garde.map((i) => u.sp500![i]) : undefined,
   };
 }
 

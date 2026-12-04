@@ -67,7 +67,8 @@ export interface PortefeuilleReco {
   titres?: Record<string, { nom: string; secteur: string | null; prix: number | null; rendement_1y: number; volatilite: number; vol_ia?: number }>;
   univers?: { symbols: string[]; mu_hist: number[]; beta: number[]; cov: number[][]; jours: number } | null;   // ancien format (≤ PR #24)
   univers_facteurs?: { symbols: string[]; mu_hist: number[]; beta: number[]; facteurs: number[][]; idio: number[]; jours: number;
-    taux_sans_risque?: number | null; taux_sans_risque_date?: string | null } | null;
+    taux_sans_risque?: number | null; taux_sans_risque_date?: string | null;
+    hors_sp500?: import("./optim").HorsIndice | null } | null;
 }
 export interface ScoreHorizon { symbol: string; horizon: "court" | "6m" | "1a"; score: number; date: string }
 export interface SyncLog { started_at: string; finished_at: string | null; status: string; message: string | null;

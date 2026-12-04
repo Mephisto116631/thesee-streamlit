@@ -68,7 +68,7 @@ def estimations(R: pd.DataFrame, marche: pd.Series | None = None, rf: float = RF
     return mu, cov
 
 
-def ingredients(R: pd.DataFrame, marche: pd.Series | None = None) -> dict:
+def ingredients(R: pd.DataFrame, marche: pd.Series | None = None, hors: pd.DataFrame | None = None) -> dict:
     """Données brutes pour que l'appli recalcule la frontière avec SES hypothèses
     (taux sans risque, prime de risque, part d'historique, plafonds...).
 
@@ -87,6 +87,32 @@ def ingredients(R: pd.DataFrame, marche: pd.Series | None = None) -> dict:
         "facteurs": [[float(f"{x:.6g}") for x in row] for row in B],
         "idio": [float(f"{x:.6g}") for x in D],
         "jours": int(len(R)),
+    } | ({"hors_sp500": projeter_hors_indice(R, B, m, hors)} if hors is not None and hors.shape[1] else {})
+
+
+def projeter_hors_indice(R: pd.DataFrame, B: np.ndarray, m: pd.Series, hors: pd.DataFrame) -> dict:
+    """Titres suivis hors S&P 500 (Nasdaq-100, ETF) exprimés sur les facteurs du S&P 500 (docs/METHODE.md § 4.39).
+    L'univers du S&P 500 publié reste identique ; chaque autre titre reçoit des expositions b_j aux mêmes facteurs :
+    b_jk = 252 · cov(r_j, R·B_k) / λ_k (λ_k = |B_k|²), d'où cov(j, i) ≈ b_j·B_i, et un risque propre qui conserve
+    exactement sa variance. L'appli ne s'en sert que si l'utilisateur impose le titre."""
+    H = hors.reindex(R.index)
+    H = H.loc[:, H.notna().mean() >= 0.95].fillna(0.0)
+    if not H.shape[1]:
+        return {}
+    lam = np.clip((B ** 2).sum(axis=0), 1e-12, None)
+    X = R.values - R.values.mean(axis=0)
+    Y = H.values - H.values.mean(axis=0)
+    F = X @ B                                              # portefeuilles des facteurs, jour par jour
+    Bh = JOURS * (Y.T @ F) / max(len(R) - 1, 1) / lam
+    var = JOURS * Y.var(axis=0, ddof=1)
+    Dh = np.clip(var - (Bh ** 2).sum(axis=1), 1e-10, None)
+    var_m = float(m.var())
+    return {
+        "symbols": list(H.columns),
+        "mu_hist": [float(x) for x in H.mean().values * JOURS],
+        "beta": [float(H[c].cov(m)) / var_m if var_m > 0 else 1.0 for c in H.columns],
+        "facteurs": [[float(f"{x:.6g}") for x in row] for row in Bh],
+        "idio": [float(f"{x:.6g}") for x in Dh],
     }
 
 
@@ -215,12 +241,14 @@ def optimiser(mu: np.ndarray, B: np.ndarray, D: np.ndarray, colonnes, cible, rf:
     return _nettoyer(pd.Series(p["w"], index=[colonnes[i] for i in p["idx"]]))
 
 
-def candidats(market_raw: pd.DataFrame, snapshot: pd.DataFrame) -> list[str]:
-    """Tous les membres actuels du S&P 500 (hors ETF) avec 3 ans d'historique, hors détresse."""
+def candidats(market_raw: pd.DataFrame, snapshot: pd.DataFrame, tous: bool = False) -> list[str]:
+    """Tous les membres actuels du S&P 500 (hors ETF) avec 3 ans d'historique, hors détresse.
+    tous=True : tous les titres suivis (Nasdaq-100 et ETF compris), pour que l'utilisateur puisse en imposer un
+    dans l'appli ; le conseil par défaut reste calculé sur le S&P 500 seul (docs/UX_2026-12.md § 11)."""
     ok = snapshot.copy()
-    if "indice" in ok:
+    if "indice" in ok and not tous:
         ok = ok[ok["indice"] == "S&P 500"]
-    if "is_etf" in ok:
+    if "is_etf" in ok and not tous:
         ok = ok[~ok["is_etf"].fillna(False).astype(bool)]
     if "z_score" in ok:
         ok = ok[~(ok["z_score"].astype(float) < 1.81)]
@@ -327,6 +355,10 @@ def portefeuille_recommande(market_raw: pd.DataFrame, snapshot: pd.DataFrame, rf
         return None
     wv = w.reindex(R.columns).fillna(0).values
     infos = snapshot.set_index("symbol")
+    # Autres titres suivis (Nasdaq-100, ETF) : publiés à part, sur les facteurs du S&P 500, pour que l'utilisateur
+    # puisse en imposer un dans l'appli ; l'univers du S&P 500 et le conseil du serveur ne changent pas (§ 4.39)
+    autres = sorted(set(candidats(market_raw, snapshot, tous=True)) - set(cands))
+    R_hors = _matrice_rendements(market_raw, autres, JOURS_ESTIMATION) if autres else None
     lignes = []
     for sym, poids in w.items():
         r = R[sym].iloc[-JOURS:]
@@ -340,8 +372,9 @@ def portefeuille_recommande(market_raw: pd.DataFrame, snapshot: pd.DataFrame, rf
         })
     # Infos de tous les titres présents sur la frontière (pour l'appli)
     titres = {}
-    for sym in R.columns:
-        r1 = R[sym].iloc[-JOURS:]
+    R_infos = R if R_hors is None else R.join(R_hors, how="left")
+    for sym in R_infos.columns:
+        r1 = R_infos[sym].dropna().iloc[-JOURS:]
         titres[sym] = {
             "nom": infos.at[sym, "nom"] if sym in infos.index else sym,
             "secteur": infos.at[sym, "secteur"] if sym in infos.index else None,
@@ -365,7 +398,7 @@ def portefeuille_recommande(market_raw: pd.DataFrame, snapshot: pd.DataFrame, rf
         # Nouveau format (forme factorielle) sous une nouvelle clé : les anciennes versions de l'appli,
         # qui attendent `univers.cov`, voient `univers` vide et affichent la frontière du serveur.
         "univers": None,
-        "univers_facteurs": ingredients(R, marche) | {"taux_sans_risque": float(rf), "taux_sans_risque_date": date_rf},
+        "univers_facteurs": ingredients(R, marche, R_hors) | {"taux_sans_risque": float(rf), "taux_sans_risque_date": date_rf},
         "methode": (f"Markowitz (meilleur ratio de Sharpe) parmi les {R.shape[1]} titres du S&P 500 "
                     f"ayant 3 ans d'historique, plafond {int(POIDS_MAX * 100)} % par ligne, "
                     f"au plus {N_MAX_LIGNES} lignes d'au moins {int(POIDS_MIN * 100)} %, "

@@ -76,7 +76,7 @@ export function resumeFaisceau(code: string): string {
 /** Une ligne dans « Ce que j'achète » : le résumé du faisceau du titre. */
 export function ResumeFaisceauLigne({ symbol }: { symbol: string }) {
   const r = useFaisceau(symbol);
-  return r ? <p class="hint">Faisceau de signaux (comme les avis d'analystes) : <b>{resumeFaisceau(r.code)}</b>
+  return r ? <p class="hint">Indicateurs : <b>{resumeFaisceau(r.code)}</b>
     {aucunSignalUtile(r.d.signaux) ? " ; aucun n'a battu le hasard depuis 2006" : ""}, détail dans la fiche.</p> : null;
 }
 
@@ -85,7 +85,7 @@ export function CarteFaisceau({ symbol }: { symbol: string }) {
   if (!r) return null;
   const { d, code } = r;
   return (
-    <Card title="Le faisceau (comme les avis d'analystes)" repliable rail="Faisceau">
+    <Card title="Ce que disent les indicateurs" repliable rail="Indicateurs">
       <p class="verdict" style={{ marginTop: 0 }}>{resumeFaisceau(code)}</p>
       {aucunSignalUtile(d.signaux) && (
         <div class="note warn">Mesuré depuis {d.depuis?.slice(0, 4) ?? "2006"} : <b>aucun de ces signaux n'a battu le hasard</b>
@@ -137,7 +137,7 @@ export function EncartFaisceau({ symbols }: { symbols: string[] }) {
   const lignes = symbols.filter((sy) => d.etats[sy]);
   if (!lignes.length) return null;
   return (
-    <Card title="Le faisceau des titres (comme les avis d'analystes)" repliable ouvert={false} id="faisceau" rail="Faisceau">
+    <Card title="Ce que disent les indicateurs" repliable ouvert={false} id="faisceau" rail="Indicateurs">
       {aucunSignalUtile(d.signaux) && (
         <div class="note warn" style={{ marginTop: 0 }}>Mesuré depuis {d.depuis?.slice(0, 4) ?? "2006"} : aucun de ces signaux n'a battu le hasard,
           ni quand il est favorable, ni quand il est défavorable (environ 50 % dans les deux cas). Un avis, pas une prévision.</div>
