@@ -1216,6 +1216,19 @@ proposées, et une décomposition pour savoir d'où viendrait un gain.
   - le Monte Carlo est remonté juste sous la réponse, sous le titre « Probabilités ».
 - **Résultats** : § 35.
 
+
+### 4.36 Courbe « Ce qu'aurait donné la méthode » (écrit le 04/12/2026 ; publication d'un backtest existant, aucun essai)
+- **Demande de l'utilisateur** : voir des courbes, et pas seulement des chiffres, pour juger la méthode lui-même.
+- **Source** : le backtest déjà utilisé pour la marge (§§ 7.4, 25) :
+  - source hybride, anciens membres compris, révision tous les 6 mois, frais et dividendes compris ;
+  - portefeuilles « limite 15 % » et « meilleur ratio ».
+- **Courbe** : valeur nette jour par jour, base 100 au départ, un point par fin de mois. S&P 500 (SPY, dividendes compris) sur la même période.
+- **Indicateurs** : rendement annuel net, volatilité réalisée et perte maximale du sommet au creux, pour chaque courbe.
+- **Publication** : dans les diagnostics de `model_runs` « marge_risque », que l'appli lit déjà. Mise à jour à chaque passage de `examen_marge`.
+- **Affichage** : dans la carte « Fiabilité du risque », en échelle logarithmique.
+- **Statut** : vérification de la méthode sur le passé, pas une promesse.
+- **Résultats** : § 36.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)

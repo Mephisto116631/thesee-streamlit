@@ -15,6 +15,7 @@ import { InfoHypotheseRendement, RatiosRisque } from "../ratios";
 import { allerA } from "../rail";
 import { betaEtVariance, betaEtVarianceTitre, courbesScenarios, scenariosDe } from "../scenarios";
 import { CourbesScenarios } from "./Scenarios";
+import { CourbePassee, type CourbesPassees } from "./CourbePassee";
 
 const KEY = "thesee:objectif:v1";
 // Hold : horizons de 6 mois et plus (en dessous, c'est le mode court terme)
@@ -78,12 +79,12 @@ export function usePortefeuilleCible() {
   const revisionInfo = { date: revision?.date ?? null, prochaine: prochaineRevision(params.rythmeRevision ?? 6) };
   const margeInfo = { ...infoMarge, source: sourceMarge, depuis: margeRun?.diagnostics?.depuis as string | undefined, connue: Boolean(margeRun) };
   return { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
-    revisionInfo, margeInfo, melange, capitalActions };
+    revisionInfo, margeInfo, melange, capitalActions, courbesPassees: margeRun?.diagnostics?.courbes as CourbesPassees | undefined };
 }
 
 export function Portfolio() {
   const { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
-    revisionInfo, margeInfo, melange, capitalActions } = usePortefeuilleCible();
+    revisionInfo, margeInfo, melange, capitalActions, courbesPassees } = usePortefeuilleCible();
   const poche = melange && melange.partActions < 1 ? melange : null;
   // Scénarios de marché bull / flat / bear par le bêta (METHODE § 4.35)
   const sc = scenariosDe(params);
@@ -278,6 +279,7 @@ export function Portfolio() {
                   seulement). Même ainsi, une limite basse est souvent dépassée : avec 12 titres au plus, le portefeuille ne peut pas être
                   aussi calme qu'un indice, et les crises font grimper le risque de tous les titres en même temps.</Info></p>
             ) : <p class="hint" style={{ marginTop: 0 }}>Par le passé, une limite de risque a souvent été dépassée : le risque réel varie plus que prévu.</p>)}
+            <CourbePassee c={courbesPassees} />
             <ChoixSourceVol volIA={volIA} dispo={Boolean(u?.vol_ia?.length)} fiab={fiab} />
             {fiab.probant && <BacktestVol />}
           </Card>

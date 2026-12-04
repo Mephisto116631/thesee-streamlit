@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import {
-  Chart, LineController, LineElement, PointElement, LinearScale, CategoryScale,
+  Chart, LineController, LineElement, PointElement, LinearScale, LogarithmicScale, CategoryScale,
   Filler, Tooltip, BarController, BarElement, Legend,
 } from "chart.js";
 import { GLOSSAIRE } from "./glossaire";
@@ -10,7 +10,7 @@ import type { Result } from "./api";
 import { ilYA } from "./format";
 import { EVT_OUVRIR_CARTE } from "./rail";
 
-Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Filler, Tooltip, BarController, BarElement, Legend);
+Chart.register(LineController, LineElement, PointElement, LinearScale, LogarithmicScale, CategoryScale, Filler, Tooltip, BarController, BarElement, Legend);
 
 // ---------------------------------------------------------------------------
 // Chargement asynchrone avec cache (affiche d'abord le cache, puis le réseau)
