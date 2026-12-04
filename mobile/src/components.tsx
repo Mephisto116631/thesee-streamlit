@@ -8,6 +8,7 @@ import { GLOSSAIRE } from "./glossaire";
 import { RANGES, bornesTexte, fmt, zoneIndex, zoneOf } from "./ranges";
 import type { Result } from "./api";
 import { ilYA } from "./format";
+import { EVT_OUVRIR_CARTE } from "./rail";
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Filler, Tooltip, BarController, BarElement, Legend);
 
@@ -191,26 +192,36 @@ const CLE_REPLIS = "thesee:replis:v1";
 const lireReplis = (): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(CLE_REPLIS) ?? "{}"); } catch { return {}; } };
 
 /** Carte. `repliable` : l'en-tête ouvre/ferme le contenu (état mémorisé par titre) ; `ouvert` = état initial. */
-export function Card({ title, right, children, class: cls = "", repliable = false, ouvert = true, id }:
+export function Card({ title, right, children, class: cls = "", repliable = false, ouvert = true, id, rail }:
   { title?: ComponentChildren; right?: ComponentChildren; children: ComponentChildren; class?: string;
-    repliable?: boolean; ouvert?: boolean; id?: string }) {
+    repliable?: boolean; ouvert?: boolean; id?: string;
+    rail?: string | false }) {   // nom de la section dans le rail latéral (par défaut : le titre s'il est un texte ; false : absente)
   const cle = id ?? (typeof title === "string" ? title : "");
+  const nomRail = rail === false ? undefined : rail ?? (typeof title === "string" ? title : undefined);
   const [estOuvert, setOuvert] = useState<boolean>(() => (repliable && cle in lireReplis() ? lireReplis()[cle] : ouvert));
-  const basculer = () => {
-    const n = !estOuvert;
+  const ecrire = (n: boolean) => {
     setOuvert(n);
     try { localStorage.setItem(CLE_REPLIS, JSON.stringify({ ...lireReplis(), [cle]: n })); } catch { /* ignore */ }
   };
+  const basculer = () => ecrire(!estOuvert);
+  // Saut depuis le menu du rail : la carte visée se déplie
+  useEffect(() => {
+    if (!repliable || !cle) return;
+    const on = (e: Event) => { if ((e as CustomEvent).detail === cle) ecrire(true); };
+    window.addEventListener(EVT_OUVRIR_CARTE, on);
+    return () => window.removeEventListener(EVT_OUVRIR_CARTE, on);
+  }, [repliable, cle]);
+  const attrsRail = nomRail ? { "data-rail": nomRail, "data-rail-cle": cle || undefined } : {};
   if (!repliable) {
     return (
-      <section class={`card ${cls}`} id={id}>
+      <section class={`card ${cls}`} id={id} {...attrsRail}>
         {(title || right) && <div class="card-head"><h2>{title}</h2>{right}</div>}
         {children}
       </section>
     );
   }
   return (
-    <section class={`card repliable ${estOuvert ? "ouvert" : ""} ${cls}`} id={id}>
+    <section class={`card repliable ${estOuvert ? "ouvert" : ""} ${cls}`} id={id} {...attrsRail}>
       <div class="card-head">
         <button class="card-toggle" aria-expanded={estOuvert} onClick={basculer}>
           <span class="chevron" aria-hidden="true">›</span><h2>{title}</h2>
