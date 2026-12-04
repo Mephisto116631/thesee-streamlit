@@ -218,6 +218,10 @@ export function Settings() {
           <small>Part des scénarios simulés comprise entre « scénario bas » et « scénario haut » dans l'onglet Portefeuille.
             95 % = fourchette plus large, plus prudente.</small>
         </div>
+        <Champ p={p} k="scenarioHausse" label="Scénario bull : le marché fait" min={0} max={60} pas={1} decimales={0}
+          aide="Rentabilité annuelle du S&P 500 dans le scénario haussier. Chaque action réagit selon son bêta (scénario flat : 0 %)." />
+        <Champ p={p} k="scenarioBaisse" label="Scénario bear : le marché perd" min={0} max={60} pas={1} decimales={0}
+          aide="Baisse annuelle du S&P 500 dans le scénario baissier." />
         <Champ p={p} k="seuilReequilibrage" label="Seuil de rééquilibrage" min={10} max={60} pas={1} decimales={0}
           aide="Entre deux révisions, rééquilibrer seulement si une ligne dépasse ce poids à cause de sa hausse." />
         <div class="param">

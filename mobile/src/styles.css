@@ -595,3 +595,18 @@ body.avec-rail .screen { padding-right: 28px; }
 }
 .tirer-icone { color: var(--accent); font-size: 17px; display: inline-block; }
 .tirer-icone.spin { animation: spin 0.8s linear infinite; }
+
+/* Scénarios bull / flat / bear (docs/METHODE.md § 4.35) */
+.scens { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0 2px; }
+.scen { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 10px; background: var(--card2); border-top: 3px solid var(--muted); }
+.scen.bull { border-top-color: var(--up); }
+.scen.bear { border-top-color: var(--down); }
+.scen-nom { font-size: 13px; font-weight: 700; }
+.scen b { font-size: 16px; white-space: nowrap; }
+.scen small { font-size: 11.5px; white-space: nowrap; }
+/* « Ce que j'achète » : une ligne se déplie sur ses scénarios */
+.achats .achat-ligne { display: contents; }
+.achats li.cliquable { cursor: pointer; }
+.achats .chevron-ligne { color: var(--muted); font-size: 12px; transition: transform .15s; display: inline-block; margin-left: 4px; }
+.achats li.ouverte .chevron-ligne { transform: rotate(90deg); }
+.achats li.achat-detail { display: block; padding: 4px 0 12px; }

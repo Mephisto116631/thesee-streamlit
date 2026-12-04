@@ -21,6 +21,9 @@ export interface Parametres extends HypothesesModele {
   // d'actions le plus calme (docs/METHODE.md § 4.34)
   pocheSansRisque: boolean;
   rendementPoche: number;  // fraction par an (0.02 = 2 %)
+  // Scénarios de marché bull / bear (rentabilité annuelle du S&P 500 ; flat = 0 %), docs/METHODE.md § 4.35
+  scenarioHausse: number;
+  scenarioBaisse: number;   // perte annuelle du marché dans le scénario bear, en positif (0.2 = −20 %)
 }
 
 // Valeurs par défaut = celles du serveur (portefeuille.py) et d'un courtier sans frais.
@@ -43,6 +46,8 @@ export const PARAMETRES_DEFAUT: Parametres = {
   tauxSansRisqueAuto: true,
   pocheSansRisque: true,
   rendementPoche: 0.02,
+  scenarioHausse: 0.2,
+  scenarioBaisse: 0.2,
 };
 
 const KEY = "thesee:parametres:v1";

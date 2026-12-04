@@ -2097,3 +2097,18 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
   - le plan d'achat, les montants par titre et les crises rejouées portent sur les 888 € en actions ; la projection et le Monte Carlo
     portent sur les 1 000 €.
 - **Réglages** : Paramètres › « Comment je construis le portefeuille ? » (poche activée par défaut, rendement 2 %/an).
+
+## 35. Scénarios bull / flat / bear en service (04/12/2026 ; § 4.35)
+- **Vérifié avec les vraies données** (portefeuille du 19 nov. 2026, 1 000 €, limite 15 %, 1 an, scénarios ±20 %) :
+  - **portefeuille** : bêta **0,42**, c'est un portefeuille défensif. Bull (marché +20 %) : **1 110 €** (+11 %/an). Flat : 1 025 €. Bear
+    (marché −20 %) : **940 €** (−6 %/an). Écart propre ±9 %/an ;
+  - **exemple de ligne, CRWD** (bêta 1,58) : pour 143 €, bull 184 € (+29 %/an), flat 139 €, bear 94 € (−34 %/an), écart propre ±41 %/an ;
+  - **BNY** (bêta ≈ 0,8) : pour 200 €, bull 234 €, bear 169 €.
+- **Lecture** : une limite de risque basse choisit des titres peu sensibles au marché. Le bear fait perdre bien moins que le marché, mais le
+  bull rapporte aussi bien moins. C'est le prix de la prudence, désormais visible en courbes.
+- **Où** :
+  - Portefeuille, dans la réponse : graphique et 3 tuiles ;
+  - « Ce que j'achète » : toucher une ligne déplie ses scénarios ;
+  - fiche titre : pour le montant prévu dans le portefeuille, sinon pour 100 € ;
+  - le Monte Carlo est remonté juste sous la réponse (« Probabilités ») ;
+  - réglages dans Paramètres › « Comment je projette et je suis ? ».

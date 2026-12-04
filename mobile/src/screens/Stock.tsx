@@ -5,8 +5,28 @@ import { dateFr, num, pct, prix, signClass } from "../format";
 import { BadgeTeste, usePortefeuilleCible } from "./Portfolio";
 import { libelleSource, useFiabiliteVol } from "../fiabilite";
 import { coursVC, enPerte, per } from "../valorisation";
+import { betaEtVarianceTitre, courbesScenarios, scenariosDe } from "../scenarios";
+import { CourbesScenarios } from "./Scenarios";
 
 const FONDA = ["roe", "margin", "ev_ebitda", "debt_eq"] as const;
+
+/** Bull / flat / bear pour ce titre (METHODE § 4.35) : son montant dans le portefeuille conseillé, sinon 100 €. */
+function ScenariosTitre({ symbol }: { symbol: string }) {
+  const { u, params, h, lignes, capitalActions } = usePortefeuilleCible();
+  const bv = u ? betaEtVarianceTitre(u, symbol) : null;
+  if (!bv) return null;
+  const sc = scenariosDe(params);
+  const l = lignes.find((x) => x.symbol === symbol);
+  const montant = l ? l.poids * capitalActions : 100;
+  return (
+    <Card title="Si le marché monte, stagne ou baisse" repliable rail="Scénarios">
+      <p class="hint" style={{ marginTop: 0 }}>{l ? <>Pour les <b>{num(montant, 0)} €</b> prévus dans ton portefeuille</> : <>Pour <b>100 €</b> investis</>},
+        {" "}sur {h.label}.</p>
+      <CourbesScenarios c={courbesScenarios(montant, bv.beta, bv.variance, params.tauxSansRisque, h.annees, sc)} sc={sc} montant={montant}
+        label={`${symbol} : scénarios bull, flat et bear sur ${h.label}`} />
+    </Card>
+  );
+}
 
 export function Stock({ symbol, go }: { symbol: string; go: (h: string) => void }) {
   const snap = useData(api.snapshot);
@@ -89,6 +109,8 @@ export function Stock({ symbol, go }: { symbol: string; go: (h: string) => void 
             : fiab.connu ? " La prévision de l'IA n'est pas affichée : son dernier test n'est pas probant." : ""}</p>
         <Verifier href="#/risque/ia" label="Voir comment l'IA de risque est testée" />
       </Card>
+
+      <ScenariosTitre symbol={symbol} />
 
       <Card title="Indicateurs techniques" repliable ouvert={false}>
         <RangeBar k="chg_20d" v={s.chg_20d} median={m?.chg_20d} />

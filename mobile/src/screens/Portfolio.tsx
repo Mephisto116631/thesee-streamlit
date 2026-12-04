@@ -13,6 +13,8 @@ import { FaceAuxChocs, type UniversJour } from "./FaceAuxChocs";
 import { EntrainerButton } from "./Relance";
 import { InfoHypotheseRendement, RatiosRisque } from "../ratios";
 import { allerA } from "../rail";
+import { betaEtVariance, betaEtVarianceTitre, courbesScenarios, scenariosDe } from "../scenarios";
+import { CourbesScenarios } from "./Scenarios";
 
 const KEY = "thesee:objectif:v1";
 // Hold : horizons de 6 mois et plus (en dessous, c'est le mode court terme)
@@ -83,6 +85,12 @@ export function Portfolio() {
   const { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
     revisionInfo, margeInfo, melange, capitalActions } = usePortefeuilleCible();
   const poche = melange && melange.partActions < 1 ? melange : null;
+  // Scénarios de marché bull / flat / bear par le bêta (METHODE § 4.35)
+  const sc = scenariosDe(params);
+  const [ligneOuverte, setLigneOuverte] = useState<string | null>(null);
+  const bvPf = u && lignes.length ? betaEtVariance(u, lignes) : null;
+  const courbesPf = bvPf && melange ? courbesScenarios(e.capital, bvPf.beta, bvPf.variance, params.tauxSansRisque, h.annees, sc,
+    melange.partActions, params.rendementPoche ?? 0.02) : null;
   const nomPrev = `prévu (${libelleSource(fiab.source)})`;
   const prix: Record<string, number | null | undefined> = {
     ...Object.fromEntries(Object.entries(reco.data?.titres ?? {}).map(([k, v]) => [k, v.prix])),
@@ -182,12 +190,37 @@ export function Portfolio() {
                 sub={<>sur {num(e.capital, 0)} € (1 fois sur {Math.round(2 / (1 - params.confiance))})</>} />}
             </div>
             <JaugeRisque vol={melange.volatilite} source={volIA ? nomPrev : "historique 3 ans"} teste={volIA} />
-            <h3 class="h3">Ce que j'achète</h3>
+            {courbesPf && (
+              <>
+                <h3 class="h3">Si le marché monte, stagne ou baisse ({h.label})</h3>
+                <CourbesScenarios c={courbesPf} sc={sc} montant={e.capital} objet={poche ? "la part en actions" : "ce portefeuille"}
+                  label={`Portefeuille : scénarios bull, flat et bear sur ${h.label}`} />
+              </>
+            )}
+            <h3 class="h3">Ce que j'achète <small class="muted">· touche une ligne pour ses scénarios</small></h3>
             <ul class="achats">
-              {lignes.map((l) => (
-                <li><a href={`#/titre/${l.symbol}`}><b>{l.symbol}</b></a><span class="muted ellipsis">{reco.data?.titres?.[l.symbol]?.nom ?? ""}</span>
-                  <b class="nowrap">{num(l.poids * capitalActions, 0)} €</b></li>
-              ))}
+              {lignes.map((l) => {
+                const ouverte = ligneOuverte === l.symbol;
+                const bv = ouverte && u ? betaEtVarianceTitre(u, l.symbol) : null;
+                const montant = l.poids * capitalActions;
+                return (
+                  <>
+                    <li class={`cliquable ${ouverte ? "ouverte" : ""}`} role="button" tabIndex={0} aria-expanded={ouverte}
+                      onClick={() => setLigneOuverte(ouverte ? null : l.symbol)}
+                      onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); setLigneOuverte(ouverte ? null : l.symbol); } }}>
+                      <b class="accent">{l.symbol}</b><span class="muted ellipsis">{reco.data?.titres?.[l.symbol]?.nom ?? ""}</span>
+                      <b class="nowrap">{num(montant, 0)} €<span class="chevron-ligne" aria-hidden="true">›</span></b></li>
+                    {ouverte && (
+                      <li class="achat-detail">
+                        {bv ? <CourbesScenarios c={courbesScenarios(montant, bv.beta, bv.variance, params.tauxSansRisque, h.annees, sc)} sc={sc}
+                          montant={montant} hauteur={160} label={`${l.symbol} : scénarios bull, flat et bear sur ${h.label}`} />
+                          : <p class="hint">Bêta indisponible pour ce titre.</p>}
+                        <a class="link" href={`#/titre/${l.symbol}`}>Fiche de {l.symbol} ›</a>
+                      </li>
+                    )}
+                  </>
+                );
+              })}
               {poche && (
                 <li class="achat-poche"><b>Poche sans risque</b>
                   <span class="muted ellipsis">livret, fonds euros, ETF monétaire<InfoPoche rendementPoche={params.rendementPoche ?? 0.02} /></span>
@@ -197,6 +230,25 @@ export function Portfolio() {
             <button class="more primaire" onClick={() => allerA({ nom: "", haut: posSection("ordres"), cle: "ordres" })}>Passer les ordres ›</button>
             <p class="hint">{revisionInfo.date ? <>Révisé le <b>{dateFr(revisionInfo.date)}</b> · </> : null}prochaine révision le
               {" "}<b>{dateFr(revisionInfo.prochaine.toISOString())}</b>. Entre deux révisions, on garde les titres.</p>
+          </Card>
+
+          {/* Juste sous la réponse : les probabilités (Monte Carlo), complément des scénarios */}
+          <Card title={`Probabilités sur ${h.label} (Monte Carlo)`} repliable ouvert={false} rail="Probabilités" id="probabilites">
+            {proj && (
+              <>
+                <h3 class="h3" style={{ marginTop: 0 }}>Dans {h.label}, tes {num(e.capital, 0)} € deviendraient</h3>
+                <div class="stats">
+                  <Stat label={`Mauvais cas (${queue})`} value={`${num(proj.bas, 0)} €`} tone={proj.bas < e.capital ? "bad" : "good"} />
+                  <Stat label="Cas médian" value={`${num(proj.median, 0)} €`} tone={proj.median >= e.capital ? "good" : "bad"} />
+                  <Stat label={`Bon cas (${queue})`} value={`${num(proj.haut, 0)} €`} tone="good" />
+                </div>
+                <div class="barre-proba"><span>Risque de finir en perte</span><b class={proj.probPerte > 0.3 ? "down" : ""}>{pct(proj.probPerte, 0, false)}</b></div>
+                <div class="jauge-simple"><div style={{ width: `${Math.min(100, proj.probPerte * 100)}%` }} /></div>
+              </>
+            )}
+            <MonteCarlo lignes={lignes} capital={e.capital} annees={h.annees} volCible={melange.volatilite} rendement={melange.rendement}
+              source={volIA ? "prévue par l'IA" : "historique 3 ans"} />
+            <Verifier href="#/parametres/calculs/projection" />
           </Card>
 
           {/* Niveau 2 — le pourquoi, replié */}
@@ -256,23 +308,6 @@ export function Portfolio() {
 
           {u && <AjusterTitres u={u} e={e} maj={maj} retenus={lignes.map((l) => l.symbol)} volHistDe={volHistDe} />}
 
-          <Card title={`Simulation sur ${h.label}`} repliable ouvert={false} rail="Simulation">
-            {proj && (
-              <>
-                <h3 class="h3" style={{ marginTop: 0 }}>Dans {h.label}, tes {num(e.capital, 0)} € deviendraient</h3>
-                <div class="stats">
-                  <Stat label={`Mauvais cas (${queue})`} value={`${num(proj.bas, 0)} €`} tone={proj.bas < e.capital ? "bad" : "good"} />
-                  <Stat label="Cas médian" value={`${num(proj.median, 0)} €`} tone={proj.median >= e.capital ? "good" : "bad"} />
-                  <Stat label={`Bon cas (${queue})`} value={`${num(proj.haut, 0)} €`} tone="good" />
-                </div>
-                <div class="barre-proba"><span>Risque de finir en perte</span><b class={proj.probPerte > 0.3 ? "down" : ""}>{pct(proj.probPerte, 0, false)}</b></div>
-                <div class="jauge-simple"><div style={{ width: `${Math.min(100, proj.probPerte * 100)}%` }} /></div>
-              </>
-            )}
-            <MonteCarlo lignes={lignes} capital={e.capital} annees={h.annees} volCible={melange.volatilite} rendement={melange.rendement}
-              source={volIA ? "prévue par l'IA" : "historique 3 ans"} />
-            <Verifier href="#/parametres/calculs/projection" />
-          </Card>
 
           {/* Passer à l'action (le bouton de la réponse y mène) */}
           <PlanAchat capital={capitalActions} lignes={lignes} prix={prix} eurusd={ov.data?.eurusd ?? null} annees={h.annees}
