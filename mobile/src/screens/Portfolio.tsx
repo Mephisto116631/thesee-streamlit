@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "preact/hooks";
 import { api } from "../api";
-import { BarreSeuil, Card, ChartBox, cssVar, HelpButton, Info, Loading, OfflineNote, RefreshButton, ReglagesButton, Stat, toneOf, useData, Verifier } from "../components";
+import { BarreSeuil, Card, ChartBox, cssVar, HelpButton, Info, Loading, OfflineNote, ReglagesButton, Stat, toneOf, useData, Verifier } from "../components";
 import { frontiere as calculerFrontiere, sousUnivers, variance, type Univers } from "../optim";
 import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
@@ -112,7 +112,6 @@ export function Portfolio() {
           <p><b>Ajuster les titres</b> : exclus ou impose des titres ; le calcul reste exactement le même.</p>
         </>} />
         <EntrainerButton />
-        <RefreshButton />
         <ReglagesButton />
       </header>
       {modifies > 0 && <div class="note">Calculé avec {modifies} hypothèse(s) personnalisée(s) — <a href="#/parametres">voir les Paramètres</a>.</div>}

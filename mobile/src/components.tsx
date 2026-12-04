@@ -56,6 +56,51 @@ export function useData<T>(loader: () => Promise<Result<T>>, deps: unknown[] = [
   return { data: res?.data, res, loading };
 }
 
+/** Tirer vers le bas en haut de page pour recharger les données (remplace le bouton ↻ ; docs/UX_2026-12.md § 5). */
+export const SEUIL_TIRER = 70;
+export function TirerPourActualiser() {
+  const [d, setD] = useState(0);
+  const [tourne, setTourne] = useState(false);
+  const debut = useRef<number | null>(null);
+  const dist = useRef(0);
+  useEffect(() => {
+    const ignorer = (t: EventTarget | null) => t instanceof Element && Boolean(t.closest(".rail, .tiroir, input, canvas, .chart, textarea, select"));
+    const start = (e: TouchEvent) => {
+      debut.current = window.scrollY <= 0 && e.touches.length === 1 && !ignorer(e.target) ? e.touches[0].clientY : null;
+      dist.current = 0;
+    };
+    const move = (e: TouchEvent) => {
+      if (debut.current == null) return;
+      if (window.scrollY > 0) { debut.current = null; dist.current = 0; setD(0); return; }
+      dist.current = Math.max(0, Math.min(120, e.touches[0].clientY - debut.current));
+      setD(dist.current);
+    };
+    const end = () => {
+      if (debut.current != null && dist.current >= SEUIL_TIRER) {
+        setTourne(true);
+        rafraichir();
+        setTimeout(() => setTourne(false), 900);
+      }
+      debut.current = null; dist.current = 0; setD(0);
+    };
+    window.addEventListener("touchstart", start, { passive: true });
+    window.addEventListener("touchmove", move, { passive: true });
+    window.addEventListener("touchend", end);
+    window.addEventListener("touchcancel", end);
+    return () => {
+      window.removeEventListener("touchstart", start); window.removeEventListener("touchmove", move);
+      window.removeEventListener("touchend", end); window.removeEventListener("touchcancel", end);
+    };
+  }, []);
+  if (!d && !tourne) return null;
+  return (
+    <div class="tirer" role="status" style={{ transform: `translate(-50%, ${Math.min(d, 80)}px)` }}>
+      <span class={`tirer-icone ${tourne ? "spin" : ""}`} style={{ transform: tourne ? undefined : `rotate(${d * 3}deg)` }}>↻</span>
+      {tourne ? "Actualisation…" : d >= SEUIL_TIRER ? "Relâche pour actualiser" : "Tire pour actualiser"}
+    </div>
+  );
+}
+
 /** Bouton d'en-tête : recharge toutes les données de l'écran depuis Supabase. */
 export function RefreshButton() {
   const [tourne, setTourne] = useState(false);
@@ -99,10 +144,13 @@ export function Dot({ k, v }: { k: string; v: number | null | undefined }) {
 }
 
 /** Puce colorée lisible : libellé court + valeur, couleur = zone de la fourchette. */
-export function Chip({ k, v, label, value }: { k: string; v: number | null | undefined; label: string; value?: string }) {
+export function Chip({ k, v, label, value, ton }: {
+  k: string; v: number | null | undefined; label: string; value?: string;
+  ton?: string;   // couleur imposée (ex. « none » : gris), sinon celle de la fourchette
+}) {
   const z = zoneOf(k, v);
   return (
-    <span class={`mchip ${z ? z.ton : "none"}`} title={z ? `${RANGES[k].label} : ${z.nom} — ${z.aide}` : `${RANGES[k].label} : n.d.`}>
+    <span class={`mchip ${ton ?? (z ? z.ton : "none")}`} title={z ? `${RANGES[k].label} : ${z.nom} — ${z.aide}` : `${RANGES[k].label} : n.d.`}>
       {label} <b>{value ?? fmt(k, v, 0)}</b>
     </span>
   );

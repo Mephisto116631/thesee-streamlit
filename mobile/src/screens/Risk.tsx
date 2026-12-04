@@ -1,6 +1,6 @@
 import { useCallback, useState } from "preact/hooks";
 import { api, type ModelRun } from "../api";
-import { BarreSeuil, textePreuve, Card, ChartBox, cssVar, Details, HelpButton, Loading, OfflineNote, RangeBar, Stat, toneOf, useData, ZoneBadge, RefreshButton } from "../components";
+import { BarreSeuil, textePreuve, Card, ChartBox, cssVar, Details, HelpButton, Loading, OfflineNote, RangeBar, Stat, toneOf, useData, ZoneBadge } from "../components";
 import { corr, dateFr, ilYA, num, pb, pct, signClass } from "../format";
 import { Relance } from "./Relance";
 import { isIG } from "./Stock";
@@ -11,7 +11,6 @@ export function Risk({ tab, go }: { tab: "credit" | "ia"; go: (h: string) => voi
     <div class="screen">
       <header class="screen-head">
         <div><h1>{tab === "credit" ? "Le marché est-il nerveux ?" : "Les modèles IA sont-ils fiables ?"}</h1></div>
-        <RefreshButton />
         <HelpButton keys={tab === "credit" ? ["spread_pct", "z_score", "spread_hy", "spread_ig", "rating_sp"] : ["volatilite_prevue", "har", "ic", "qlike", "force_preuve", "walk_forward", "placebo", "pbo"]}
           intro={tab === "credit"
             ? <p>Le <b>spread de crédit</b> est le surcoût annuel que paient les entreprises pour emprunter par rapport à l'État américain.
