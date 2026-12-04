@@ -25,12 +25,14 @@ export function ProbaGainBarres({ rendement, volatilite, choisi, compact = false
         {p.map((x) => (
           <div class={`proba-col ${choisi != null && Math.abs(choisi - x.t) < 0.01 ? "on" : ""}`}>
             <span class="proba-val">{pct(x.p, 0, false)}</span>
-            <div class="proba-piste"><div style={{ height: `${Math.round(x.p * 100)}%` }} /></div>
+            {/* La barre part de 50 % (pile ou face) : on voit l'écart au hasard */}
+            <div class="proba-piste"><div style={{ height: `${Math.round(Math.max(0, Math.min(1, (x.p - 0.5) / 0.5)) * 100)}%` }} /></div>
             <span class="proba-duree">{libelleDuree(x.t)}</span>
           </div>
         ))}
       </div>
-      <p class="hint">Plus on garde longtemps, plus le sens devient probable : la tendance s'accumule avec le temps, le bruit moins vite.
+      <p class="hint">Barres : écart au pile ou face (50 % en bas, 100 % en haut). Plus on garde longtemps, plus le sens devient probable :
+        la tendance s'accumule avec le temps, le hasard moins vite.
         <InfoDuree /></p>
     </div>
   );
