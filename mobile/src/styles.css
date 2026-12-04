@@ -576,3 +576,12 @@ body.avec-rail .screen { padding-right: 28px; }
 .tiroir-ligne.on { background: var(--band); color: var(--accent); font-weight: 700; }
 @keyframes tiroir-entree { from { transform: translateX(100%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tiroir { animation: none; } .rail-trait { transition: none; } }
+
+/* Portefeuille, niveau 1 : « Ce que j'achète » et le bouton qui mène aux ordres (docs/UX_2026-12.md) */
+.achats { list-style: none; padding: 0; margin: 4px 0 10px; }
+.achats li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 15px; }
+.achats li:last-child { border-bottom: 0; }
+.achats li a { color: var(--accent); text-decoration: none; }
+.achats .ellipsis { min-width: 0; font-size: 13px; }
+.achats .achat-poche b:first-child { color: var(--up); }
+.more.primaire { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; margin: 4px 0 8px; }

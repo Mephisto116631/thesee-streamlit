@@ -4,7 +4,7 @@ import { BarreSeuil, Card, ChartBox, cssVar, HelpButton, Info, Loading, OfflineN
 import { frontiere as calculerFrontiere, sousUnivers, variance, type Univers } from "../optim";
 import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
-import { choisirMarge, seuilRentabilite, choisirPoint, choisirPointRisque, HORIZON_DEFAUT, HORIZONS, type Melange, melangePoche, planAchat, projection } from "../strategy";
+import { choisirMarge, seuilRentabilite, choisirPoint, choisirPointRisque, HORIZON_DEFAUT, HORIZONS, melangePoche, planAchat, projection } from "../strategy";
 import { libelleSource, univers as universFiable, useFiabiliteVol, type FiabiliteVol } from "../fiabilite";
 import { choisirRevision, prochaineRevision } from "../revision";
 import { MonteCarlo } from "./MonteCarlo";
@@ -12,6 +12,7 @@ import { PlanAchat } from "./PlanAchat";
 import { FaceAuxChocs, type UniversJour } from "./FaceAuxChocs";
 import { EntrainerButton } from "./Relance";
 import { InfoHypotheseRendement, RatiosRisque } from "../ratios";
+import { allerA } from "../rail";
 
 const KEY = "thesee:objectif:v1";
 // Hold : horizons de 6 mois et plus (en dessous, c'est le mode court terme)
@@ -117,8 +118,8 @@ export function Portfolio() {
       {modifies > 0 && <div class="note">Calculé avec {modifies} hypothèse(s) personnalisée(s) — <a href="#/parametres">voir les Paramètres</a>.</div>}
       <OfflineNote res={reco.res} />
 
-      {/* 1. Objectif : ce que je fixe */}
-      <Card title="Mon objectif" class="tint-accent" repliable>
+      {/* Niveau 1 — l'objectif, compact (docs/UX_2026-12.md) */}
+      <Card title="Mon objectif" class="tint-accent" repliable rail="Objectif">
         <div class="stats">
           <label class="field" style={{ flex: 1 }}>Montant (€)
             <input type="number" inputMode="numeric" min={50} step={50} value={e.capital}
@@ -140,7 +141,6 @@ export function Portfolio() {
             <input type="range" min={0.02} max={0.3} step={0.01} value={e.cible} aria-label="Rentabilité visée par an"
               onInput={(ev) => maj({ cible: Number((ev.target as HTMLInputElement).value) })} />
             <Reperes min={0.02} max={0.3} repere={0.08} texte="actions sur longue période ≈ 8 %" />
-            {choix && <MontantsObjectif capital={e.capital} point={choix.point} />}
           </div>
         ) : (
           <div class="field">
@@ -149,100 +149,91 @@ export function Portfolio() {
               onInput={(ev) => maj({ volMax: Number((ev.target as HTMLInputElement).value) })} />
             <Reperes min={0.08} max={0.35} repere={0.18} texte="S&P 500 ≈ 18 %" gauche="calme" droite="agité"
               zoneMin={volMin != null ? volMin / margeInfo.m : undefined} />
-            {volMin != null && volMin / margeInfo.m > 0.08 && (e.volMax < volMin / margeInfo.m ? (
-              <p class="hint">Le plus calme possible en actions : <b>{pct(volMin, 0, false)}</b>. Sous {pct(volMin / margeInfo.m, 0, false)}
-                {" "}(zone hachurée), {params.pocheSansRisque !== false
-                  ? <>l'appli garde ce portefeuille d'actions et place le reste dans une <b>poche sans risque</b> (voir plus bas).</>
-                  : <>baisser la limite ne change plus rien (poche sans risque désactivée dans les Paramètres).</>}</p>
-            ) : (
+            {volMin != null && volMin / margeInfo.m > 0.08 && (
               <p class="hint legende-hors"><span class="echantillon-hors" aria-hidden="true" />
-                Zone hachurée : limites trop basses pour ces titres. Le portefeuille le plus calme possible a un risque de {pct(volMin, 0, false)}{"\u00a0;"}
-                avec la marge de prudence, cela correspond à une limite de {pct(volMin / margeInfo.m, 0, false)}. En dessous, {params.pocheSansRisque !== false
-                  ? "une poche sans risque complète les actions." : "baisser le curseur ne change plus rien."}</p>
-            ))}
-            {poche && <PochePlacement capital={e.capital} poche={poche} rendementPoche={params.rendementPoche ?? 0.02} />}
-            {melange && <MontantsObjectif capital={e.capital} point={melange} />}
-            {margeInfo.connue ? (
-              <p class="hint">L'appli vise <b>{pct(e.volMax * margeInfo.m, 1, false)}</b> pour tenir ta limite de {pct(e.volMax, 0, false)}
+                Sous {pct(volMin / margeInfo.m, 0, false)}, les actions seules ne suffisent plus{params.pocheSansRisque !== false
+                  ? " : une poche sans risque les complète." : " : baisser le curseur ne change plus rien."}
+                <Info>Le portefeuille d'actions le plus calme possible (12 titres au plus) a un risque de {pct(volMin, 0, false)}. L'appli vise un peu
+                  sous ta limite (marge de prudence), ce qui correspond à une limite de {pct(volMin / margeInfo.m, 0, false)}.
+                  {params.pocheSansRisque !== false ? " En dessous, elle garde ces actions et en achète moins : le reste va dans une poche sans risque."
+                    : " La poche sans risque est désactivée dans les Paramètres."}</Info></p>
+            )}
+            {margeInfo.connue && <p class="hint">L'appli vise <b>{pct(e.volMax * margeInfo.m, 1, false)}</b> pour tenir ta limite (marge de prudence).
+              {" "}<button class="link petit" onClick={() => allerA({ nom: "", haut: posSection("fiabilite"), cle: "fiabilite" })}>Fiabilité ›</button></p>}
+          </div>
+        )}
+      </Card>
+
+      {reco.loading && !reco.data ? <Loading /> : !choix || !melange ? (
+        <div class="note">Le portefeuille sera disponible après la prochaine synchronisation du serveur.</div>
+      ) : (
+        <>
+          {/* Niveau 1 — la réponse en un écran */}
+          <Card title="Ce que je te conseille" class={`edge-${choix.atteignable || poche ? "good" : "neutral"}`} id="synthese" rail="Réponse">
+            {!choix.atteignable && !poche && (
+              <p class="hint" style={{ marginTop: 0 }}>{e.mode === "risque"
+                ? <>Ta limite est plus basse que le portefeuille le plus calme possible : voici <b>le plus calme</b>.</>
+                : <>{pct(e.cible, 0, false)} par an n'est pas atteignable : voici <b>le plus rentable possible</b> ({pct(choix.max, 1, false)}/an, hypothèse).</>}</p>
+            )}
+            <div class="stats">
+              <Stat label="Risque" value={pct(melange.volatilite, 0, false)} tone={toneOf("volatility", melange.volatilite)}
+                sub={volIA ? <>prévu <BadgeTeste texte="testé" /></> : "historique 3 ans"} />
+              <Stat label={<>Rentabilité<InfoHypotheseRendement /></>} value={`${pct(melange.rendement, 1, false)}/an`.replace(" ", "\u00a0")} sub="hypothèse" />
+              {proj && <Stat label={`Mauvais cas, ${h.label}`} value={`${num(proj.bas, 0)} €`} tone={proj.bas < e.capital ? "bad" : "good"}
+                sub={<>sur {num(e.capital, 0)} € (1 fois sur {Math.round(2 / (1 - params.confiance))})</>} />}
+            </div>
+            <JaugeRisque vol={melange.volatilite} source={volIA ? nomPrev : "historique 3 ans"} teste={volIA} />
+            <h3 class="h3">Ce que j'achète</h3>
+            <ul class="achats">
+              {lignes.map((l) => (
+                <li><a href={`#/titre/${l.symbol}`}><b>{l.symbol}</b></a><span class="muted ellipsis">{reco.data?.titres?.[l.symbol]?.nom ?? ""}</span>
+                  <b class="nowrap">{num(l.poids * capitalActions, 0)} €</b></li>
+              ))}
+              {poche && (
+                <li class="achat-poche"><b>Poche sans risque</b>
+                  <span class="muted ellipsis">livret, fonds euros, ETF monétaire<InfoPoche rendementPoche={params.rendementPoche ?? 0.02} /></span>
+                  <b class="nowrap">{num(e.capital * (1 - poche.partActions), 0)} €</b></li>
+              )}
+            </ul>
+            <button class="more primaire" onClick={() => allerA({ nom: "", haut: posSection("ordres"), cle: "ordres" })}>Passer les ordres ›</button>
+            <p class="hint">{revisionInfo.date ? <>Révisé le <b>{dateFr(revisionInfo.date)}</b> · </> : null}prochaine révision le
+              {" "}<b>{dateFr(revisionInfo.prochaine.toISOString())}</b>. Entre deux révisions, on garde les titres.</p>
+          </Card>
+
+          {/* Niveau 2 — le pourquoi, replié */}
+          <Card title="Pourquoi ce portefeuille" repliable ouvert={false} id="pourquoi">
+            <div class="stats stats-2"><RatiosRisque rendement={melange.rendement} vol={melange.volatilite} /></div>
+            <MontantsObjectif capital={e.capital} point={melange} />
+            {maxAuRisque != null && !poche && (
+              <p class="hint">Avec ce risque, la rentabilité de long terme maximale est <b>{pct(maxAuRisque, 1, false)}/an</b> (hypothèse).
+                {e.mode === "rendement" && <> Pour fixer d'abord le risque, choisis « Je limite le risque ».</>}</p>
+            )}
+            <h3 class="h3">Tous les compromis possibles</h3>
+            <Frontiere frontiere={frontiere} choisi={choix.point.rendement} cible={e.cible} />
+            <p class="hint">Chaque point est le meilleur portefeuille d'actions pour un niveau de risque (frontière efficiente). Le point orange est le tien.</p>
+            <Verifier href="#/parametres/calculs/rendement" />
+          </Card>
+
+          <Card title="Fiabilité du risque" repliable ouvert={false} id="fiabilite">
+            {e.mode === "risque" && (margeInfo.connue ? (
+              <p class="hint" style={{ marginTop: 0 }}>Pour tenir ta limite de {pct(e.volMax, 0, false)}, l'appli vise <b>{pct(e.volMax * margeInfo.m, 1, false)}</b>
                 {" "}(risque mesuré avec : {margeInfo.source === "hybride" ? "prévision IA + HAR" : "historique 3 ans"}).
                 {margeInfo.part != null
                   ? <> Au backtest depuis {String(margeInfo.depuis ?? "").slice(0, 4)}, {margeInfo.exacte ? "cette limite" : <>une limite de {pct(margeInfo.limiteTestee, 0, false)}</>} a été
-                    tenue <b class={margeInfo.part < 0.7 ? "down" : "up"}>{pct(margeInfo.part, 0, false)}</b> des semestres.</>
+                    tenue <b class={margeInfo.part < 0.7 ? "down" : "up"}>{pct(margeInfo.part, 0, false)}</b> des semestres.
+                    {margeInfo.part < 0.7 && <> Une limite basse est souvent dépassée : garde une poche sans risque ou choisis une limite un peu plus haute.</>}</>
                   : <> Cette limite n'a pas encore été testée au backtest pour cette source.</>}
                 <Info>Le risque réel varie plus que prévu. L'appli vise donc un peu en dessous de ta limite (marge apprise sur le passé
                   seulement). Même ainsi, une limite basse est souvent dépassée : avec 12 titres au plus, le portefeuille ne peut pas être
                   aussi calme qu'un indice, et les crises font grimper le risque de tous les titres en même temps.</Info></p>
-            ) : <p class="hint">Par le passé, cette limite a souvent été dépassée : le risque réel varie plus que prévu.</p>}
-          </div>
-        )}
-        <ChoixSourceVol volIA={volIA} dispo={Boolean(u?.vol_ia?.length)} fiab={fiab} />
-        {fiab.probant && <BacktestVol />}
-      </Card>
-
-      {reco.loading && !reco.data ? <Loading /> : !choix ? (
-        <div class="note">Le portefeuille sera disponible après la prochaine synchronisation du serveur.</div>
-      ) : (
-        <>
-          {/* 2. Synthèse : la réponse en un coup d'œil */}
-          <Card title="Mon portefeuille en un coup d'œil" class={`edge-${choix.atteignable ? "good" : "neutral"}`} id="synthese">
-            {!choix.atteignable && (
-              <p class="hint" style={{ marginTop: 0 }}>{e.mode === "risque"
-                ? (poche
-                  ? <>Ta limite est plus basse que le portefeuille d'actions le plus calme ({pct(choix.point.volatilite, 0, false)}) : {pct(poche.partActions, 0, false)} en
-                    actions, {pct(1 - poche.partActions, 0, false)} dans une poche sans risque, soit un risque de <b>{pct(poche.volatilite, 0, false)}</b>.</>
-                  : <>Ta limite est plus basse que le portefeuille le plus calme qu'on puisse composer avec ces titres (12 lignes au plus, 20 % au plus
-                    par titre) : voici donc <b>le plus calme possible</b>, à {pct(choix.point.volatilite, 0, false)}.</>)
-                : <>{pct(e.cible, 0, false)} par an n'est pas atteignable (20 % au plus par titre) : voici donc <b>le plus rentable possible</b>,
-                  à {pct(choix.max, 1, false)} par an (hypothèse).</>}</p>
-            )}
-            <div class="stats stats-2">
-              <Stat label="Titres" value={String(lignes.length)} sub={poche ? `${num(capitalActions, 0)} € en actions` : `${num(e.capital, 0)} € investis`} />
-              <Stat label={<>Rentabilité de long terme<InfoHypotheseRendement /></>}
-                value={`${pct(melange!.rendement, 1, false)}/an`.replace(" ", "\u00a0")} sub={poche ? "hypothèse, poche comprise" : "hypothèse"} />
-              <RatiosRisque rendement={melange!.rendement} vol={melange!.volatilite} />
-            </div>
-            <JaugeRisque vol={melange!.volatilite} source={volIA ? nomPrev : "historique 3 ans"} teste={volIA} />
-            {maxAuRisque != null && !poche && (
-              <p class="hint">Avec ce risque ({pct(choix.point.volatilite, 0, false)} {volIA ? "prévu" : "mesuré"}), la rentabilité de long terme
-                maximale est <b>{pct(maxAuRisque, 1, false)}/an</b> (hypothèse).
-                {e.mode === "rendement" && <> Pour fixer d'abord le risque et viser ce maximum, choisis « Je limite le risque ».</>}</p>
-            )}
-            {proj && (
-              <>
-                <h3 class="h3">Dans {h.label}, tes {num(e.capital, 0)} € deviendraient</h3>
-                <div class="stats">
-                  <Stat label={`Mauvais cas (${queue})`} value={`${num(proj.bas, 0)} €`} tone={proj.bas < e.capital ? "bad" : "good"} />
-                  <Stat label="Cas médian" value={`${num(proj.median, 0)} €`} tone={proj.median >= e.capital ? "good" : "bad"} />
-                  <Stat label={`Bon cas (${queue})`} value={`${num(proj.haut, 0)} €`} tone="good" />
-                </div>
-                <div class="barre-proba"><span>Risque de finir en perte</span><b class={proj.probPerte > 0.3 ? "down" : ""}>{pct(proj.probPerte, 0, false)}</b></div>
-                <div class="jauge-simple"><div style={{ width: `${Math.min(100, proj.probPerte * 100)}%` }} /></div>
-                <p class="hint">La largeur de la fourchette vient du risque ({volIA ? `${nomPrev}, testé` : "mesuré sur 3 ans"}) ;
-                  son centre vient de l'hypothèse de rentabilité de long terme.</p>
-              </>
-            )}
-            <p class="hint">{revisionInfo.date ? <>Portefeuille révisé le <b>{dateFr(revisionInfo.date)}</b>
-              {" "}· prochaine révision le <b>{dateFr(revisionInfo.prochaine.toISOString())}</b></> : <>Prochaine révision le <b>{dateFr(revisionInfo.prochaine.toISOString())}</b></>}
-              {" "}(tous les {params.rythmeRevision ?? 6} mois, réglable dans les Paramètres). Entre deux révisions, on garde les titres.</p>
-            {frais && <p class="hint">Frais à l'achat : <b>{num(frais.totalFrais, 2)} €</b> ({pct(frais.partFrais, 2, false)}) pour {frais.nbOrdres} ordres.</p>}
-            {frais && (() => {
-              const s = seuilRentabilite(e.capital, frais.totalFrais, frais.nbOrdres, params.fraisOrdre, params.fraisChange, choix.point.rendement);
-              return <p class="hint">Seuil de rentabilité : le portefeuille doit monter de <b class={s.hausse > 0.02 ? "down" : ""}>{pct(s.hausse, 1, false)}</b>
-                {" "}(+{num(s.montant, 0)} €) pour couvrir les frais d'achat et de revente ({num(s.fraisTotal, 0)} € en tout)
-                {s.mois != null && <>, soit environ <b>{s.mois < 1 ? "moins d'un mois" : `${num(s.mois, 0)} mois`}</b> à la rentabilité de long terme (hypothèse)</>}.
-                {s.hausse > 0.02 && <> C'est beaucoup : augmente le montant ou réduis le nombre de lignes (Paramètres).</>}
-                <Info>Hausse nécessaire = (mise + frais de revente) / (mise − frais d'achat) − 1. Revente comptée avec le même nombre d'ordres et le
-                  même coût de change. La durée suppose que le portefeuille rapporte sa rentabilité de long terme chaque année : en réalité, il peut
-                  mettre beaucoup plus (ou moins) longtemps.</Info></p>;
-            })()}
-            <Verifier href="#/parametres/calculs/risque" />
+            ) : <p class="hint" style={{ marginTop: 0 }}>Par le passé, une limite de risque a souvent été dépassée : le risque réel varie plus que prévu.</p>)}
+            <ChoixSourceVol volIA={volIA} dispo={Boolean(u?.vol_ia?.length)} fiab={fiab} />
+            {fiab.probant && <BacktestVol />}
           </Card>
 
-          {/* 2 bis. Face aux chocs : le mois à venir (si confirmé) et les crises passées rejouées */}
           <FaceAuxChocs u={(reco.data?.univers_facteurs ?? undefined) as UniversJour | undefined} lignes={lignes} capital={capitalActions} />
 
-          {/* 3. Les titres */}
-          <Card title={`Les ${lignes.length} titres`} repliable id="titres">
+          <Card title={`Détail des ${lignes.length} titres`} repliable ouvert={false} id="titres" rail="Titres">
             <table class="table">
               <thead><tr><th>Titre</th><th>Part</th><th>Risque<br /><small>{u?.vol_ia ? "3 ans · IA" : "3 ans"}</small></th><th>Montant</th></tr></thead>
               <tbody>{lignes.map((l) => {
@@ -262,24 +253,31 @@ export function Portfolio() {
             </table>
             <p class="hint">Risque = volatilité annuelle.{u?.vol_ia ? <> La seconde valeur est la prévision de l'IA pour les 6 prochains mois
               (verte si plus calme que l'historique), <BadgeTeste />.</> : ""} Touche un titre pour sa fiche.</p>
-            <h3 class="h3">Tous les compromis possibles</h3>
-            <Frontiere frontiere={frontiere} choisi={choix.point.rendement} cible={e.cible} />
-            <p class="hint">Chaque point est le meilleur portefeuille pour un niveau de risque (frontière efficiente). Le point orange est le tien.</p>
-            <Verifier href="#/parametres/calculs/rendement" />
           </Card>
 
-          {/* 4. Ajuster */}
           {u && <AjusterTitres u={u} e={e} maj={maj} retenus={lignes.map((l) => l.symbol)} volHistDe={volHistDe} />}
 
-          {/* 5. Simulation */}
-          <Card title={`Simulation sur ${h.label}`} repliable ouvert={false}>
-            <MonteCarlo lignes={lignes} capital={e.capital} annees={h.annees} volCible={melange!.volatilite} rendement={melange!.rendement}
+          <Card title={`Simulation sur ${h.label}`} repliable ouvert={false} rail="Simulation">
+            {proj && (
+              <>
+                <h3 class="h3" style={{ marginTop: 0 }}>Dans {h.label}, tes {num(e.capital, 0)} € deviendraient</h3>
+                <div class="stats">
+                  <Stat label={`Mauvais cas (${queue})`} value={`${num(proj.bas, 0)} €`} tone={proj.bas < e.capital ? "bad" : "good"} />
+                  <Stat label="Cas médian" value={`${num(proj.median, 0)} €`} tone={proj.median >= e.capital ? "good" : "bad"} />
+                  <Stat label={`Bon cas (${queue})`} value={`${num(proj.haut, 0)} €`} tone="good" />
+                </div>
+                <div class="barre-proba"><span>Risque de finir en perte</span><b class={proj.probPerte > 0.3 ? "down" : ""}>{pct(proj.probPerte, 0, false)}</b></div>
+                <div class="jauge-simple"><div style={{ width: `${Math.min(100, proj.probPerte * 100)}%` }} /></div>
+              </>
+            )}
+            <MonteCarlo lignes={lignes} capital={e.capital} annees={h.annees} volCible={melange.volatilite} rendement={melange.rendement}
               source={volIA ? "prévue par l'IA" : "historique 3 ans"} />
             <Verifier href="#/parametres/calculs/projection" />
           </Card>
 
-          {/* 6. Passer à l'action */}
-          <PlanAchat capital={capitalActions} lignes={lignes} prix={prix} eurusd={ov.data?.eurusd ?? null} annees={h.annees} />
+          {/* Passer à l'action (le bouton de la réponse y mène) */}
+          <PlanAchat capital={capitalActions} lignes={lignes} prix={prix} eurusd={ov.data?.eurusd ?? null} annees={h.annees}
+            seuil={frais ? seuilRentabilite(capitalActions, frais.totalFrais, frais.nbOrdres, params.fraisOrdre, params.fraisChange, choix.point.rendement) : null} />
 
           <Card title="Réglages du calcul" repliable ouvert={false}>
             <p class="hint" style={{ marginTop: 0 }}>Les réglages qui changent ce portefeuille. Tous les autres sont dans les <a href="#/parametres">Paramètres</a>.</p>
@@ -292,6 +290,12 @@ export function Portfolio() {
       )}
     </div>
   );
+}
+
+/** Position d'une carte dans la page (pour les boutons qui y sautent). */
+function posSection(id: string): number {
+  const el = document.getElementById(id);
+  return el ? el.getBoundingClientRect().top + window.scrollY : 0;
 }
 
 /** Badge « testée ✓ » : renvoie à la preuve (Analyse › Modèles IA). */
@@ -458,17 +462,13 @@ function Reperes({ min, max, repere, texte, gauche, droite, zoneMin }: {
   );
 }
 
-/** Poche sans risque (METHODE § 4.34) : part en actions, montant mis de côté, et où le placer. */
-function PochePlacement({ capital, poche, rendementPoche }: { capital: number; poche: Melange; rendementPoche: number }) {
+/** Bulle « i » de la poche sans risque (METHODE § 4.34). */
+function InfoPoche({ rendementPoche }: { rendementPoche: number }) {
   return (
-    <div class="note poche">
-      <b>Poche sans risque : {num(capital * (1 - poche.partActions), 0)} €</b> ({pct(1 - poche.partActions, 0, false)}) à placer hors actions,
-      {" "}sur un livret, un fonds euros ou un ETF monétaire en euros (rendement supposé {pct(rendementPoche, 1, false)}/an). Le reste,
-      {" "}<b>{num(capital * poche.partActions, 0)} €</b>, va dans les actions ci-dessous.
-      <Info>Avec 12 titres au plus, un portefeuille d'actions ne descend pas sous un certain risque. Pour tenir une limite plus basse, on garde
-        le portefeuille d'actions le plus calme et on n'en achète qu'une partie : le risque baisse d'autant (la poche ne bouge pas). Ce portefeuille
-        ne dépend que du risque, qui se prévoit, pas de la rentabilité supposée. Désactivable et réglable dans les Paramètres.</Info>
-    </div>
+    <Info>Avec 12 titres au plus, un portefeuille d'actions ne descend pas sous un certain risque. Pour tenir une limite plus basse, on garde
+      le portefeuille d'actions le plus calme et on n'en achète qu'une partie : le risque baisse d'autant, la poche ne bouge pas. Ce portefeuille
+      ne dépend que du risque, qui se prévoit, pas de la rentabilité supposée. Rendement supposé de la poche : {pct(rendementPoche, 1, false)}/an.
+      Désactivable et réglable dans les Paramètres.</Info>
   );
 }
 
