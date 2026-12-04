@@ -1229,6 +1229,59 @@ proposées, et une décomposition pour savoir d'où viendrait un gain.
 - **Statut** : vérification de la méthode sur le passé, pas une promesse.
 - **Résultats** : § 36.
 
+
+### 4.37 Présomption de sens par la durée : probabilité d'être en gain (écrit le 04/12/2026, AVANT le code ; affichage, aucun essai)
+- **Question de l'utilisateur** : peut-on avoir au moins un faisceau de présomption sur le **sens** de la rentabilité, même large, sans valeur
+  précise ?
+- **Réponse du calcul stochastique** :
+  - la tendance μ est une **entrée** des modèles (GBM, Heston, Merton), pas une sortie ;
+  - en revanche, pour une tendance positive, la probabilité d'être en gain monte avec la durée T. La tendance s'accumule comme T et le bruit
+    comme √T : P(gain) = F((ln(1 + μ) − σ²/2) √T / σ) ;
+  - la seule présomption solide de sens est donc la **prime de risque des actions**, positive sur plus d'un siècle et dans de nombreux pays,
+    combinée à la **durée**.
+- **Calcul** : la projection de l'appli (`strategy.projection`, loi de Student à 5 degrés, § 4.9), avec P(gain) = 1 − probabilité de perte.
+  - Portefeuille : rentabilité et risque du mélange (poche comprise).
+  - Action : rentabilité supposée de l'action (90 % CAPM, 10 % historique, `rendementsAttendus`) et son risque (prévision IA si elle est
+    probante, sinon historique 3 ans).
+  - Horizons : 6 mois, 1, 3, 5 et 10 ans.
+- **Limites, écrites dans l'appli** : la présomption tient à l'hypothèse de prime positive. Le Japon est resté 34 ans sous son sommet de 1989. Ce
+  n'est pas une prévision du sens de l'année à venir.
+- **Affichage** :
+  - carte « Probabilités » du Portefeuille : barres par horizon, celui choisi en évidence ;
+  - ligne dépliée de « Ce que j'achète » et fiche titre : une ligne de probabilités par horizon.
+
+### 4.38 Faisceau de signaux par titre, mesuré (écrit le 04/12/2026, AVANT le code ; constat affiché, aucun essai, pas d'usage dans le portefeuille)
+- **Demande de l'utilisateur** : l'équivalent des avis d'analystes (Bloomberg), un signal pas forcément fiable mais qui existe, à condition de
+  savoir **à quel point** il est fiable.
+- **Cinq signaux**, classés chaque semaine parmi les membres du S&P 500 de la date (anciens membres compris, garde-fou de couverture 80 %) :
+
+  | Signal | Caractéristique | Favorable | Défavorable |
+  |---|---|---|---|
+  | Momentum | `mom_12_1` | tiers haut | tiers bas |
+  | Tendance | `ecart_mm200` | tiers haut | tiers bas |
+  | Valorisation | `fd_rendement_benef` (bénéfice ÷ cours, SEC) | tiers haut | tiers bas |
+  | Rentabilité | `fd_rentabilite` (SEC) | tiers haut | tiers bas |
+  | Calme | `vol_3m` | tiers **bas** | tiers **haut** |
+
+  Une valeur au milieu est neutre. Une valeur SEC manquante est neutre aussi.
+- **Mesure, sur 2006-2026, dividendes compris** :
+  - taux de réussite = part des cas où le titre fait mieux que la médiane du S&P 500 sur les **6 mois suivants** ;
+  - cette part est calculée séparément pour « favorable » et pour « défavorable » ;
+  - **intervalle de confiance à 95 %** sur la série des taux par date, avec le nombre de périodes **indépendantes** (dates × 5 jours ÷ 126) ;
+  - **écart médian** : rendement relatif médian sur 6 mois quand le signal est favorable.
+- **Publication** : le laboratoire (`examen_faisceau`) écrit dans `model_runs` « faisceau_signaux » les statistiques de chaque signal et l'état
+  du jour de chaque titre actuel, calculés avec **les mêmes définitions**.
+- **Affichage**, fiche titre, carte « Le faisceau (comme les avis d'analystes) » :
+  - pour chaque signal : l'état du jour, et « a battu la médiane X % du temps (intervalle a-b %) » ;
+  - un résumé : n favorables sur 5 ;
+  - la mention « faible : ne pas s'y fier seul ».
+- **Garde-fous** :
+  - le faisceau **n'entre pas** dans le choix du portefeuille. La clôture de la recherche sur le rendement (§ 29) tient : ce n'est pas un
+    nouvel essai de décision ;
+  - si l'intervalle d'un signal contient 50 %, l'appli écrit « pas différent du hasard » ;
+  - la mesure est relancée chaque mois avec le reste du laboratoire.
+- **Résultats** : § 37.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
