@@ -254,6 +254,7 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
     jours = ret.index[(ret.index > g["date"].min()) & (ret.index <= g["date"].max() + pd.Timedelta(days=31))]
     valeur, w, cible = capital, {}, {}
     serie, cout_total, n_ordres, n_reeq = [], 0.0, 0, 0
+    valeurs = []                                   # valeur nette (frais déduits) chaque jour : courbe publiée (METHODE § 4.36)
     dates_cibles = sorted(cibles)
     j = 0
     for jour in jours:
@@ -280,6 +281,7 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
             tot = sum(wi * (1 + ret.at[jour, s]) for s, wi in w.items() if s in ret.columns) or 1
             w = {s: wi * (1 + ret.at[jour, s]) / tot for s, wi in w.items() if s in ret.columns}
         serie.append((jour, r))
+        valeurs.append((jour, valeur))
     r = pd.Series(dict(serie))
     annees = len(r) / 252
     courbe = (1 + r).cumprod()
@@ -289,6 +291,9 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
     out = {"rendement_brut": brut, "rendement_net": net, "volatilite": float(r.std() * np.sqrt(252)),
            "ordres_par_an": n_ordres / annees if annees else None, "reequilibrages_par_an": n_reeq / annees if annees else None,
            "frais_par_an": cout_total / annees if annees else None, "annees": annees}
+    v = pd.Series(dict(valeurs))
+    if len(v):
+        out.update(courbe_mensuelle(v / capital * 100.0))
     # Promesse de risque : volatilité réelle par semestre, comparée à la limite
     limite = PORTEFEUILLES_RISQUE.get(nom_pf)
     if limite:
@@ -297,6 +302,34 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
         out["part_semestres_au_dessus"] = float((sem > limite).mean())
         out["rapport_reel_limite_median"] = float((sem / limite).median())
         out["n_semestres"] = int(len(sem))
+    return out
+
+
+def courbe_mensuelle(v: pd.Series) -> dict:
+    """Courbe d'une valeur (base 100 au départ) : un point par fin de mois, et la perte maximale du sommet au creux (METHODE § 4.36)."""
+    v = v.dropna()
+    if v.empty:
+        return {}
+    v = v / v.iloc[0] * 100.0
+    m = v.resample("ME").last()
+    dates = [pd.Timestamp(v.index[0]).strftime("%Y-%m-%d")] + [d.strftime("%Y-%m-%d") for d in m.index]
+    valeurs = [100.0] + [round(float(x), 1) for x in m.values]
+    return {"courbe": {"dates": dates, "valeur": valeurs}, "perte_max": float((v / v.cummax() - 1).min()),
+            "debut": dates[0], "fin": pd.Timestamp(v.index[-1]).strftime("%Y-%m-%d")}
+
+
+def courbe_indice(px: pd.DataFrame, debut: str, fin: str, indice: str = "SPY") -> dict:
+    """Même courbe pour l'indice (S&P 500, dividendes compris) sur la même période, avec son rendement annuel et sa volatilité."""
+    if indice not in px:
+        return {}
+    s = px[indice].dropna()
+    s = s[(s.index >= pd.Timestamp(debut)) & (s.index <= pd.Timestamp(fin))]
+    if len(s) < 2:
+        return {}
+    annees = len(s) / 252
+    out = courbe_mensuelle(s)
+    out["rendement_net"] = float((s.iloc[-1] / s.iloc[0]) ** (1 / annees) - 1)
+    out["volatilite"] = float(s.pct_change().std() * np.sqrt(252))
     return out
 
 

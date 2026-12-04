@@ -1,5 +1,6 @@
 """Examen approfondi de l'IA de volatilité : références, tests, calibration, placebo, PBO, frais."""
 import numpy as np
+import pytest
 import pandas as pd
 
 import backtest_risque as bt
@@ -478,3 +479,27 @@ def test_parts_baisse_symetrique_et_futur():
     assert abs(p["X"].dropna().mean() - 0.5) < 0.02                                       # hausses et baisses égales
     f = ex.parts_baisse(px, 20, futur=True)
     assert np.isclose(f["X"].iloc[10], p["X"].iloc[30])                                   # futur de t = passé de t + 20
+
+
+def test_courbes_publiees_base_100_et_perte_max():
+    """Courbe « ce qu'aurait donné la méthode » (METHODE § 4.36) : base 100, un point par mois, perte maximale négative."""
+    raw, syms = _donnees_examen()
+    tous = {**bt.PORTEFEUILLES, **bt.PORTEFEUILLES_RISQUE}
+    res = bt.backtest(raw, syms, None, debut="2012-01-01", pas_semaines=8, base="sp500",
+                      variantes=["hist_3a"], portefeuilles=tous, garder_poids=True)
+    px = raw.pivot_table(index="date", columns="symbol", values="close").sort_index()
+    r = bt.backtest_reel(res, px, "risque_15", "hist_3a", revision_mois=6)
+    c = r["courbe"]
+    assert c["valeur"][0] == 100.0 and len(c["dates"]) == len(c["valeur"]) > 12
+    assert -1 < r["perte_max"] <= 0
+    # Valeur finale cohérente avec le rendement net annualisé
+    assert c["valeur"][-1] == pytest.approx(100 * (1 + r["rendement_net"]) ** r["annees"], rel=0.02)
+    i = bt.courbe_indice(px, r["debut"], r["fin"], syms[0])
+    assert i["courbe"]["valeur"][0] == 100.0 and i["volatilite"] > 0
+
+
+def test_courbe_mensuelle():
+    v = pd.Series([100, 110, 90, 120], index=pd.to_datetime(["2020-01-02", "2020-01-31", "2020-02-14", "2020-03-31"]))
+    c = bt.courbe_mensuelle(v)
+    assert c["courbe"]["valeur"] == [100.0, 110.0, 90.0, 120.0]
+    assert c["perte_max"] == pytest.approx(90 / 110 - 1)

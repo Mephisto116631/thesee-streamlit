@@ -483,6 +483,15 @@ def calculer_marges(raw: pd.DataFrame, symboles, compo, secteurs) -> tuple[dict,
         for nom_pf in ["sharpe_max", "risque_15"]:
             c["rythmes"][f"{nom_pf}_{rythme}m"] = bt.backtest_reel(res, px, nom_pf, "hybride", revision_mois=rythme)
     c["couverture"] = {var: bt.couverture_fourchette(res, px, "sharpe_max", var) for var in ["hist_3a", "hybride"]}
+    # Courbes publiées dans l'appli (METHODE § 4.36) : portefeuilles révisés tous les 6 mois, frais compris, et l'indice sur la même période
+    c["courbes"] = {}
+    for nom_pf in ["risque_15", "sharpe_max"]:
+        r = c["rythmes"].get(f"{nom_pf}_6m") or {}
+        if r.get("courbe"):
+            c["courbes"][nom_pf] = {k: r.get(k) for k in ("courbe", "perte_max", "rendement_net", "volatilite", "debut", "fin")}
+    ref = c["courbes"].get("sharpe_max") or c["courbes"].get("risque_15")
+    if ref:
+        c["courbes"]["indice"] = bt.courbe_indice(px, ref["debut"], ref["fin"], mh.INDICE)
     # Règle 5 : loi de Student à 5 degrés (90 % des scénarios dans ±2,015 σ), revérifiée
     c["couverture"]["hybride_student5"] = bt.couverture_fourchette(res, px, "sharpe_max", "hybride", z=2.015)
     c["debut"] = str(pd.Timestamp(res["date"].min()).date())
@@ -501,7 +510,8 @@ def _examen_marge(ctx: Contexte, nom: str):
         "kind": "marge_risque", "trained_at": pd.Timestamp.now(tz="UTC").isoformat(),
         "verdict": "respectée" if ok else "insuffisante",
         "diagnostics": {"marge": m15["marge_actuelle"], "marges": c["marges"], "marges_par_source": c["marges_par_source"],
-                        "part_respectee": m15["part_respectee_avec_marge"], "depuis": c["debut"]},
+                        "part_respectee": m15["part_respectee_avec_marge"], "depuis": c["debut"],
+                        "courbes": c.get("courbes")},   # « Ce qu'aurait donné la méthode » (METHODE § 4.36)
     }), on_conflict="kind").execute()
     v = (f"limite tenue {min(parts):.0%} des semestres au moins" if parts else "non calculable")
     _inserer(cli, lot, nom, v, c, ic=m15["marge_actuelle"])

@@ -1216,6 +1216,19 @@ proposées, et une décomposition pour savoir d'où viendrait un gain.
   - le Monte Carlo est remonté juste sous la réponse, sous le titre « Probabilités ».
 - **Résultats** : § 35.
 
+
+### 4.36 Courbe « Ce qu'aurait donné la méthode » (écrit le 04/12/2026 ; publication d'un backtest existant, aucun essai)
+- **Demande de l'utilisateur** : voir des courbes, et pas seulement des chiffres, pour juger la méthode lui-même.
+- **Source** : le backtest déjà utilisé pour la marge (§§ 7.4, 25) :
+  - source hybride, anciens membres compris, révision tous les 6 mois, frais et dividendes compris ;
+  - portefeuilles « limite 15 % » et « meilleur ratio ».
+- **Courbe** : valeur nette jour par jour, base 100 au départ, un point par fin de mois. S&P 500 (SPY, dividendes compris) sur la même période.
+- **Indicateurs** : rendement annuel net, volatilité réalisée et perte maximale du sommet au creux, pour chaque courbe.
+- **Publication** : dans les diagnostics de `model_runs` « marge_risque », que l'appli lit déjà. Mise à jour à chaque passage de `examen_marge`.
+- **Affichage** : dans la carte « Fiabilité du risque », en échelle logarithmique.
+- **Statut** : vérification de la méthode sur le passé, pas une promesse.
+- **Résultats** : § 36.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
@@ -2112,3 +2125,20 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
   - fiche titre : pour le montant prévu dans le portefeuille, sinon pour 100 € ;
   - le Monte Carlo est remonté juste sous la réponse (« Probabilités ») ;
   - réglages dans Paramètres › « Comment je projette et je suis ? ».
+
+## 36. Courbe « Ce qu'aurait donné la méthode » (§ 4.36 ; lot du 04/12/2026 14:34 UTC, run n° 47353158759, PR #62)
+| Janvier 2006 – juin 2026, frais et dividendes compris | Par an | Risque réalisé | Pire chute | 100 € devenus |
+|---|---|---|---|---|
+| Appli, « limite 15 % » (hybride, révision tous les 6 mois) | **+13,5 %** | **27 %** | −43 % | 1 319 € |
+| Appli, « meilleur ratio » | +14,9 % | 34 % | −65 % | 1 667 € |
+| S&P 500 (SPY) | +11,0 % | 19 % | −55 % | 846 € |
+
+- **Lecture** :
+  - les portefeuilles de l'appli ont fait mieux que l'indice par an, mais avec **beaucoup plus de risque**. Le « limite 15 % » a eu 27 % de
+    risque réel, et cette faiblesse de la promesse est déjà connue (§§ 24-25). C'est pourquoi l'appli vise désormais sous la limite (marge) ;
+  - l'appli l'écrit sous la courbe.
+- **Prudence** :
+  - ce surplus de rendement n'est pas une preuve. Le rendement reste une hypothèse (§ 29), et le biais du survivant n'est corrigé qu'en partie,
+    puisqu'environ 39 % des membres de 2008 n'ont pas de cours (§ 23) ;
+  - un pic isolé en 2011 sur la courbe orange vient probablement d'un cours erroné d'un ancien membre (§ 25). Il ne change pas les conclusions.
+- **Fin en juin 2026** : les six derniers mois n'ont pas encore de prévision de risque testable (cible à 6 mois).
