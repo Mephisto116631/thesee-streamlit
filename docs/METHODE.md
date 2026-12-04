@@ -2064,3 +2064,11 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
   donnerait l'inverse.
 - **Conséquence** : on ne change ni le Monte Carlo ni l'hypothèse de rentabilité. Relever la prime de risque pour coller à 2006-2026 serait
   ajuster l'hypothèse sur le passé, ce que la clôture du § 29 exclut.
+
+## 34. Poche sans risque en service (04/12/2026 ; § 4.34)
+- **Vérifié avec les vraies données** (portefeuille du 19 nov. 2026, 1 000 €, limite 10 %, mesure historique 3 ans) :
+  - le portefeuille d'actions le plus calme est à 9 % ; la limite de 10 % avec la marge vise environ 8 % ;
+  - l'appli place donc **89 % en actions (888 €)** et **11 % (112 €) dans la poche** ; risque du mélange 8 %, rentabilité supposée 6,6 %/an ;
+  - le plan d'achat, les montants par titre et les crises rejouées portent sur les 888 € en actions ; la projection et le Monte Carlo
+    portent sur les 1 000 €.
+- **Réglages** : Paramètres › « Comment je construis le portefeuille ? » (poche activée par défaut, rendement 2 %/an).

@@ -17,6 +17,10 @@ export interface Parametres extends HypothesesModele {
   // Taux sans risque : suivre celui publié par le serveur (bons du Trésor US à 3 mois, docs/METHODE.md § 2.1),
   // ou garder la valeur saisie par l'utilisateur
   tauxSansRisqueAuto: boolean;
+  // Poche sans risque en euros (livret, fonds euros, ETF monétaire) quand la limite de risque est sous le portefeuille
+  // d'actions le plus calme (docs/METHODE.md § 4.34)
+  pocheSansRisque: boolean;
+  rendementPoche: number;  // fraction par an (0.02 = 2 %)
 }
 
 // Valeurs par défaut = celles du serveur (portefeuille.py) et d'un courtier sans frais.
@@ -37,6 +41,8 @@ export const PARAMETRES_DEFAUT: Parametres = {
   rythmeRevision: 6,
   sourceVol: "historique",
   tauxSansRisqueAuto: true,
+  pocheSansRisque: true,
+  rendementPoche: 0.02,
 };
 
 const KEY = "thesee:parametres:v1";

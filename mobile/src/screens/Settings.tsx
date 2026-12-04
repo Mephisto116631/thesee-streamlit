@@ -153,6 +153,15 @@ export function Settings() {
           aide="Au-delà, trop de petits ordres pour un petit capital (frais, suivi)." />
         <Champ p={p} k="poidsMin" label="Poids minimal d'une ligne" min={0} max={20} pas={0.5} decimales={1}
           aide="Les lignes plus petites sont supprimées et le portefeuille est ré-optimisé sans elles." />
+        <label class="toggle">
+          <input type="checkbox" checked={p.pocheSansRisque !== false}
+            onChange={(e) => ecrireParametres({ pocheSansRisque: (e.target as HTMLInputElement).checked })} />
+          Poche sans risque si ma limite de risque est trop basse pour les actions seules
+        </label>
+        {p.pocheSansRisque !== false && (
+          <Champ p={p} k="rendementPoche" label="Rendement de la poche sans risque" min={0} max={10} pas={0.1} decimales={1}
+            aide="Livret A, fonds euros ou ETF monétaire en euros. Sert seulement au calcul de la rentabilité du mélange." />
+        )}
       </Card>
 
       <Card title="Comment je mesure le risque ?" repliable ouvert={false}>
