@@ -100,7 +100,7 @@ export function Market({ go }: { go: (h: string) => void }) {
 
 function Row({ r, go, fav, avecPer }: { r: Snapshot; go: (h: string) => void; fav: boolean; avecPer?: boolean }) {
   return (
-    <li>
+    <li data-rail-item={r.symbol}>
       <button class={`row ${r.chg_1d == null ? "" : r.chg_1d > 0 ? "row-up" : r.chg_1d < 0 ? "row-down" : ""}`} onClick={() => go(`#/titre/${r.symbol}`)}>
         <div class="row-main">
           <div class="row-title"><b>{r.symbol}</b>{fav && <span class="star">★</span>}<span class="muted ellipsis">{r.nom}</span></div>
