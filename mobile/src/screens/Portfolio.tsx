@@ -16,7 +16,7 @@ import { allerA } from "../rail";
 import { betaEtVariance, betaEtVarianceTitre, courbesScenarios, scenariosDe } from "../scenarios";
 import { CourbesScenarios } from "./Scenarios";
 import { CourbePassee, type CourbesPassees } from "./CourbePassee";
-import { ProbaGainBarres, ResumeFaisceauLigne } from "./Presomptions";
+import { EncartFaisceau, ProbaGainBarres, ResumeFaisceauLigne } from "./Presomptions";
 
 const KEY = "thesee:objectif:v1";
 // Hold : horizons de 6 mois et plus (en dessous, c'est le mode court terme)
@@ -296,6 +296,8 @@ export function Portfolio() {
           </Card>
 
           <FaceAuxChocs u={(reco.data?.univers_facteurs ?? undefined) as UniversJour | undefined} lignes={lignes} capital={capitalActions} />
+
+          <EncartFaisceau symbols={lignes.map((l) => l.symbol)} />
 
           <Card title={`Détail des ${lignes.length} titres`} repliable ouvert={false} id="titres" rail="Titres">
             <table class="table">

@@ -627,3 +627,7 @@ body.avec-rail .screen { padding-right: 28px; }
 .etat-signal { flex: none; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--card2); }
 .etat-signal.up { color: var(--up); }
 .etat-signal.down { color: var(--down); }
+/* Encart du faisceau dans le Portefeuille */
+.faisceau-table th, .faisceau-table td { text-align: center; padding-left: 2px; padding-right: 2px; }
+.faisceau-table th:first-child, .faisceau-table td:first-child { text-align: left; }
+.faisceau-case { font-size: 15px; font-weight: 700; }

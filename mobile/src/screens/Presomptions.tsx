@@ -120,3 +120,46 @@ export function CarteFaisceau({ symbol }: { symbol: string }) {
     </Card>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Encart du Portefeuille : le faisceau de chaque titre retenu, d'un coup d'œil (docs/UX_2026-12.md § 10)
+// ---------------------------------------------------------------------------
+const COURTS: Record<string, string> = { momentum: "Mom.", tendance: "Tend.", valorisation: "Valo.", rentabilite: "Rent.", calme: "Calme" };
+const PASTILLES: Record<string, [string, string, string]> = {
+  F: ["▲", "up", "favorable"], D: ["▼", "down", "défavorable"], N: ["·", "muted", "neutre"],
+};
+
+export function EncartFaisceau({ symbols }: { symbols: string[] }) {
+  const runs = useData(api.models);
+  const run = runs.data?.find((r) => r.kind === "faisceau_signaux");
+  const d = run?.diagnostics as { signaux: Record<string, Signal>; ordre: string[]; etats: Record<string, string>; depuis?: string } | undefined;
+  if (!d) return null;
+  const lignes = symbols.filter((sy) => d.etats[sy]);
+  if (!lignes.length) return null;
+  return (
+    <Card title="Le faisceau des titres (comme les avis d'analystes)" repliable ouvert={false} id="faisceau" rail="Faisceau">
+      {aucunSignalUtile(d.signaux) && (
+        <div class="note warn" style={{ marginTop: 0 }}>Mesuré depuis {d.depuis?.slice(0, 4) ?? "2006"} : aucun de ces signaux n'a battu le hasard,
+          ni quand il est favorable, ni quand il est défavorable (environ 50 % dans les deux cas). Un avis, pas une prévision.</div>
+      )}
+      <table class="table small faisceau-table">
+        <thead><tr><th>Titre</th>{d.ordre.map((n) => <th>{COURTS[n] ?? n}</th>)}<th>Bilan</th></tr></thead>
+        <tbody>{lignes.map((sy) => {
+          const code = d.etats[sy];
+          const f = [...code].filter((c) => c === "F").length, df = [...code].filter((c) => c === "D").length;
+          return (
+            <tr><td><a href={`#/titre/${sy}`}><b>{sy}</b></a></td>
+              {[...code].map((c, k) => {
+                const [sym, cls, mot] = PASTILLES[c] ?? PASTILLES.N;
+                return <td class={`faisceau-case ${cls}`} title={`${d.signaux[d.ordre[k]]?.libelle ?? d.ordre[k]} : ${mot}`}>{sym}</td>;
+              })}
+              <td class="nowrap"><span class={f ? "up" : "muted"}>{f}▲</span> <span class={df ? "down" : "muted"}>{df}▼</span></td></tr>
+          );
+        })}</tbody>
+      </table>
+      <p class="hint">▲ favorable · ▼ défavorable · · neutre. Mom. : momentum 12 mois ; Tend. : au-dessus de la moyenne 200 jours ; Valo. : bon marché
+        (bénéfice ÷ cours) ; Rent. : rentable ; Calme : volatilité 3 mois basse. Le détail et les taux mesurés sont dans la fiche de chaque titre.
+        Ces signaux n'entrent pas dans le choix du portefeuille.</p>
+    </Card>
+  );
+}
