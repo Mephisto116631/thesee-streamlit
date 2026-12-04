@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { api } from "../api";
-import { Card, Details, RefreshButton, Stat, useData } from "../components";
+import { Card, Details, Stat, useData } from "../components";
 import { dateFr, ilYA, num, pct } from "../format";
 import { frontiere, type Univers } from "../optim";
 import { bornesDefaut, definirBornes, type Range, RANGES } from "../ranges";
@@ -123,7 +123,6 @@ export function Settings() {
     <div class="screen">
       <header class="screen-head">
         <div><h1>Paramètres</h1><p class="sub">{nbModifies(p) ? `${nbModifies(p)} hypothèse(s) modifiée(s)` : "Hypothèses par défaut"}</p></div>
-        <RefreshButton />
       </header>
 
       <Card title="Ce que changent tes réglages" class="tint-accent">

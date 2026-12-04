@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { etatDonnees } from "../sync";
 import { api, lirePositions, type Position, surChangementSession, utilisateurCourant } from "../api";
-import { Card, Details, Info, Loading, OfflineNote, RangeBar, ReglagesButton, RefreshButton, Stat, toneOf, useData, Verifier, ZoneBadge } from "../components";
+import { Card, Details, Info, Loading, OfflineNote, RangeBar, ReglagesButton, Stat, toneOf, useData, Verifier, ZoneBadge } from "../components";
 import { dateFr, ilYA, num, pb, pct, ratioPct } from "../format";
 import { zoneIndex } from "../ranges";
 import { useParametres } from "../settings";
@@ -30,7 +30,6 @@ export function Home({ go }: { go: (h: string) => void }) {
           </p>
         </div>
         <EntrainerButton />
-        <RefreshButton />
         <ReglagesButton />
       </header>
       <OfflineNote res={ov.res} />

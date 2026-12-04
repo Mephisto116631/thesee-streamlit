@@ -17,6 +17,7 @@ import { Progression } from "./screens/Progression";
 import { Settings } from "./screens/Settings";
 import { MiseAJourDialogue, verifierAuLancement } from "./screens/MiseAJourDialogue";
 import { RailSections } from "./rail";
+import { TirerPourActualiser } from "./components";
 
 // Routage par hash (#/marche, #/titre/AAPL...) : marche à l'identique dans
 // l'APK, sur GitHub Pages et en local, sans configuration serveur.
@@ -79,6 +80,7 @@ export function App() {
       <MiseAJourDialogue />
       <main>{screen}</main>
       <RailSections route={hash} />
+      <TirerPourActualiser />
       <nav class="tabbar" aria-label="Navigation principale">
         {TABS.map((t) => {
           const on = t.h === "#/" ? active === "#/" : active.startsWith(t.h);

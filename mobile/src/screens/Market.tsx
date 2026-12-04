@@ -1,7 +1,8 @@
 import { useMemo, useState } from "preact/hooks";
 import { api, getFavoris, type Snapshot } from "../api";
-import { Chip, HelpButton, Loading, OfflineNote, useData, RefreshButton } from "../components";
+import { Chip, HelpButton, Loading, OfflineNote, useData } from "../components";
 import { num, pct, prix, signClass } from "../format";
+import { zoneIndex } from "../ranges";
 import { useFiabiliteVol } from "../fiabilite";
 import { per } from "../valorisation";
 import { BadgeTeste } from "./Portfolio";
@@ -30,6 +31,8 @@ export function Market({ go }: { go: (h: string) => void }) {
 
   // Sans preuve, la prévision IA n'est pas montrée (même si une ancienne valeur est en cache)
   const rows = useMemo(() => (snap.data ?? []).map((r) => (fiab.probant ? r : { ...r, vol_ia: null })), [snap.data, fiab.probant]);
+  // Extrêmes de risque calculés sur tout l'univers (pas seulement le filtre) : un même titre garde sa couleur
+  const bornesRisque = useMemo(() => quintilesExtremes(rows.map((r) => r.vol_ia ?? r.volatility)), [rows]);
   const secteurs = useMemo(() => ["Tous", ...Array.from(new Set(rows.map((r) => r.secteur).filter(Boolean))).sort()], [rows]);
   const indices = useMemo(() => ["Tous", ...Array.from(new Set(rows.map((r) => r.indice).filter(Boolean))).sort()], [rows]);
 
@@ -55,7 +58,6 @@ export function Market({ go }: { go: (h: string) => void }) {
       <header class="screen-head">
         <div><h1>Quels titres bougent ?</h1><p class="sub">{rows.length} titres suivis · S&P 500, Nasdaq-100, ETF</p></div>
         <EntrainerButton />
-        <RefreshButton />
         <HelpButton keys={["chg_20d", "rsi_14", "volatility"]}
           intro={<><p>Chaque ligne montre le prix et la variation du jour (bord gauche <span class="up">vert</span> = hausse,
             <span class="down"> rouge</span> = baisse), puis : la performance sur 1 mois, le RSI (élan récent, « Relative Strength Index »)
@@ -89,7 +91,7 @@ export function Market({ go }: { go: (h: string) => void }) {
         <>
           <p class="count">{filtered.length} résultat(s)</p>
           <ul class="list">
-            {filtered.slice(0, limit).map((r) => <Row r={r} go={go} fav={favoris.includes(r.symbol)} avecPer={triEff === "per"} />)}
+            {filtered.slice(0, limit).map((r) => <Row r={r} go={go} fav={favoris.includes(r.symbol)} avecPer={triEff === "per"} bornesRisque={bornesRisque} />)}
           </ul>
           {filtered.length > limit && <button class="more" onClick={() => setLimit(limit + 100)}>Afficher plus</button>}
         </>
@@ -98,7 +100,21 @@ export function Market({ go }: { go: (h: string) => void }) {
   );
 }
 
-function Row({ r, go, fav, avecPer }: { r: Snapshot; go: (h: string) => void; fav: boolean; avecPer?: boolean }) {
+/** Badge de risque coloré seulement aux extrêmes de la liste (20 % les plus calmes en vert, 20 % les plus agités en rouge),
+ * gris ailleurs : la couleur attire l'œil sur ce qui sort de l'ordinaire (docs/UX_2026-12.md § 5). */
+export function tonRelatif(v: number | null | undefined, b: [number, number] | null): string {
+  if (v == null || !b) return "none";
+  return v <= b[0] ? "good" : v >= b[1] ? "bad" : "neutral";
+}
+
+export function quintilesExtremes(valeurs: (number | null | undefined)[]): [number, number] | null {
+  const v = valeurs.filter((x): x is number => x != null && Number.isFinite(x)).sort((a, b) => a - b);
+  if (v.length < 10) return null;
+  return [v[Math.floor(0.2 * (v.length - 1))], v[Math.ceil(0.8 * (v.length - 1))]];
+}
+
+function Row({ r, go, fav, avecPer, bornesRisque }: { r: Snapshot; go: (h: string) => void; fav: boolean; avecPer?: boolean;
+  bornesRisque: [number, number] | null }) {
   return (
     <li data-rail-item={r.symbol}>
       <button class={`row ${r.chg_1d == null ? "" : r.chg_1d > 0 ? "row-up" : r.chg_1d < 0 ? "row-down" : ""}`} onClick={() => go(`#/titre/${r.symbol}`)}>
@@ -106,8 +122,9 @@ function Row({ r, go, fav, avecPer }: { r: Snapshot; go: (h: string) => void; fa
           <div class="row-title"><b>{r.symbol}</b>{fav && <span class="star">★</span>}<span class="muted ellipsis">{r.nom}</span></div>
           <div class="mchips">
             <Chip k="chg_20d" v={r.chg_20d} label="1 mois" value={pct(r.chg_20d, 0)} />
-            <Chip k="rsi_14" v={r.rsi_14} label="RSI" />
-            <Chip k="volatility" v={r.vol_ia ?? r.volatility} label={r.vol_ia != null ? "Risque IA" : "Risque"} />
+            {zoneIndex("rsi_14", r.rsi_14) !== 1 && <Chip k="rsi_14" v={r.rsi_14} label="RSI" />}
+            <Chip k="volatility" v={r.vol_ia ?? r.volatility} label={r.vol_ia != null ? "Risque IA" : "Risque"}
+              ton={tonRelatif(r.vol_ia ?? r.volatility, bornesRisque)} />
             {avecPer && <span class="mchip neutral">PER <b>{num(per(r), 1)}</b></span>}
           </div>
         </div>
