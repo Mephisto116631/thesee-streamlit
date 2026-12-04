@@ -85,8 +85,8 @@ export function TirerPourActualiser() {
     };
     window.addEventListener("touchstart", start, { passive: true });
     window.addEventListener("touchmove", move, { passive: true });
-    window.addEventListener("touchend", end);
-    window.addEventListener("touchcancel", end);
+    window.addEventListener("touchend", end, { passive: true });
+    window.addEventListener("touchcancel", end, { passive: true });
     return () => {
       window.removeEventListener("touchstart", start); window.removeEventListener("touchmove", move);
       window.removeEventListener("touchend", end); window.removeEventListener("touchcancel", end);

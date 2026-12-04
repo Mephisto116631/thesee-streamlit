@@ -131,10 +131,11 @@ function Humeur({ o, go }: { o: any; go: (h: string) => void }) {
       : ["Tendu", "var(--down)", "Le marché est nerveux. En buy and hold, ne vends pas dans la panique : les baisses font partie du parcours."];
   return (
     <Card title="Humeur du marché">
-      <div class="humeur"><span class="pastille" style={{ background: couleur }} /><b>{mot}</b></div>
+      <div class="humeur"><span class="pastille" style={{ background: couleur }} /><b>{mot}</b>
+        {o.vix != null && <span class="muted"> · VIX {num(o.vix, 1)}</span>}</div>
       <p class="hint">{phrase}</p>
-      <Details summary="Voir les indicateurs">
-        <RangeBar k="vix" v={o.vix} />
+      <RangeBar k="vix" v={o.vix} />
+      <Details summary="Voir les autres indicateurs">
         <div class="stats">
           <Stat label="Titres > MM200" value={`${Math.round(o.pct_above_ma200 ?? 0)} %`} sub="tendance long terme" />
           <Stat label="Crédit High Yield" value={pb(o.hy_spread_bp)} sub={<><ZoneBadge k="spread_pct" v={o.hy_pct_10y} /></>} />

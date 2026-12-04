@@ -64,7 +64,8 @@ export function RailSections({ route }: { route: string }) {
         setM(mesurer());
       });
     };
-    const surDefilement = () => setDim((d) => ({ ...d, y: window.scrollY }));
+    // Au défilement, seule la position du curseur change, et seulement si le rail est affiché
+    const surDefilement = () => { if (document.body.classList.contains("avec-rail")) setDim((d) => ({ ...d, y: window.scrollY })); };
     maj();
     const ro = new ResizeObserver(maj);
     const main = document.querySelector("main");
