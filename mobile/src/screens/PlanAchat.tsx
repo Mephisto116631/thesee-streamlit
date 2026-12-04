@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { ajouterPositions, utilisateurCourant } from "../api";
-import { Card, Details, Stat } from "../components";
+import { Card, Details, Info, Stat } from "../components";
 import { copier, limiteDevise, ouvrirTradeRepublic, texteOrdre } from "../courtier";
 import { num, pct } from "../format";
 import { useParametres } from "../settings";
@@ -14,9 +14,10 @@ const charger = (): Pick<Reglages, "tranches" | "frequence"> => {
 const EURUSD_SECOURS = 1.08;
 
 /** Plan d'achat : combien acheter de chaque titre, à quel prix, quand, et ce que coûtent les frais. */
-export function PlanAchat({ capital, lignes, prix, eurusd, annees }: {
+export function PlanAchat({ capital, lignes, prix, eurusd, annees, seuil }: {
   capital: number; lignes: { symbol: string; poids: number }[];
   prix: Record<string, number | null | undefined>; eurusd: number | null; annees: number;
+  seuil?: { hausse: number; montant: number; fraisTotal: number; mois: number | null } | null;   // seuil de rentabilité (frais d'achat et de revente)
 }) {
   const params = useParametres();
   const [etal, setEtal] = useState(charger());
@@ -39,7 +40,7 @@ export function PlanAchat({ capital, lignes, prix, eurusd, annees }: {
 
   return (
     <>
-      <Card title="Passer les ordres" class="tint-accent" repliable id="ordres">
+      <Card title="Passer les ordres" class="tint-accent" repliable ouvert={false} id="ordres">
         <p class="hint" style={{ marginTop: 0 }}>
           Frais {num(r.fraisOrdre, 2)} € par ordre · change {pct(r.fraisChange, 2, false)} · {r.fractions ? "fractions d'actions" : "actions entières"} ·
           prix limite + {pct(r.margeLimite ?? 0, 1, false)} — <a href="#/parametres">modifier dans Paramètres</a>
@@ -147,6 +148,12 @@ export function PlanAchat({ capital, lignes, prix, eurusd, annees }: {
           {plan.nonInvesti > 0.5 && <> {num(plan.nonInvesti, 2)} € restent non investis (actions entières).</>}
           {plan.partFrais > 0.02 && <> Au-delà de 2 %, réduis le nombre de lignes ou de tranches.</>}
         </p>
+        {seuil && <p class="hint">Seuil de rentabilité : le portefeuille doit monter de <b class={seuil.hausse > 0.02 ? "down" : ""}>{pct(seuil.hausse, 1, false)}</b>
+          {" "}(+{num(seuil.montant, 0)} €) pour couvrir les frais d'achat et de revente ({num(seuil.fraisTotal, 0)} € en tout)
+          {seuil.mois != null && <>, soit environ <b>{seuil.mois < 1 ? "moins d'un mois" : `${num(seuil.mois, 0)} mois`}</b> à la rentabilité de long terme (hypothèse)</>}.
+          {seuil.hausse > 0.02 && <> C'est beaucoup : augmente le montant ou réduis le nombre de lignes (Paramètres).</>}
+          <Info>Hausse nécessaire = (mise + frais de revente) / (mise − frais d'achat) − 1. Revente comptée avec le même nombre d'ordres et le
+            même coût de change. La durée suppose que le portefeuille rapporte sa rentabilité de long terme chaque année.</Info></p>}
       </Card>
     </>
   );

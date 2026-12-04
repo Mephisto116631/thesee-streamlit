@@ -25,7 +25,7 @@ export function FaceAuxChocs({ u, lignes, capital }: { u: UniversJour | undefine
   if (!crises.length && !mois && !lignes.length) return null;   // « Hausse ou baisse ? » n'a besoin que des cours
   const pire = crises[0];
   return (
-    <Card title="Face aux chocs" repliable id="chocs" right={<HelpButton keys={["stress_test", "risque_mois", "vix", "max_drawdown"]} intro={<>
+    <Card title="Face aux chocs" repliable ouvert={false} id="chocs" right={<HelpButton keys={["stress_test", "risque_mois", "vix", "max_drawdown"]} intro={<>
       <p><b>Le mois à venir</b> : la volatilité prévue sur 22 séances par HAR-X (le modèle HAR plus le VIX, l'indice de la peur du marché
         des options). C'est le seul gain de prévision prouvé du laboratoire, confirmé sur des titres jamais utilisés (S&P MidCap 400)
         et re-testé chaque mois. Il n'est affiché que si le dernier test est réussi.</p>
@@ -55,7 +55,10 @@ export function FaceAuxChocs({ u, lignes, capital }: { u: UniversJour | undefine
           <p class="hint">Rien à faire pour autant : le portefeuille est révisé tous les 6 mois. Ce chiffre sert à ne pas être surpris.</p>
         </>
       )}
-      <HausseOuBaisse lignes={lignes} />
+      <details class="details">
+        <summary>Hausse ou baisse ? Le détail par titre</summary>
+        <div class="details-body"><HausseOuBaisse lignes={lignes} /></div>
+      </details>
       {crises.length > 0 && (
         <>
           <h3 class="h3">Les grandes crises, rejouées sur ton portefeuille</h3>
@@ -71,10 +74,10 @@ export function FaceAuxChocs({ u, lignes, capital }: { u: UniversJour | undefine
             ))}</tbody>
           </table>
           {pire && <p class="hint">Pire cas rejoué : <b>{pct(pire.portefeuille, 0)}</b> en {pire.nom.slice(0, 4)}, soit {num(-capital * pire.portefeuille, 0)} € de
-            moins sur {num(capital, 0)} €. Le marché est {duree(pire.retour_jours)}.</p>}
-          <p class="hint">Ce n'est pas une prévision : c'est ce qui s'est passé, rejoué avec les poids d'aujourd'hui, sans vendre pendant la chute.
+            moins sur {num(capital, 0)} €. Le marché est {duree(pire.retour_jours)}.
+            <Info>Ce n'est pas une prévision : c'est ce qui s'est passé, rejoué avec les poids d'aujourd'hui, sans vendre pendant la chute.
             « Estimé » : titre absent à l'époque, remplacé par son bêta × la chute du marché. Seuls les titres d'aujourd'hui sont rejoués
-            (les faillites de l'époque n'y sont pas) et les dividendes ne sont pas comptés.</p>
+            (les faillites de l'époque n'y sont pas) et les dividendes ne sont pas comptés.</Info></p>}
           <Verifier href="#/parametres/calculs/chocs" />
         </>
       )}

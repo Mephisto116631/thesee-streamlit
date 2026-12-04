@@ -35,10 +35,16 @@ function mesurer(): { reperes: Repere[]; items: Repere[] } {
   return { reperes: lire("main [data-rail]", "data-rail"), items: lire("main [data-rail-item]", "data-rail-item") };
 }
 
-/** Saute à une section, déplie sa carte si elle est repliée. */
+/** Saute à une section, déplie sa carte si elle est repliée. Le défilement attend le dépliage (deux images), puis remesure
+ * la carte : en bas de page, la place n'existe qu'une fois la carte ouverte. */
 export function allerA(r: Repere) {
   if (r.cle) window.dispatchEvent(new CustomEvent(EVT_OUVRIR_CARTE, { detail: r.cle }));
-  window.scrollTo({ top: Math.max(0, r.haut - 8), behavior: "auto" });
+  const aller = () => {
+    const el = r.cle ? document.querySelector<HTMLElement>(`[data-rail-cle="${CSS.escape(r.cle)}"]`) ?? document.getElementById(r.cle) : null;
+    const haut = el ? el.getBoundingClientRect().top + window.scrollY : r.haut;
+    window.scrollTo({ top: Math.max(0, haut - 8), behavior: "auto" });
+  };
+  requestAnimationFrame(() => requestAnimationFrame(aller));
 }
 
 export function RailSections({ route }: { route: string }) {
