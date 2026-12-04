@@ -58,3 +58,33 @@ describe("probabilité d'être en gain selon la durée (METHODE § 4.37)", () =>
     expect(probaGain(0.066, 0.08, 1)).toBeCloseTo(0.78, 1);
   });
 });
+
+import { avecHorsIndice, horsIndiceNonImposes, sousUnivers } from "./optim";
+describe("titres hors S&P 500 (docs/UX_2026-12.md § 11)", () => {
+  const u: Univers = { symbols: ["A", "ASML", "XLU"], mu_hist: [0, 0, 0], beta: [1, 1, 1], jours: 750,
+    facteurs: [[0.1], [0.1], [0.1]], idio: [0.01, 0.01, 0.01], sp500: [true, false, false] };
+  it("retirés du calcul sauf s'ils sont imposés", () => {
+    expect(horsIndiceNonImposes(u, [])).toEqual(["ASML", "XLU"]);
+    expect(horsIndiceNonImposes(u, ["ASML"])).toEqual(["XLU"]);
+    expect(horsIndiceNonImposes({ ...u, sp500: undefined }, [])).toEqual([]);   // ancien univers : rien ne change
+  });
+  it("sousUnivers garde les drapeaux alignés", () => {
+    expect(sousUnivers(u, ["A"]).sp500).toEqual([false, false]);
+  });
+  it("fusionne le bloc hors S&P 500 publié à part, sans changer l'univers des anciennes versions", () => {
+    const base = { symbols: ["A", "B"], mu_hist: [0.1, 0.2], beta: [1, 1.2], jours: 750, facteurs: [[0.1], [0.2]], idio: [0.01, 0.02],
+      vol_ia: [0.2, null], chocs: { crises: [{}], rendements: [[-0.3], [-0.4]] },
+      hors_sp500: { symbols: ["ASML"], mu_hist: [0.15], beta: [1.3], facteurs: [[0.25]], idio: [0.03], chocs_rendements: [[-0.5]] } };
+    const f = avecHorsIndice(base as any)! as any;
+    expect(f.symbols).toEqual(["A", "B", "ASML"]);
+    expect(f.sp500).toEqual([true, true, false]);
+    expect(f.facteurs[2]).toEqual([0.25]);
+    expect(f.vol_ia).toEqual([0.2, null, null]);
+    expect(f.chocs.rendements[2]).toEqual([-0.5]);
+    expect(f.hors_sp500).toBeUndefined();
+    expect(avecHorsIndice(base as any)).toBe(f);                         // même objet : calculs mémorisés
+    expect(base.symbols).toEqual(["A", "B"]);                              // entrée intacte
+    const ancien = { ...base, hors_sp500: undefined };
+    expect(avecHorsIndice(ancien as any)).toBe(ancien);
+  });
+});

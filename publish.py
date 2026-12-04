@@ -522,6 +522,9 @@ def ajouter_vol_publiee(reco: dict, vol_publiee: pd.Series | None) -> None:
     syms = (reco.get("univers_facteurs") or {}).get("symbols", [])
     if syms:
         reco["univers_facteurs"]["vol_ia"] = [float(vol_publiee[s]) if s in vol_publiee else None for s in syms]
+    hors = (reco.get("univers_facteurs") or {}).get("hors_sp500") or {}
+    if hors.get("symbols"):
+        hors["vol_ia"] = [float(vol_publiee[s]) if s in vol_publiee else None for s in hors["symbols"]]
     for s, t in (reco.get("titres") or {}).items():
         if s in vol_publiee:
             t["vol_ia"] = float(vol_publiee[s])
@@ -532,7 +535,14 @@ def ajouter_stress_test(reco: dict, raw_horizon: pd.DataFrame) -> None:
     try:
         u = reco.get("univers_facteurs") or {}
         if u.get("symbols"):
-            u["chocs"] = portefeuille.chocs_historiques(raw_horizon, u["symbols"])
+            hors = u.get("hors_sp500") or {}
+            n = len(u["symbols"])
+            ch = portefeuille.chocs_historiques(raw_horizon, u["symbols"] + hors.get("symbols", []))
+            if ch and hors.get("symbols"):
+                # Titres hors S&P 500 : leurs pertes à part, pour que les anciennes versions de l'appli lisent le même format
+                hors["chocs_rendements"] = ch["rendements"][n:]
+                ch["rendements"] = ch["rendements"][:n]
+            u["chocs"] = ch
             print(f"[PUBLISH] Stress test : {len((u['chocs'] or {}).get('crises', []))} crises rejouées")
     except Exception as e:
         avertir(f"Stress test non calculé : {e}")

@@ -208,7 +208,7 @@ export function Calculs({ section }: { section?: string }) {
                 return `${pct(l.poids, 0, false)} × ${r != null ? pct(r, 0) : `${num(i != null ? uj!.beta[i] : 1, 2)} × ${pct(c.marche, 0)}`}`;
               }).join(" + ")} = <b>{pct(c.portefeuille, 1)}</b></>} />}
             {m && <Etape titre="Risque du mois à venir" formule="mauvais cas 5 % = 1 − exp(−z × σ × √(22/252)), z = 2,015 (Student à 5 degrés)"
-              definition={<>σ = volatilité annuelle du portefeuille avec les volatilités prévues à 22 séances par HAR-X (HAR + VIX) et les corrélations
+              definition={<>σ = volatilité annuelle du portefeuille avec les volatilités prévues à 22 jours de bourse (un mois) par HAR-X (HAR + VIX) et les corrélations
                 mesurées sur 3 ans. Rendement moyen supposé nul sur un mois.</>}
               calcul={<>σ = {pct(m.volAn, 1, false)} ; 1 − exp(−{num(zStudent5(0.9), 3)} × {pct(m.volAn, 1, false)} × √({JOURS_MOIS}/252)) = <b>{pct(m.mauvaisCas, 1, false)}</b></>} />}
             {!c && !m && <p class="hint">Données pas encore publiées par le serveur.</p>}

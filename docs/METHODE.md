@@ -1282,6 +1282,32 @@ proposées, et une décomposition pour savoir d'où viendrait un gain.
   - la mesure est relancée chaque mois avec le reste du laboratoire.
 - **Résultats** : § 37.
 
+### 4.39 Imposer un titre hors S&P 500 (écrit le 04/12/2026, en même temps que le code ; règle de construction, aucun essai)
+- **Demande de l'utilisateur** : pouvoir chercher dans toutes les actions suivies et en inclure d'autres, pas seulement trier celles du
+  S&P 500.
+- **Titres suivis** : les membres du S&P 500, plus les actions du Nasdaq-100 qui n'y sont pas et les ETF déjà téléchargés par la
+  synchronisation. Un titre jamais téléchargé ne peut pas être ajouté depuis l'appli.
+- **Ce qui ne change pas** :
+  - le conseil par défaut reste calculé sur le seul S&P 500, avec la même méthode (§ 4.9) ;
+  - l'univers du S&P 500 publié (`univers_facteurs`) est inchangé ; seule s'y ajoute une clé `hors_sp500`, que les anciennes versions de
+    l'appli ignorent ;
+  - les autres titres sont publiés à part (bloc `hors_sp500`) et n'entrent dans le calcul **que si l'utilisateur les impose**.
+- **Covariance des titres ajoutés** : ils sont exprimés sur les facteurs du S&P 500, pour que l'optimiseur de l'appli reste le même.
+  - Les facteurs publiés valent B = V·√λ (composantes principales de la covariance Ledoit-Wolf, § 4.12). Le portefeuille R·B_k suit le
+    facteur k jour par jour.
+  - Exposition d'un titre ajouté j au facteur k : b_jk = 252 · cov(r_j, R·B_k) / λ_k, avec λ_k = |B_k|². D'où cov(j, i) ≈ b_j·B_i pour un
+    titre i du S&P 500, et b_j·b_l entre deux titres ajoutés.
+  - Risque propre : d_j = 252 · var(r_j) − |b_j|², donc la variance du titre est conservée exactement.
+  - Rendement historique et bêta (face au SPY) : calculés comme pour les autres titres. Le rendement attendu suit donc le même CAPM (§ 4.9).
+- **Vérification** (test automatique, 60 titres tirés d'un modèle à 3 facteurs, 10 projetés) : variance exacte ; covariances avec les
+  50 autres à moins de 1 % près (écart relatif mesuré 0,7 %, seuil du test 5 %).
+- **Limites, affichées ou documentées** :
+  - la covariance entre deux titres ajoutés ne passe que par les facteurs ;
+  - pas de rétrécissement Ledoit-Wolf pour leur variance, qui reste brute ;
+  - le risque du mois à venir (HAR-X) n'a pas été testé hors S&P 500 ; l'appli garde pour eux le risque habituel ;
+  - un ETF imposé suit lui aussi le CAPM : un ETF calme (bêta faible) a donc un rendement attendu proche du taux sans risque ;
+  - quand la révision figée (§ 4.9) ne contient pas le titre imposé, l'appli prend l'univers du jour pour tout le portefeuille.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
@@ -2228,3 +2254,11 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
 - **Affichage** : la carte de la fiche titre le dit en tête (« aucun de ces signaux n'a battu le hasard »), et chaque ligne précise
   « pas différent du hasard ». Le faisceau n'entre pas dans le portefeuille.
 - **Mesure refaite** chaque mois avec le laboratoire.
+
+## 38. Titres hors S&P 500 dans « Ajuster les titres » (04/12/2026 ; § 4.39, aucun essai)
+- **En service** : la recherche couvre tous les titres suivis. Un titre hors S&P 500 porte l'étiquette « hors S&P 500 » et entre dans le
+  calcul seulement s'il est imposé.
+- **Contrôle à l'écran** (vraies données du S&P 500, bloc `hors_sp500` simulé en attendant la prochaine synchronisation) : ASML, cherché
+  puis imposé, entre dans le portefeuille « limite 15 % » avec l'étiquette « imposé » ; les autres lignes restent des titres du S&P 500.
+  Les poids exacts dépendront des vraies données d'ASML.
+- **Conseil par défaut** inchangé, même univers, même résultat.
