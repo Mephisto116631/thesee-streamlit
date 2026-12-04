@@ -1191,6 +1191,31 @@ proposées, et une décomposition pour savoir d'où viendrait un gain.
   - la zone hachurée devient « une poche sans risque complète les actions ».
 - **Hors champ pour l'instant** : le mode « Je vise une rentabilité » (cibles basses rares) et le risque de change euro-dollar (étape suivante).
 
+
+### 4.35 Scénarios de marché bull / flat / bear, par le bêta (écrit le 04/12/2026, AVANT le code ; affichage, aucun essai)
+- **Demande de l'utilisateur** : voir, en courbes, ce que deviendraient le portefeuille et chaque action si le marché montait, stagnait ou
+  baissait, comme dans une analyse de scénarios classique.
+- **Scénarios**, rentabilité annuelle du S&P 500 : **bull +20 %**, **flat 0 %**, **bear −20 %**. Valeurs réglables dans les Paramètres ;
+  ±20 % ≈ ±1 écart-type annuel du marché (18 %).
+- **Action i** (CAPM conditionnel au marché) :
+  - formule : r_i = rf + β_i × (r_marché − rf), avec β_i le bêta mesuré sur 3 ans (déjà publié) et rf le taux sans risque des Paramètres ;
+  - courbe : V_i(t) = montant_i × (1 + r_i)^t, de 0 à l'horizon choisi, un point par mois.
+- **Écart propre au titre**, pour ne pas laisser croire que l'action suit exactement le marché :
+  - σ_rés,i = √max(0, variance totale du titre − β_i² × σ_marché²), avec la variance du modèle factoriel publié et σ_marché = 18 % ;
+  - bande autour de la courbe flat : V(t) × e^(±σ_rés √t), ce qui fait environ 2 chances sur 3 d'être dedans si seul l'écart propre jouait.
+- **Portefeuille** :
+  - part en actions : r_p = Σ w_i r_i = rf + β_p (r_marché − rf), avec β_p = Σ w_i β_i ;
+  - bande : σ_rés,p = √max(0, wᵀΣw − β_p² σ_marché²) ;
+  - poche sans risque (§ 4.34) : V(t) = capital × [x (1 + r_p)^t + (1 − x)(1 + r_poche)^t], et la bande est multipliée par x.
+- **Statut** : des « et si… », pas des prévisions. Aucune probabilité n'est attachée aux scénarios. Le flat à 0 % est une hypothèse de travail,
+  pas une attente. Les probabilités restent dans le Monte Carlo (§ 28, § 33).
+- **Affichage** :
+  - un graphique dans la réponse du Portefeuille ;
+  - une mini-courbe par action, en touchant sa ligne dans « Ce que j'achète » ;
+  - une carte dans la fiche du titre (pour 100 €) ;
+  - le Monte Carlo est remonté juste sous la réponse, sous le titre « Probabilités ».
+- **Résultats** : § 35.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
