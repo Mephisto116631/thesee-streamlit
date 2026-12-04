@@ -1,0 +1,104 @@
+# faisceau.py
+# ==============================================================================
+# FAISCEAU DE SIGNAUX PAR TITRE, MESURÉ (docs/METHODE.md § 4.38)
+# L'équivalent des avis d'analystes : cinq signaux connus (momentum, tendance, valorisation, rentabilité, calme), avec
+# leur taux de réussite historique et son intervalle de confiance. Constat affiché, jamais utilisé pour choisir le portefeuille.
+# ==============================================================================
+import numpy as np
+import pandas as pd
+
+import fondamentaux_sec as fsec
+import modele_horizon as mh
+
+H = 126                      # 6 mois de bourse
+TIERS = 1 / 3
+# nom -> (caractéristique, sens favorable, libellé)
+SIGNAUX = {
+    "momentum": ("mom_12_1", "haut", "Momentum 12 mois"),
+    "tendance": ("ecart_mm200", "haut", "Au-dessus de sa moyenne 200 jours"),
+    "valorisation": ("fd_rendement_benef", "haut", "Bon marché (bénéfice ÷ cours)"),
+    "rentabilite": ("fd_rentabilite", "haut", "Rentable"),
+    "calme": ("vol_3m", "bas", "Calme (volatilité 3 mois)"),
+}
+
+
+def etat(rang: float | None, sens: str) -> str:
+    """« favorable », « defavorable » ou « neutre » selon le tiers du classement du jour."""
+    if rang is None or not np.isfinite(rang):
+        return "neutre"
+    r = rang if sens == "haut" else 1 - rang
+    return "favorable" if r >= 1 - TIERS else "defavorable" if r <= TIERS else "neutre"
+
+
+def _taux_par_date(d: pd.DataFrame, masque: pd.Series) -> pd.Series:
+    sel = d[masque]
+    return sel.groupby("date")["rel"].apply(lambda x: float((x > 0).mean())) if len(sel) else pd.Series(dtype=float)
+
+
+def stats_signal(data: pd.DataFrame, caract: str, sens: str, pas_jours: int = mh.PAS_ECHANTILLON) -> dict:
+    """Taux de réussite (rendement relatif à 6 mois > 0, c'est-à-dire mieux que la médiane) quand le signal est favorable,
+    puis défavorable. Intervalle de confiance à 95 % sur la série des taux par date, avec les périodes indépendantes."""
+    d = data.dropna(subset=["rel"])
+    if caract not in d:
+        return {}
+    r = d[caract] if sens == "haut" else 1 - d[caract]
+    out = {}
+    for nom, masque in (("favorable", r >= 1 - TIERS), ("defavorable", r <= TIERS)):
+        t = _taux_par_date(d, masque & d[caract].notna())
+        if len(t) < 3:
+            continue
+        n_eff = max(1.0, len(t) * pas_jours / H)
+        m, sd = float(t.mean()), float(t.std(ddof=1))
+        demi = 1.96 * sd / np.sqrt(n_eff)
+        ecart = float(d.loc[masque & d[caract].notna(), "rel"].median())
+        out[nom] = {"taux": m, "ic_bas": m - demi, "ic_haut": m + demi, "n_dates": int(len(t)), "n_eff": round(n_eff, 1),
+                    "ecart_median": ecart, "different_du_hasard": bool(m - demi > 0.5 or m + demi < 0.5)}
+    return out
+
+
+def mesurer(data: pd.DataFrame) -> dict:
+    return {nom: {"libelle": lib, "caracteristique": c, "sens": s, **stats_signal(data, c, s)} for nom, (c, s, lib) in SIGNAUX.items()}
+
+
+CODES = {"favorable": "F", "defavorable": "D", "neutre": "N"}
+
+
+def etats_du_jour(aujourdhui: pd.DataFrame) -> dict:
+    """{symbole: « FNDNF »} : un caractère par signal, dans l'ordre de SIGNAUX (F favorable, D défavorable, N neutre).
+    Forme compacte : l'appli lit ces états pour les ~500 titres à chaque chargement."""
+    out = {}
+    for _, l in aujourdhui.iterrows():
+        out[l["symbol"]] = "".join(CODES[etat(l.get(c), s)] for c, s, _ in SIGNAUX.values())
+    return out
+
+
+def preparer(raw: pd.DataFrame, titres: list[str], composition: pd.DataFrame | None, secteurs: dict | None,
+             faits: pd.DataFrame | None, splits: pd.DataFrame | None, actuels: list[str], couverture_min: float | None = None
+             ) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(historique avec rangs parmi les membres et rendement relatif à 6 mois, rangs du jour parmi les titres actuels)."""
+    px, X = mh.caracteristiques(raw, titres, secteurs, derniere_date=True)
+    if couverture_min is not None:
+        X = mh.filtrer_couverture(X, raw, titres, couverture_min)
+    feats = list(mh.FEATURES)
+    if faits is not None and len(faits):
+        fd = fsec.caracteristiques_fondamentales(faits, px, splits, pd.DatetimeIndex(X["date"].unique()))
+        fd["date"] = fd["date"].astype(X["date"].dtype)
+        fd["symbol"] = fd["symbol"].astype(X["symbol"].dtype)
+        X = X.merge(fd[["date", "symbol"] + fsec.FEATURES_FD], on=["date", "symbol"], how="left")
+        feats += fsec.FEATURES_FD
+    derniere = X["date"].max()
+    # Aujourd'hui : rangs parmi les titres actuels (valeurs SEC manquantes : neutres)
+    auj = X[(X["date"] == derniere) & X["symbol"].isin(actuels)].copy()
+    for f in feats:
+        if f in auj:
+            auj[f] = auj[f].rank(pct=True)
+    # Historique : rendement futur dividendes compris, rangs recalculés parmi les membres de chaque date
+    tr = mh.cours_ajustes(raw, set(titres) | {mh.INDICE}).reindex(px.index).ffill(limit=5)
+    Y = mh.cible(tr.reindex(columns=px.columns), pd.DatetimeIndex(X["date"].unique()), H, "relatif", None, secteurs)
+    data = X.merge(Y[["date", "symbol", "brut"]], on=["date", "symbol"]).dropna(subset=["brut"])
+    if composition is not None:
+        # Rangs parmi les membres du jour ; une valeur SEC manquante reçoit 0,5, c'est-à-dire « neutre » (ni favorable ni défavorable)
+        data = mh.membres_a_date(data, composition, False, feats)
+    else:
+        data = mh._relatif(data, False)
+    return data, auj

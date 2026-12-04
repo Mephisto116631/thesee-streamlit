@@ -27,6 +27,7 @@ import modele_cnn as mcnn
 import examen_risque as ex
 import audit_modeles as am
 import monte_carlo_verif as mcv
+import faisceau as fa
 import universe
 from publish import _clean
 
@@ -122,6 +123,8 @@ EXPERIENCES_EXAMEN = {
     "examen_ia_climat": "IA + climat de marché (log VIX, VIX / sa moyenne 1 an) contre l'IA actuelle sur l'ordre des titres, placebo VIX décalé d'un an (§ 4.26)",
     "examen_monte_carlo": "Le Monte Carlo de l'appli dit-il vrai ? Couverture des bandes 5-95 % et 25-75 % à 6 mois, 1 an, 3 ans ; "
                           "versions A (actuelle), B (long historique par blocs), C (volatilité variable) (§ 4.33)",
+    "examen_faisceau": "Faisceau de signaux par titre (momentum, tendance, valorisation, rentabilité, calme) : taux de réussite à 6 mois "
+                       "et intervalle, état du jour de chaque titre ; constat affiché, jamais utilisé pour choisir (§ 4.38)",
 }
 DEBUT_EXAMEN = "1998-01-01"
 
@@ -234,6 +237,7 @@ class Contexte:
     ret: pd.DataFrame
     t: pd.DataFrame | None = None      # walk-forward commun (IA et références), calculé si un examen en a besoin
     symboles: list[str] | None = None  # titres actuels + anciens membres du S&P 500 (METHODE § 4.22)
+    splits: pd.DataFrame | None = None # divisions d'actions (comptes SEC)
 
 
 def _examen_references(ctx: Contexte, nom: str):
@@ -465,6 +469,32 @@ def _examen_monte_carlo(ctx: Contexte, nom: str):
     print(f"[LABO] examen_monte_carlo : couverture 90 % à 1 an {cov} -> {d}")
 
 
+def _examen_faisceau(ctx: Contexte, nom: str):
+    """§ 4.38 : faisceau de signaux mesuré sur 2006-2026 et état du jour de chaque titre actuel, publiés pour la fiche titre."""
+    actuels = ctx.snap["symbol"].tolist()
+    faits = None
+    try:
+        faits = fsec.telecharger([s for s in ctx.symboles if s != mh.INDICE])
+    except Exception as e:
+        print(f"[LABO][WARN] SEC indisponible pour le faisceau (valorisation et rentabilité neutres) : {e}")
+    data, auj = fa.preparer(ctx.raw, ctx.symboles, ctx.compo, ctx.secteurs, faits, ctx.splits, actuels, ex.COUVERTURE_MIN)
+    data = data[data["date"] >= pd.Timestamp("2006-01-01")]
+    stats = fa.mesurer(data)
+    etats = fa.etats_du_jour(auj)
+    n_dif = sum(1 for v in stats.values() if (v.get("favorable") or {}).get("different_du_hasard"))
+    diag = {"signaux": stats, "ordre": list(fa.SIGNAUX), "depuis": str(pd.Timestamp(data["date"].min()).date()),
+            "date": str(pd.Timestamp(auj["date"].max()).date()) if len(auj) else None, "sec": faits is not None, "n_titres": len(etats)}
+    ctx.cli.table("model_runs").upsert(_clean({
+        "kind": "faisceau_signaux", "trained_at": pd.Timestamp.now(tz="UTC").isoformat(),
+        "verdict": f"{n_dif} signal(aux) sur {len(stats)} différent(s) du hasard", "diagnostics": {**diag, "etats": etats},
+    }), on_conflict="kind").execute()
+    _inserer(ctx.cli, ctx.lot, nom, f"{n_dif} signal(aux) sur {len(stats)} différent(s) du hasard", diag, n_essais=0)
+    for k, v in stats.items():
+        f = v.get("favorable") or {}
+        print(f"[LABO] faisceau {k} : favorable {f.get('taux', float('nan')):.3f} [{f.get('ic_bas', float('nan')):.3f}-"
+              f"{f.get('ic_haut', float('nan')):.3f}] sur {f.get('n_eff')} périodes indépendantes")
+
+
 def calculer_marges(raw: pd.DataFrame, symboles, compo, secteurs) -> tuple[dict, bool]:
     """Marges de « Je limite le risque » apprises sur le backtest (§ 7.4) : (diagnostics, règle 3 tenue)."""
     tous = {**bt.PORTEFEUILLES, **bt.PORTEFEUILLES_RISQUE}
@@ -667,6 +697,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_sensibilite": (_examen_sensibilite, False),
     "examen_midcap": (_examen_midcap, False),
     "examen_monte_carlo": (_examen_monte_carlo, False),
+    "examen_faisceau": (_examen_faisceau, False),
     "examen_hybride": (_examen_hybride, True),
     "examen_ia_contre_har": (_examen_ia_contre_har, True),
     "examen_xgb_niveau": (_examen_xgb_niveau, False),
@@ -703,11 +734,12 @@ def lancer_examen(cli, lot: str, noms: list[str]) -> list[str]:
     compo = mh.charger_composition()
     # § 4.22 : titres actuels ET tous les anciens membres du S&P 500 (moins de biais du survivant)
     titres = symboles_examen(snap["symbol"], compo)
-    raw, _ = charger_cours(sorted(set(titres) | {mh.INDICE}), debut=DEBUT_EXAMEN)
+    raw, splits = charger_cours(sorted(set(titres) | {mh.INDICE}), debut=DEBUT_EXAMEN)
     data, ret = ex.preparer(raw, titres, compo, secteurs, couverture_min=ex.COUVERTURE_MIN)
     print(f"[LABO] Examen : {data['symbol'].nunique()} titres ({len(titres)} demandés dont {len(titres) - snap['symbol'].nunique()} "
           f"anciens membres), {data['date'].nunique()} dates depuis {pd.Timestamp(data['date'].min()).date()}")
-    ctx = Contexte(cli=cli, lot=lot, snap=snap, secteurs=secteurs, raw=raw, compo=compo, data=data, ret=ret, symboles=titres)
+    ctx = Contexte(cli=cli, lot=lot, snap=snap, secteurs=secteurs, raw=raw, compo=compo, data=data, ret=ret, symboles=titres,
+                   splits=splits)
     besoin_t = [n for n in noms if n in EXAMENS and EXAMENS[n][1]]
     if besoin_t:
         try:

@@ -1,0 +1,106 @@
+// Présomptions de sens (docs/METHODE.md §§ 4.37-4.38) :
+//  - par la durée : probabilité d'être en gain à 6 mois, 1, 3, 5 et 10 ans (prime de risque positive + horizon) ;
+//  - par les signaux : le « faisceau », comme les avis d'analystes, avec le taux de réussite historique de chaque signal.
+import { api } from "../api";
+import { Card, Info, useData } from "../components";
+import { pct } from "../format";
+import { HORIZONS_GAIN, probaGain } from "../scenarios";
+
+const libelleDuree = (t: number) => (t < 1 ? "6 mois" : t === 1 ? "1 an" : `${t} ans`);
+
+/** Barres : probabilité d'être en gain selon la durée. `choisi` : horizon de l'objectif (mis en évidence). */
+export function ProbaGainBarres({ rendement, volatilite, choisi, compact = false }: {
+  rendement: number; volatilite: number; choisi?: number; compact?: boolean;
+}) {
+  const p = HORIZONS_GAIN.map((t) => ({ t, p: probaGain(rendement, volatilite, t) }));
+  if (compact) {
+    return (
+      <p class="hint">Probabilité d'être en gain : {p.map((x, k) => <>{k ? " · " : ""}{libelleDuree(x.t)} <b>{pct(x.p, 0, false)}</b></>)}
+        <InfoDuree /></p>
+    );
+  }
+  return (
+    <div class="proba-gain">
+      <div class="proba-barres" role="img" aria-label={`Probabilité d'être en gain : ${p.map((x) => `${libelleDuree(x.t)} ${pct(x.p, 0, false)}`).join(", ")}`}>
+        {p.map((x) => (
+          <div class={`proba-col ${choisi != null && Math.abs(choisi - x.t) < 0.01 ? "on" : ""}`}>
+            <span class="proba-val">{pct(x.p, 0, false)}</span>
+            <div class="proba-piste"><div style={{ height: `${Math.round(x.p * 100)}%` }} /></div>
+            <span class="proba-duree">{libelleDuree(x.t)}</span>
+          </div>
+        ))}
+      </div>
+      <p class="hint">Plus on garde longtemps, plus le sens devient probable : la tendance s'accumule avec le temps, le bruit moins vite.
+        <InfoDuree /></p>
+    </div>
+  );
+}
+
+function InfoDuree() {
+  return (
+    <Info>Calcul stochastique : la tendance s'accumule comme la durée T, le hasard seulement comme √T. Avec une rentabilité de long terme positive
+      (prime de risque des actions, observée sur plus d'un siècle et dans de nombreux pays), la probabilité d'être en gain monte avec la durée.
+      Même loi que la projection (Student à 5 degrés, queues épaisses). Limite : c'est une présomption, pas une garantie. Elle repose sur
+      l'hypothèse d'une prime positive. Le Japon est resté 34 ans sous son sommet de 1989.</Info>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Faisceau de signaux (comme les avis d'analystes) — mesuré par le laboratoire, jamais utilisé pour choisir le portefeuille
+// ---------------------------------------------------------------------------
+interface StatSignal { taux: number; ic_bas: number; ic_haut: number; n_eff: number; ecart_median: number; different_du_hasard: boolean }
+interface Signal { libelle: string; favorable?: StatSignal; defavorable?: StatSignal }
+const NOMS_ETAT: Record<string, [string, string]> = { F: ["Favorable", "up"], D: ["Défavorable", "down"], N: ["Neutre", "muted"] };
+
+/** Résumé « 3 favorables, 1 défavorable » d'un titre, ou null si le faisceau n'est pas publié. */
+export function useFaisceau(symbol: string) {
+  const runs = useData(api.models);
+  const run = runs.data?.find((r) => r.kind === "faisceau_signaux");
+  const d = run?.diagnostics as { signaux: Record<string, Signal>; ordre: string[]; etats: Record<string, string>; depuis?: string; date?: string } | undefined;
+  const code = d?.etats?.[symbol];
+  return d && code ? { d, code } : null;
+}
+
+export function resumeFaisceau(code: string): string {
+  const f = [...code].filter((c) => c === "F").length, df = [...code].filter((c) => c === "D").length;
+  return `${f} favorable${f > 1 ? "s" : ""}, ${df} défavorable${df > 1 ? "s" : ""} sur ${code.length}`;
+}
+
+/** Une ligne dans « Ce que j'achète » : le résumé du faisceau du titre. */
+export function ResumeFaisceauLigne({ symbol }: { symbol: string }) {
+  const r = useFaisceau(symbol);
+  return r ? <p class="hint">Faisceau de signaux (comme les avis d'analystes) : <b>{resumeFaisceau(r.code)}</b>, détail dans la fiche.</p> : null;
+}
+
+export function CarteFaisceau({ symbol }: { symbol: string }) {
+  const r = useFaisceau(symbol);
+  if (!r) return null;
+  const { d, code } = r;
+  return (
+    <Card title="Le faisceau (comme les avis d'analystes)" repliable rail="Faisceau">
+      <p class="verdict" style={{ marginTop: 0 }}>{resumeFaisceau(code)}</p>
+      <ul class="faisceau">
+        {d.ordre.map((nom, k) => {
+          const s = d.signaux[nom];
+          const [mot, cls] = NOMS_ETAT[code[k]] ?? NOMS_ETAT.N;
+          const st = code[k] === "F" ? s?.favorable : code[k] === "D" ? s?.defavorable : undefined;
+          return (
+            <li>
+              <span><b>{s?.libelle ?? nom}</b><br />
+                <small class="muted">{st
+                  ? <>{code[k] === "F" ? "Quand favorable" : "Quand défavorable"}, a battu la médiane <b>{pct(st.taux, 0, false)}</b> du temps
+                    {" "}({pct(st.ic_bas, 0, false)} à {pct(st.ic_haut, 0, false)}){st.different_du_hasard ? "" : " : pas différent du hasard"}</>
+                  : code[k] === "N" ? "ni favorable ni défavorable aujourd'hui" : "pas encore mesuré"}</small></span>
+              <span class={`etat-signal ${cls}`}>{mot}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <p class="hint"><b>Signal faible : ne pas s'y fier seul.</b> Le hasard ferait 50 %. Ces signaux n'entrent pas dans le choix du portefeuille.
+        <Info>Chaque semaine depuis {d.depuis?.slice(0, 4) ?? "2006"}, les titres du S&P 500 de la date (anciens membres compris) sont classés sur
+          chaque signal ; « favorable » = tiers le plus favorable. On compte la part des cas où le titre a fait mieux que la médiane du S&P 500 sur
+          les 6 mois suivants (dividendes compris). L'intervalle (95 %) tient compte des périodes qui se chevauchent. Comme les avis d'analystes :
+          un signal qui existe, pas une prévision fiable. Mesure refaite chaque mois par le laboratoire.</Info></p>
+    </Card>
+  );
+}

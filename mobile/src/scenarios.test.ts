@@ -42,3 +42,19 @@ describe("scénarios bull / flat / bear (METHODE § 4.35)", () => {
     expect(r.variance).toBeCloseTo(0.25 * 0.02 + 0.25 * 0.06 + 0.5 * 0.02, 9);
   });
 });
+
+import { HORIZONS_GAIN, probaGain } from "./scenarios";
+describe("probabilité d'être en gain selon la durée (METHODE § 4.37)", () => {
+  it("monte avec la durée quand la tendance est positive", () => {
+    const p = HORIZONS_GAIN.map((t) => probaGain(0.08, 0.18, t));
+    for (let k = 1; k < p.length; k++) expect(p[k]).toBeGreaterThan(p[k - 1]);
+    expect(p[1]).toBeGreaterThan(0.55); expect(p[1]).toBeLessThan(0.7);      // ≈ 64 % à 1 an
+    expect(p[4]).toBeGreaterThan(0.8);                                        // ≈ 87 % à 10 ans
+  });
+  it("descend avec la durée quand la tendance (après σ²/2) est négative", () => {
+    expect(probaGain(0.01, 0.4, 10)).toBeLessThan(probaGain(0.01, 0.4, 1));
+  });
+  it("vaut la probabilité de perte complémentaire de la projection", () => {
+    expect(probaGain(0.066, 0.08, 1)).toBeCloseTo(0.78, 1);
+  });
+});
