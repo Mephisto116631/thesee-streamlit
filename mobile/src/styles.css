@@ -587,7 +587,7 @@ body.avec-rail .screen { padding-right: 28px; }
 .more.primaire { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; margin: 4px 0 8px; }
 
 /* Tirer vers le bas pour actualiser (remplace le bouton ↻ ; docs/UX_2026-12.md § 5) */
-body { overscroll-behavior-y: contain; }
+/* Pas de « overscroll-behavior » sur body : dans Chromium (WebView Android), il bloque le défilement au doigt (corrigé le 04/12/2026). */
 .tirer {
   position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 4px); z-index: 25; display: flex; align-items: center; gap: 8px;
   background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; font-size: 13px; color: var(--muted);
