@@ -1229,6 +1229,59 @@ proposées, et une décomposition pour savoir d'où viendrait un gain.
 - **Statut** : vérification de la méthode sur le passé, pas une promesse.
 - **Résultats** : § 36.
 
+
+### 4.37 Présomption de sens par la durée : probabilité d'être en gain (écrit le 04/12/2026, AVANT le code ; affichage, aucun essai)
+- **Question de l'utilisateur** : peut-on avoir au moins un faisceau de présomption sur le **sens** de la rentabilité, même large, sans valeur
+  précise ?
+- **Réponse du calcul stochastique** :
+  - la tendance μ est une **entrée** des modèles (GBM, Heston, Merton), pas une sortie ;
+  - en revanche, pour une tendance positive, la probabilité d'être en gain monte avec la durée T. La tendance s'accumule comme T et le bruit
+    comme √T : P(gain) = F((ln(1 + μ) − σ²/2) √T / σ) ;
+  - la seule présomption solide de sens est donc la **prime de risque des actions**, positive sur plus d'un siècle et dans de nombreux pays,
+    combinée à la **durée**.
+- **Calcul** : la projection de l'appli (`strategy.projection`, loi de Student à 5 degrés, § 4.9), avec P(gain) = 1 − probabilité de perte.
+  - Portefeuille : rentabilité et risque du mélange (poche comprise).
+  - Action : rentabilité supposée de l'action (90 % CAPM, 10 % historique, `rendementsAttendus`) et son risque (prévision IA si elle est
+    probante, sinon historique 3 ans).
+  - Horizons : 6 mois, 1, 3, 5 et 10 ans.
+- **Limites, écrites dans l'appli** : la présomption tient à l'hypothèse de prime positive. Le Japon est resté 34 ans sous son sommet de 1989. Ce
+  n'est pas une prévision du sens de l'année à venir.
+- **Affichage** :
+  - carte « Probabilités » du Portefeuille : barres par horizon, celui choisi en évidence ;
+  - ligne dépliée de « Ce que j'achète » et fiche titre : une ligne de probabilités par horizon.
+
+### 4.38 Faisceau de signaux par titre, mesuré (écrit le 04/12/2026, AVANT le code ; constat affiché, aucun essai, pas d'usage dans le portefeuille)
+- **Demande de l'utilisateur** : l'équivalent des avis d'analystes (Bloomberg), un signal pas forcément fiable mais qui existe, à condition de
+  savoir **à quel point** il est fiable.
+- **Cinq signaux**, classés chaque semaine parmi les membres du S&P 500 de la date (anciens membres compris, garde-fou de couverture 80 %) :
+
+  | Signal | Caractéristique | Favorable | Défavorable |
+  |---|---|---|---|
+  | Momentum | `mom_12_1` | tiers haut | tiers bas |
+  | Tendance | `ecart_mm200` | tiers haut | tiers bas |
+  | Valorisation | `fd_rendement_benef` (bénéfice ÷ cours, SEC) | tiers haut | tiers bas |
+  | Rentabilité | `fd_rentabilite` (SEC) | tiers haut | tiers bas |
+  | Calme | `vol_3m` | tiers **bas** | tiers **haut** |
+
+  Une valeur au milieu est neutre. Une valeur SEC manquante est neutre aussi.
+- **Mesure, sur 2006-2026, dividendes compris** :
+  - taux de réussite = part des cas où le titre fait mieux que la médiane du S&P 500 sur les **6 mois suivants** ;
+  - cette part est calculée séparément pour « favorable » et pour « défavorable » ;
+  - **intervalle de confiance à 95 %** sur la série des taux par date, avec le nombre de périodes **indépendantes** (dates × 5 jours ÷ 126) ;
+  - **écart médian** : rendement relatif médian sur 6 mois quand le signal est favorable.
+- **Publication** : le laboratoire (`examen_faisceau`) écrit dans `model_runs` « faisceau_signaux » les statistiques de chaque signal et l'état
+  du jour de chaque titre actuel, calculés avec **les mêmes définitions**.
+- **Affichage**, fiche titre, carte « Le faisceau (comme les avis d'analystes) » :
+  - pour chaque signal : l'état du jour, et « a battu la médiane X % du temps (intervalle a-b %) » ;
+  - un résumé : n favorables sur 5 ;
+  - la mention « faible : ne pas s'y fier seul ».
+- **Garde-fous** :
+  - le faisceau **n'entre pas** dans le choix du portefeuille. La clôture de la recherche sur le rendement (§ 29) tient : ce n'est pas un
+    nouvel essai de décision ;
+  - si l'intervalle d'un signal contient 50 %, l'appli écrit « pas différent du hasard » ;
+  - la mesure est relancée chaque mois avec le reste du laboratoire.
+- **Résultats** : § 37.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
@@ -2142,3 +2195,36 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
     puisqu'environ 39 % des membres de 2008 n'ont pas de cours (§ 23) ;
   - un pic isolé en 2011 sur la courbe orange vient probablement d'un cours erroné d'un ancien membre (§ 25). Il ne change pas les conclusions.
 - **Fin en juin 2026** : les six derniers mois n'ont pas encore de prévision de risque testable (cible à 6 mois).
+
+## 37. Présomptions de sens : résultats (§§ 4.37-4.38 ; lot du 04/12/2026 17:11 UTC, run n° 47382558659, PR #63)
+
+### 37.1 Par la durée (§ 4.37) : la seule présomption solide
+- **Portefeuille** (1 000 €, limite 15 %, poche comprise), probabilité d'être en gain :
+
+  | 6 mois | 1 an | 3 ans | 5 ans | 10 ans |
+  |---|---|---|---|---|
+  | 67 % | 74 % | 85 % | 91 % | 96 % |
+
+- **Une action seule**, par exemple une ligne du portefeuille : 52 % à 6 mois, 53 % à 1 an et 59 % à 10 ans. Son risque propre noie la tendance.
+  C'est l'argument chiffré de la diversification et de la durée.
+- Ces probabilités reposent sur l'hypothèse d'une prime de risque positive (§ 29). La durée seule ne protège pas d'une décennie perdue.
+
+### 37.2 Par les signaux (§ 4.38) : aucun ne bat le hasard
+| Signal | Favorable : a battu la médiane (IC 95 %) | Défavorable (IC 95 %) |
+|---|---|---|
+| Momentum 12 mois | 48,6 % (45,4-51,7) | 49,9 % (46,5-53,4) |
+| Tendance (moyenne 200 j) | 48,9 % (45,9-51,9) | 50,1 % (46,9-53,2) |
+| Valorisation (bénéfice ÷ cours) | 50,5 % (46,6-54,3) | 48,6 % (46,0-51,2) |
+| Rentabilité | 50,6 % (47,3-53,9) | 49,6 % (47,1-52,0) |
+| Calme (volatilité 3 mois) | 49,4 % (45,0-53,8) | 49,5 % (45,8-53,3) |
+
+- **Mesure** : 1 028 semaines de 2006 à 2026, environ 41 périodes indépendantes de 6 mois (33 pour les signaux SEC), membres de chaque date
+  (anciens compris), dividendes compris. 525 titres actuels reçoivent un état du jour.
+- **Lecture** :
+  - aucun intervalle n'exclut 50 %. Comme les avis d'analystes, ces signaux existent mais ne disent rien de mesurable sur les 6 mois
+    suivants ;
+  - le momentum, souvent cité, a même été légèrement défavorable sur cette période, ce qui rejoint les tests des §§ 22-26 ;
+  - la valorisation est le seul signal où « bon marché » fait un peu mieux que « cher » (50,5 % contre 48,6 %), mais l'écart reste dans le bruit.
+- **Affichage** : la carte de la fiche titre le dit en tête (« aucun de ces signaux n'a battu le hasard »), et chaque ligne précise
+  « pas différent du hasard ». Le faisceau n'entre pas dans le portefeuille.
+- **Mesure refaite** chaque mois avec le laboratoire.

@@ -611,3 +611,23 @@ body.avec-rail .screen { padding-right: 28px; }
 .achats li.ouverte .chevron-ligne { transform: rotate(90deg); }
 .achats li.achat-detail { display: block; padding: 4px 0 12px; }
 .pastille-ligne { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+
+/* Probabilité d'être en gain selon la durée (docs/METHODE.md § 4.37) */
+.proba-barres { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; align-items: end; margin: 8px 0 4px; }
+.proba-col { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); }
+.proba-col.on { color: var(--text); font-weight: 700; }
+.proba-val { font-weight: 700; color: var(--text); font-size: 13px; }
+.proba-piste { width: 70%; height: 70px; background: var(--card2); border-radius: 6px; display: flex; align-items: flex-end; overflow: hidden; }
+.proba-piste > div { width: 100%; background: var(--up); opacity: .55; border-radius: 6px 6px 0 0; }
+.proba-col.on .proba-piste > div { opacity: 1; }
+/* Faisceau de signaux (docs/METHODE.md § 4.38) */
+.faisceau { list-style: none; padding: 0; margin: 6px 0; }
+.faisceau li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.faisceau li:last-child { border-bottom: 0; }
+.etat-signal { flex: none; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--card2); }
+.etat-signal.up { color: var(--up); }
+.etat-signal.down { color: var(--down); }
+/* Encart du faisceau dans le Portefeuille */
+.faisceau-table th, .faisceau-table td { text-align: center; padding-left: 2px; padding-right: 2px; }
+.faisceau-table th:first-child, .faisceau-table td:first-child { text-align: left; }
+.faisceau-case { font-size: 15px; font-weight: 700; }

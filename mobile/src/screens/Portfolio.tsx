@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "preact/hooks";
 import { api } from "../api";
 import { BarreSeuil, Card, ChartBox, cssVar, HelpButton, Info, Loading, OfflineNote, ReglagesButton, Stat, toneOf, useData, Verifier } from "../components";
-import { frontiere as calculerFrontiere, sousUnivers, variance, type Univers } from "../optim";
+import { frontiere as calculerFrontiere, rendementsAttendus, sousUnivers, variance, type Univers } from "../optim";
 import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
 import { choisirMarge, seuilRentabilite, choisirPoint, choisirPointRisque, HORIZON_DEFAUT, HORIZONS, melangePoche, planAchat, projection } from "../strategy";
@@ -16,6 +16,7 @@ import { allerA } from "../rail";
 import { betaEtVariance, betaEtVarianceTitre, courbesScenarios, scenariosDe } from "../scenarios";
 import { CourbesScenarios } from "./Scenarios";
 import { CourbePassee, type CourbesPassees } from "./CourbePassee";
+import { EncartFaisceau, ProbaGainBarres, ResumeFaisceauLigne } from "./Presomptions";
 
 const KEY = "thesee:objectif:v1";
 // Hold : horizons de 6 mois et plus (en dessous, c'est le mode court terme)
@@ -216,6 +217,14 @@ export function Portfolio() {
                         {bv ? <CourbesScenarios c={courbesScenarios(montant, bv.beta, bv.variance, params.tauxSansRisque, h.annees, sc)} sc={sc}
                           montant={montant} hauteur={160} label={`${l.symbol} : scénarios bull, flat et bear sur ${h.label}`} />
                           : <p class="hint">Bêta indisponible pour ce titre.</p>}
+                        {u && (() => {
+                          const i = u.symbols.indexOf(l.symbol);
+                          if (i < 0) return null;
+                          const mu = rendementsAttendus(u, params)[i];
+                          const vol = (volIA ? u.vol_ia?.[i] : null) ?? Math.sqrt(Math.max(variance(u, i), 0));
+                          return <ProbaGainBarres rendement={mu} volatilite={vol} compact />;
+                        })()}
+                        <ResumeFaisceauLigne symbol={l.symbol} />
                         <a class="link" href={`#/titre/${l.symbol}`}>Fiche de {l.symbol} ›</a>
                       </li>
                     )}
@@ -235,9 +244,11 @@ export function Portfolio() {
 
           {/* Juste sous la réponse : les probabilités (Monte Carlo), complément des scénarios */}
           <Card title={`Probabilités sur ${h.label} (Monte Carlo)`} repliable ouvert={false} rail="Probabilités" id="probabilites">
+            <h3 class="h3" style={{ marginTop: 0 }}>Probabilité d'être en gain selon la durée</h3>
+            <ProbaGainBarres rendement={melange.rendement} volatilite={melange.volatilite} choisi={h.annees} />
             {proj && (
               <>
-                <h3 class="h3" style={{ marginTop: 0 }}>Dans {h.label}, tes {num(e.capital, 0)} € deviendraient</h3>
+                <h3 class="h3">Dans {h.label}, tes {num(e.capital, 0)} € deviendraient</h3>
                 <div class="stats">
                   <Stat label={`Mauvais cas (${queue})`} value={`${num(proj.bas, 0)} €`} tone={proj.bas < e.capital ? "bad" : "good"} />
                   <Stat label="Cas médian" value={`${num(proj.median, 0)} €`} tone={proj.median >= e.capital ? "good" : "bad"} />
@@ -285,6 +296,8 @@ export function Portfolio() {
           </Card>
 
           <FaceAuxChocs u={(reco.data?.univers_facteurs ?? undefined) as UniversJour | undefined} lignes={lignes} capital={capitalActions} />
+
+          <EncartFaisceau symbols={lignes.map((l) => l.symbol)} />
 
           <Card title={`Détail des ${lignes.length} titres`} repliable ouvert={false} id="titres" rail="Titres">
             <table class="table">

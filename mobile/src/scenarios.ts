@@ -2,6 +2,7 @@
 // Chaque action suit le marché selon son bêta (CAPM conditionnel) : r = rf + β (r_marché − rf).
 // Une bande autour du scénario flat montre l'écart propre au titre (ce qui ne vient pas du marché).
 import { covariance, type Univers, variance } from "./optim";
+import { projection } from "./strategy";
 
 export const VOL_MARCHE = 0.18;   // repère de l'appli (S&P 500 sur longue période)
 export interface Scenarios { hausse: number; flat: number; baisse: number }
@@ -71,3 +72,12 @@ export function betaEtVarianceTitre(u: Univers, symbol: string): { beta: number;
   const i = u.symbols.indexOf(symbol);
   return i < 0 ? null : { beta: u.beta[i], variance: variance(u, i) };
 }
+
+// ---------------------------------------------------------------------------
+// Présomption de sens par la durée (docs/METHODE.md § 4.37) : probabilité d'être en gain, même loi que la projection.
+// ---------------------------------------------------------------------------
+export const HORIZONS_GAIN = [0.5, 1, 3, 5, 10];
+
+/** Probabilité de finir au-dessus de la mise après `annees` (loi de Student à 5 degrés, comme la projection de l'appli). */
+export const probaGain = (rendement: number, volatilite: number, annees: number) =>
+  1 - projection(1, rendement, volatilite, annees, rendement).probPerte;
