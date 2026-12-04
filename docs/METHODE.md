@@ -2195,3 +2195,36 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
     puisqu'environ 39 % des membres de 2008 n'ont pas de cours (§ 23) ;
   - un pic isolé en 2011 sur la courbe orange vient probablement d'un cours erroné d'un ancien membre (§ 25). Il ne change pas les conclusions.
 - **Fin en juin 2026** : les six derniers mois n'ont pas encore de prévision de risque testable (cible à 6 mois).
+
+## 37. Présomptions de sens : résultats (§§ 4.37-4.38 ; lot du 04/12/2026 17:11 UTC, run n° 47382558659, PR #63)
+
+### 37.1 Par la durée (§ 4.37) : la seule présomption solide
+- **Portefeuille** (1 000 €, limite 15 %, poche comprise), probabilité d'être en gain :
+
+  | 6 mois | 1 an | 3 ans | 5 ans | 10 ans |
+  |---|---|---|---|---|
+  | 67 % | 74 % | 85 % | 91 % | 96 % |
+
+- **Une action seule**, par exemple une ligne du portefeuille : 52 % à 6 mois, 53 % à 1 an et 59 % à 10 ans. Son risque propre noie la tendance.
+  C'est l'argument chiffré de la diversification et de la durée.
+- Ces probabilités reposent sur l'hypothèse d'une prime de risque positive (§ 29). La durée seule ne protège pas d'une décennie perdue.
+
+### 37.2 Par les signaux (§ 4.38) : aucun ne bat le hasard
+| Signal | Favorable : a battu la médiane (IC 95 %) | Défavorable (IC 95 %) |
+|---|---|---|
+| Momentum 12 mois | 48,6 % (45,4-51,7) | 49,9 % (46,5-53,4) |
+| Tendance (moyenne 200 j) | 48,9 % (45,9-51,9) | 50,1 % (46,9-53,2) |
+| Valorisation (bénéfice ÷ cours) | 50,5 % (46,6-54,3) | 48,6 % (46,0-51,2) |
+| Rentabilité | 50,6 % (47,3-53,9) | 49,6 % (47,1-52,0) |
+| Calme (volatilité 3 mois) | 49,4 % (45,0-53,8) | 49,5 % (45,8-53,3) |
+
+- **Mesure** : 1 028 semaines de 2006 à 2026, environ 41 périodes indépendantes de 6 mois (33 pour les signaux SEC), membres de chaque date
+  (anciens compris), dividendes compris. 525 titres actuels reçoivent un état du jour.
+- **Lecture** :
+  - aucun intervalle n'exclut 50 %. Comme les avis d'analystes, ces signaux existent mais ne disent rien de mesurable sur les 6 mois
+    suivants ;
+  - le momentum, souvent cité, a même été légèrement défavorable sur cette période, ce qui rejoint les tests des §§ 22-26 ;
+  - la valorisation est le seul signal où « bon marché » fait un peu mieux que « cher » (50,5 % contre 48,6 %), mais l'écart reste dans le bruit.
+- **Affichage** : la carte de la fiche titre le dit en tête (« aucun de ces signaux n'a battu le hasard »), et chaque ligne précise
+  « pas différent du hasard ». Le faisceau n'entre pas dans le portefeuille.
+- **Mesure refaite** chaque mois avec le laboratoire.

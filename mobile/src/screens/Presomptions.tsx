@@ -63,6 +63,11 @@ export function useFaisceau(symbol: string) {
   return d && code ? { d, code } : null;
 }
 
+/** Vrai si aucun signal (favorable ou défavorable) ne s'est distingué du hasard. */
+export function aucunSignalUtile(signaux: Record<string, Signal>): boolean {
+  return Object.values(signaux).every((s) => !s.favorable?.different_du_hasard && !s.defavorable?.different_du_hasard);
+}
+
 export function resumeFaisceau(code: string): string {
   const f = [...code].filter((c) => c === "F").length, df = [...code].filter((c) => c === "D").length;
   return `${f} favorable${f > 1 ? "s" : ""}, ${df} défavorable${df > 1 ? "s" : ""} sur ${code.length}`;
@@ -71,7 +76,8 @@ export function resumeFaisceau(code: string): string {
 /** Une ligne dans « Ce que j'achète » : le résumé du faisceau du titre. */
 export function ResumeFaisceauLigne({ symbol }: { symbol: string }) {
   const r = useFaisceau(symbol);
-  return r ? <p class="hint">Faisceau de signaux (comme les avis d'analystes) : <b>{resumeFaisceau(r.code)}</b>, détail dans la fiche.</p> : null;
+  return r ? <p class="hint">Faisceau de signaux (comme les avis d'analystes) : <b>{resumeFaisceau(r.code)}</b>
+    {aucunSignalUtile(r.d.signaux) ? " ; aucun n'a battu le hasard depuis 2006" : ""}, détail dans la fiche.</p> : null;
 }
 
 export function CarteFaisceau({ symbol }: { symbol: string }) {
@@ -81,6 +87,14 @@ export function CarteFaisceau({ symbol }: { symbol: string }) {
   return (
     <Card title="Le faisceau (comme les avis d'analystes)" repliable rail="Faisceau">
       <p class="verdict" style={{ marginTop: 0 }}>{resumeFaisceau(code)}</p>
+      {aucunSignalUtile(d.signaux) && (
+        <div class="note warn">Mesuré depuis {d.depuis?.slice(0, 4) ?? "2006"} : <b>aucun de ces signaux n'a battu le hasard</b>
+          {(() => {
+            const t = Object.values(d.signaux).flatMap((x) => [x.favorable?.taux, x.defavorable?.taux]).filter((v): v is number => v != null);
+            return t.length ? <> (tous entre {pct(Math.min(...t), 0, false)} et {pct(Math.max(...t), 0, false)})</> : null;
+          })()}.
+          À lire comme un avis d'analyste, pas comme une prévision.</div>
+      )}
       <ul class="faisceau">
         {d.ordre.map((nom, k) => {
           const s = d.signaux[nom];
