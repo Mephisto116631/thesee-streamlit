@@ -610,3 +610,4 @@ body.avec-rail .screen { padding-right: 28px; }
 .achats .chevron-ligne { color: var(--muted); font-size: 12px; transition: transform .15s; display: inline-block; margin-left: 4px; }
 .achats li.ouverte .chevron-ligne { transform: rotate(90deg); }
 .achats li.achat-detail { display: block; padding: 4px 0 12px; }
+.pastille-ligne { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
