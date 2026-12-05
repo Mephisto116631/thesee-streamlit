@@ -1,6 +1,6 @@
 # Univers « Europe · PEA » (docs/METHODE.md § 4.40)
 
-Construit le 2026-12-05 : **254 titres retenus**, 10 exclus, 3 doublons de cotation, 14 trop peu échangés (moins de 1 M€ par jour), 0 sans symbole trouvé.
+Construit le 2026-12-05 : **255 titres retenus**, 9 exclus, 3 doublons de cotation, 14 trop peu échangés (moins de 1 M€ par jour), 0 sans symbole trouvé.
 
 ## Pages lues
 - **CAC 40** (40 membres attendus) : 20 tableaux
@@ -45,8 +45,8 @@ Construit le 2026-12-05 : **254 titres retenus**, 10 exclus, 3 doublons de cotat
 - CAC 40 : 36
 - IBEX 35 : 33
 - OMX Helsinki 25 : 24
+- BEL 20 : 20
 - AEX : 20
-- BEL 20 : 19
 - ATX : 17
 - ISEQ 20 : 12
 - PSI : 12
@@ -64,22 +64,21 @@ Construit le 2026-12-05 : **254 titres retenus**, 10 exclus, 3 doublons de cotat
 - Austria : 17
 - Ireland : 12
 - Portugal : 11
-- Luxembourg : 3
+- Luxembourg : 4
 - Switzerland : 1
 
 ## Par secteur
 - Financials : 52
-- Industrials : 49
+- Industrials : 50
 - Consumer Discretionary : 28
 - Utilities : 23
-- Materials : 20
+- Materials : 21
 - Information Technology : 18
 - Consumer Staples : 17
 - Health Care : 17
 - Real Estate : 11
 - Communication Services : 10
 - Energy : 8
-- Inconnu : 1
 
 ## Exclus
 - IAG.MC (International Consolidated Airlines Group S.A.) : siège hors UE/EEE (United Kingdom)
@@ -87,9 +86,8 @@ Construit le 2026-12-05 : **254 titres retenus**, 10 exclus, 3 doublons de cotat
 - REN.AS (RELX PLC) : siège hors UE/EEE (United Kingdom)
 - SHELL.AS (Shell plc) : siège hors UE/EEE (United Kingdom)
 - UNA.AS (Unilever PLC) : siège hors UE/EEE (United Kingdom)
-- APAM.BR (Aperam) : type NONE
 - SONC.LS (Sonae Capital) : type NONE
-- IIA.VI (Immofinanz) : type NONE
+- IIA.VI (Immofinanz) : inconnu de Yahoo
 - KOJAMO.HE (Kojamo) : inconnu de Yahoo
 - HMSO.IR (Hammerson Plc) : cotation en GBP
 
@@ -110,6 +108,7 @@ Construit le 2026-12-05 : **254 titres retenus**, 10 exclus, 3 doublons de cotat
 - SEM.LS (Semapa - Sociedade de Investimento e Gestão, SGPS, S.A.) : 0.35 M€ par jour
 
 ## Symboles corrigés
+- Aperam (BEL 20) : APAM.BR -> APAM.AS
 - Ryanair Holdings (ISEQ 20) : RY4C.IR -> RYA.IR
 
 ## Doublons de cotation

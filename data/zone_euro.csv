@@ -25,6 +25,7 @@ AMS.MC,"Amadeus IT Group, S.A.",Information Technology,Spain,IBEX 35,MC,47417529
 ANA.MC,"Acciona, S.A.",Industrials,Spain,IBEX 35,MC,14485826,siège : Spain
 ANDR.VI,Andritz AG,Industrials,Austria,ATX,VI,7751333,siège : Austria
 ANE.MC,"Corporación Acciona Energías Renovables, S.A.",Utilities,Spain,IBEX 35,MC,4602408,siège : Spain
+APAM.AS,Aperam S.A.,Materials,Luxembourg,BEL 20,AS,4532809,siège : Luxembourg
 ARGX.BR,argenx SE,Health Care,Netherlands,BEL 20,BR,106992462,siège : Netherlands
 ASM.AS,ASM International NV,Information Technology,Netherlands,AEX,AS,117556962,siège : Netherlands
 ASML.AS,ASML Holding N.V.,Information Technology,Netherlands,AEX,AS,852369830,siège : Netherlands
@@ -154,7 +155,7 @@ MBG.DE,Mercedes-Benz Group AG,Consumer Discretionary,Germany,DAX,DE,95605708,si�
 MC.PA,"LVMH Moët Hennessy - Louis Vuitton, Société Européenne",Consumer Discretionary,France,CAC 40,PA,246980072,siège : France
 MELE.BR,Melexis NV,Information Technology,Belgium,BEL 20,BR,3274641,siège : Belgium
 METSO.HE,Metso Oyj,Industrials,Finland,OMX Helsinki 25,HE,22242717,siège : Finland
-ML.PA,Compagnie Générale des Établissements Michelin Société en commandite par actions,Inconnu,France,CAC 40,PA,50731453,"siège : France (pays de la place, Yahoo muet)"
+ML.PA,Compagnie Générale des Établissements Michelin Société en commandite par actions,Industrials,France,CAC 40,PA,50731453,"siège : France (pays de la place, Yahoo muet)"
 MONC.MI,Moncler S.p.A.,Consumer Discretionary,Italy,FTSE MIB,MI,46263935,siège : Italy
 MONT.BR,Montea Comm. VA,Real Estate,Belgium,BEL 20,BR,1990708,siège : Belgium
 MRK.DE,Merck KGaA,Health Care,Germany,DAX,DE,47099298,siège : Germany
