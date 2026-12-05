@@ -13,6 +13,7 @@ import data_pipeline as dp
 import db
 import fred
 import publish
+import publish_europe
 import universe
 
 
@@ -47,6 +48,14 @@ def main(log_id):
     db.progression(60, "Publication des indicateurs")
     resume = publish.publier(data, univers_df, spreads)
     print(f"[CRON] Publication : {resume}")
+
+    # --- 5. Portefeuille « Europe · PEA » (docs/METHODE.md § 4.40) : après tout l'US, sans jamais le bloquer ---
+    try:
+        db.progression(98, "Portefeuille Europe")
+        resume["europe"] = publish_europe.publier_europe(data["macro_data_raw"])
+    except Exception as e:
+        publish.avertir(f"Europe non publiée : {e}")
+    resume["avertissements"] = list(publish.AVERTISSEMENTS)
 
     duree = time.time() - t0
     statut, msg = statut_passage(n_prix, resume, duree)

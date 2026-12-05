@@ -113,8 +113,8 @@ def choisir_taux(serie: pd.DataFrame, aujourdhui=None) -> tuple[float, str] | No
     return taux, str(date_.date())
 
 
-def taux_sans_risque() -> tuple[float, str] | None:
-    """Taux sans risque du jour (docs/METHODE.md § 2.1) : bons du Trésor US à 3 mois, FRED DGS3MO.
-    (taux en fraction, date) ; None si FRED est indisponible ou la valeur non plausible."""
+def taux_sans_risque(serie: str = SERIE_TAUX_3M) -> tuple[float, str] | None:
+    """Taux sans risque du jour (docs/METHODE.md § 2.1) : bons du Trésor US à 3 mois, FRED DGS3MO ; pour l'Europe,
+    l'€STR (§ 4.40). (taux en fraction, date) ; None si FRED est indisponible ou la valeur non plausible."""
     debut = str((pd.Timestamp.today() - pd.Timedelta(days=40)).date())
-    return choisir_taux(_fetch_fred_serie(SERIE_TAUX_3M, start_date=debut))
+    return choisir_taux(_fetch_fred_serie(serie, start_date=debut))

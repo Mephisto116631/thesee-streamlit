@@ -364,17 +364,17 @@ def semestre(d) -> tuple[int, int]:
     return d.year, (d.month - 1) // 6
 
 
-def enregistrer_revision(reco: dict, date_marche) -> bool:
+def enregistrer_revision(reco: dict, date_marche, table: str = "revisions_portefeuille") -> bool:
     """Fige l'univers du portefeuille une fois par semestre (janvier, juillet) : l'appli ne change le
     portefeuille conseillé qu'à ces révisions (docs/METHODE.md § 4.9). Retourne True si une révision est écrite."""
     u = reco.get("univers_facteurs")
     if not u:
         return False
     cli = db.get_client()
-    der = cli.table("revisions_portefeuille").select("date").order("date", desc=True).limit(1).execute().data
+    der = cli.table(table).select("date").order("date", desc=True).limit(1).execute().data
     if der and semestre(der[0]["date"]) == semestre(date_marche):
         return False
-    db.upsert_rows("revisions_portefeuille", [_clean({
+    db.upsert_rows(table, [_clean({
         "date": pd.Timestamp(date_marche).date().isoformat(), "univers_facteurs": u,
         "titres": reco.get("titres"), "methode": reco.get("methode")})], on_conflict="date")
     print(f"[PUBLISH] Révision du portefeuille enregistrée au {pd.Timestamp(date_marche).date()}")
@@ -413,20 +413,22 @@ def publier(data: dict, univers_df: pd.DataFrame, spreads: dict) -> dict:
             "scores_horizon": n_scores, "avertissements": list(AVERTISSEMENTS)}
 
 
-def publier_tables_de_base(snap: pd.DataFrame, med: pd.DataFrame, overview: dict) -> None:
-    """Instantané par titre, médianes par secteur, vue d'ensemble du marché."""
-    db.upsert_rows("titres_snapshot", _records(snap), on_conflict="symbol")
+def publier_tables_de_base(snap: pd.DataFrame, med: pd.DataFrame, overview: dict, suffixe: str = "") -> None:
+    """Instantané par titre, médianes par secteur, vue d'ensemble du marché.
+    suffixe : "" (États-Unis) ou "_eu" (Europe, § 4.40) ; la suppression des titres sortis reste limitée à leur table."""
+    t_snap, t_med = "titres_snapshot" + suffixe, "sector_medians" + suffixe
+    db.upsert_rows(t_snap, _records(snap), on_conflict="symbol")
     # Ne retire que les titres sortis de l'indice, jamais une grosse part d'un coup (panne probable)
     try:
         existants = [r["symbol"] for r in db._select_all(
-            lambda: db.get_client().table("titres_snapshot").select("symbol").order("symbol"))]
+            lambda: db.get_client().table(t_snap).select("symbol").order("symbol"))]
         retirer = titres_a_retirer(existants, snap["symbol"].tolist() if not snap.empty else [])
-        db.delete_in("titres_snapshot", "symbol", retirer)
+        db.delete_in(t_snap, "symbol", retirer)
         if retirer:
-            print(f"[PUBLISH] {len(retirer)} titres retirés (sortis de l'univers) : {', '.join(retirer[:20])}")
+            print(f"[PUBLISH] {len(retirer)} titres retirés de {t_snap} (sortis de l'univers) : {', '.join(retirer[:20])}")
     except ValueError as e:
-        avertir(f"Aucun titre retiré de titres_snapshot ({e}) : panne de téléchargement probable")
-    db.upsert_rows("sector_medians", _records(med), on_conflict="secteur")
+        avertir(f"Aucun titre retiré de {t_snap} ({e}) : panne de téléchargement probable")
+    db.upsert_rows(t_med, _records(med), on_conflict="secteur")
     db.upsert_rows("market_overview", [overview], on_conflict="id")
 
 
@@ -573,17 +575,18 @@ def ajouter_risque_mois(reco: dict, raw: pd.DataFrame, raw_horizon: pd.DataFrame
         avertir(f"Risque du mois à venir non calculé : {e}")
 
 
-def taux_du_jour() -> tuple[float, str | None]:
-    """Taux sans risque du jour (FRED, docs/METHODE.md § 2.1), ou la valeur de repli avec un avertissement."""
+def taux_du_jour(serie: str = fred.SERIE_TAUX_3M, repli: float = portefeuille.RF) -> tuple[float, str | None]:
+    """Taux sans risque du jour (FRED, docs/METHODE.md § 2.1 ; €STR pour l'Europe, § 4.40), ou la valeur de repli
+    avec un avertissement."""
     try:
-        lu = fred.taux_sans_risque()
+        lu = fred.taux_sans_risque(serie)
     except Exception as e:
         lu = None
         print(f"[PUBLISH] Taux FRED illisible : {e}")
     if lu is None:
-        avertir(f"Taux sans risque FRED indisponible : repli sur {portefeuille.RF:.2%}")
-        return portefeuille.RF, None
-    print(f"[PUBLISH] Taux sans risque : {lu[0]:.2%} au {lu[1]} (FRED {fred.SERIE_TAUX_3M})")
+        avertir(f"Taux sans risque FRED {serie} indisponible : repli sur {repli:.2%}")
+        return repli, None
+    print(f"[PUBLISH] Taux sans risque : {lu[0]:.2%} au {lu[1]} (FRED {serie})")
     return lu
 
 
