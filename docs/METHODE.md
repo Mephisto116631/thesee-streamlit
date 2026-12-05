@@ -1308,6 +1308,71 @@ proposées, et une décomposition pour savoir d'où viendrait un gain.
   - un ETF imposé suit lui aussi le CAPM : un ETF calme (bêta faible) a donc un rendement attendu proche du taux sans risque ;
   - quand la révision figée (§ 4.9) ne contient pas le titre imposé, l'appli prend l'univers du jour pour tout le portefeuille.
 
+
+### 4.40 Second portefeuille « Europe · PEA » (zone euro), même méthode (protocole écrit le 05/12/2026, AVANT tout code ; règle de construction, aucun essai)
+- **Demande de l'utilisateur** : deux portefeuilles séparés, l'actuel (États-Unis, compte-titres) et un portefeuille européen logeable dans
+  un PEA. Objectifs : la fiscalité du PEA et l'absence d'effet de change. La méthode et l'appli ne changent pas ; un bouton « USA | Europe »
+  choisit le portefeuille affiché.
+- **Règle d'or** : le portefeuille américain ne change en rien (mêmes tables, mêmes clés, mêmes résultats, mêmes tests). L'Europe s'écrit dans
+  des tables à part (`titres_snapshot_eu`, `sector_medians_eu`, `revisions_portefeuille_eu`, `suivi_*_eu`), dans `portefeuille_recommande` et
+  `market_overview` à l'id 2, et sous des noms suffixés `_eu` (`model_runs.kind`, `experiences.nom`). Les anciennes versions de l'appli
+  ne voient rien de l'Europe. L'étape européenne vient après toute la publication américaine ; un échec ne touche jamais l'US.
+
+#### Univers
+- **Source** : la composition actuelle des grands indices de la zone euro : CAC 40, DAX 40, FTSE MIB, IBEX 35, AEX, BEL 20, PSI, ATX,
+  OMX Helsinki 25, ISEQ 20 (pages Wikipedia, lues par un outil manuel relancé chaque trimestre). La liste est commitée
+  (`data/zone_euro.csv`) : la synchronisation ne lit pas de pages web.
+- **Éligibilité PEA** (règle fixée avant de voir la liste) :
+  - siège dans l'Union européenne ou l'EEE (pays donné par Yahoo), avec une liste d'exceptions écrite et justifiée quand le siège
+    statutaire diffère du siège opérationnel (exemple : STMicroelectronics N.V., immatriculée aux Pays-Bas) ;
+  - cotation en euros sur la place retenue ;
+  - **exclus** : Royaume-Uni et Suisse (hors UE/EEE), Suède, Danemark et Norvège (autre monnaie, donc un effet de change).
+  - L'appli rappelle de vérifier l'éligibilité dans Trade Republic avant d'acheter : c'est le courtier qui la confirme.
+- **Doublons** : une société cotée sur deux places (exemple : Airbus à Paris et à Madrid) garde sa place principale, celle qui a le
+  plus gros volume moyen en euros sur un an.
+- **Candidats** : comme aux États-Unis, 3 ans d'historique (95 % des jours) ; pas de filtre Z-Score (comptes Alpha Vantage indisponibles).
+
+#### Données de marché (critères fixés avant toute vérification)
+- **Indice de marché** (bêta, crises rejouées, courbe de comparaison) : le premier candidat qui remplit les deux critères suivants, dans
+  cet ordre de préférence : (1) un ETF sur un indice large de la zone euro (MSCI EMU ou EURO STOXX), (2) un ETF EURO STOXX 50,
+  (3) l'indice EURO STOXX 50 lui-même.
+  - Critère 1 : cours quotidiens Yahoo depuis le 3 janvier 2005 au plus tard, sur au moins 95 % des jours.
+  - Critère 2 : dividendes compris (cours ajusté d'un ETF). Le candidat (3) ne les comprend pas : s'il est retenu, c'est écrit à côté de
+    la courbe de comparaison (le bêta et la chute d'une crise en dépendent à peine).
+- **Volatilité implicite** (« Humeur du marché ») : le VSTOXX si Yahoo donne une valeur de moins de 5 jours ; sinon le VIX, affiché
+  « VIX (États-Unis) ». Le risque du mois à venir (HAR-X, § 4.16) n'est **pas** publié pour l'Europe : il faudrait d'abord sa confirmation
+  européenne (voir plus bas).
+- **Taux sans risque** : l'€STR quotidien (FRED `ECBESTRVOLWGTTRMDMNRT`), avec les règles du § 2.1 : entre −1 % et 20 %, moins de
+  15 jours. Repli et taux fixe du laboratoire européen : **2,0 %**. La prime de risque reste à 5 %.
+
+#### Méthode : identique
+- CAPM pondéré à 90 % plus 10 % d'historique, covariance Ledoit-Wolf à 20 facteurs, plafonds de 20 % par ligne, 12 lignes au plus,
+  3 % au moins, révisions semestrielles figées (§ 4.9), poche sans risque (§ 4.34), scénarios par le bêta face à l'indice européen
+  (§ 4.35), probabilités de gain (§ 4.37), crises rejouées sur l'indice européen (§ 14, mêmes plages de recherche).
+- **Rendement** : aucun modèle de rendement européen (§ 29 : la recherche est close).
+
+#### Ce qui est publié tant que le laboratoire européen n'a pas tranché
+- **Volatilité** : la covariance historique sur 3 ans, sans IA. C'est le comportement de l'appli quand l'IA n'est pas probante.
+- **Marge** de « Je limite le risque » : celle que le laboratoire a apprise aux États-Unis avec la volatilité historique sur 3 ans.
+- Pas de risque du mois à venir. Pas de faisceau.
+
+#### Laboratoire européen (étape suivante)
+- Mêmes examens, noms suffixés `_eu`, mêmes règles de décision (§ 4.12) : `examen_marge_eu`, `risque_volatilite_eu`,
+  `examen_hybride_eu`, `examen_ia_contre_har_eu`, `examen_faisceau_eu` (seulement les 3 signaux de cours : pas de comptes SEC).
+- **Familles d'essais** : les essais européens forment leurs propres familles, corrigées de Holm entre eux. Ils portent sur des données
+  indépendantes des essais américains, qu'ils ne relèvent pas.
+- **Prudence contre le biais du survivant** : il n'existe pas de composition historique gratuite des indices européens, et Yahoo n'a
+  presque plus les cours des sociétés radiées. Le laboratoire européen ne voit donc que les survivants. Aux États-Unis, ce biais rendait la
+  marge trop optimiste (0,90 au lieu de 0,70, § 25). Règle : **marge européenne publiée = min(marge mesurée en Europe, marge américaine)**.
+  L'IA de volatilité européenne n'est publiée que si ses examens sont probants, et chaque résultat européen porte la mention
+  « survivants seulement ».
+
+#### Limites
+- Pas de comptes SEC ni de Z-Score pour les titres européens ; la fiche d'un titre européen n'a donc pas de valorisation.
+- L'éligibilité au PEA est une règle approchée (pays du siège donné par Yahoo) : seul le courtier fait foi.
+- Les avantages fiscaux du PEA (exonération d'impôt sur le revenu après 5 ans, prélèvements sociaux dus, plafond de versements) dépendent
+  de la loi en vigueur : l'appli les décrit sans chiffrer d'impôt.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
