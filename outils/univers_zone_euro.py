@@ -155,9 +155,14 @@ def composition(tables: list[pd.DataFrame], indice: str, suffixe: str) -> pd.Dat
     if t is None:
         return pd.DataFrame(columns=["symbol", "nom_wiki", "indice"])
     c = colonnes(t)
+
+    def col(nom):   # colonnes en double sur certaines pages : la première
+        x = t[nom]
+        return x.iloc[:, 0] if isinstance(x, pd.DataFrame) else x
+
     out = pd.DataFrame({
-        "nom_wiki": t[c["nom"]].astype(str).map(lambda x: re.sub(r"\[.*?\]", "", x).strip()),
-        "symbol": t[c["ticker"]].map(lambda x: nettoyer_ticker(x, suffixe)) if c["ticker"] is not None else None,
+        "nom_wiki": col(c["nom"]).map(lambda x: re.sub(r"\[.*?\]", "", str(x)).strip() if pd.notna(x) else ""),
+        "symbol": col(c["ticker"]).map(lambda x: nettoyer_ticker(x, suffixe)) if c["ticker"] is not None else None,
     })
     out["indice"] = indice
     return out[out["nom_wiki"].str.len() > 0].reset_index(drop=True)

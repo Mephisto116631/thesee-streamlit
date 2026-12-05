@@ -46,3 +46,10 @@ def test_composition_sans_colonne_ticker():
     comp = pd.DataFrame({"Company": [f"Yhtiö {i}" for i in range(25)], "Industry": ["Materials"] * 25})
     c = uz.composition([comp], "OMX Helsinki 25", ".HE")
     assert len(c) == 25 and c["symbol"].isna().all()               # complété par la recherche Yahoo dans le workflow
+
+
+def test_composition_avec_cases_vides():
+    comp = pd.DataFrame({"Company": [f"Société {i}" for i in range(20)] + [float("nan")],
+                         "Ticker": [f"T{i}" for i in range(20)] + [float("nan")]})
+    c = uz.composition([comp], "PSI", ".LS")
+    assert len(c) == 20 and c["symbol"].iloc[-1] == "T19.LS"
