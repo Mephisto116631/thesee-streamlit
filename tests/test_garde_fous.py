@@ -144,10 +144,10 @@ def test_choisir_taux_derniere_valeur_plausible_et_recente():
 
 def test_taux_du_jour_repli_et_avertissement(monkeypatch):
     publish.AVERTISSEMENTS.clear()
-    monkeypatch.setattr(fred, "taux_sans_risque", lambda: (0.0372, "2026-11-20"))
+    monkeypatch.setattr(fred, "taux_sans_risque", lambda *serie: (0.0372, "2026-11-20"))
     assert publish.taux_du_jour() == (0.0372, "2026-11-20") and not publish.AVERTISSEMENTS
 
-    def panne():
+    def panne(*serie):
         raise RuntimeError("FRED_API_KEY manquante")
     monkeypatch.setattr(fred, "taux_sans_risque", panne)
     assert publish.taux_du_jour() == (pf.RF, None)

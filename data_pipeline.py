@@ -54,13 +54,15 @@ def _telecharger_yahoo(tickers: list[str], start: str = HISTORIQUE_DEBUT) -> pd.
     return data
 
 
-def _sync_incremental(tickers: list[str], table: str) -> pd.DataFrame:
+def _sync_incremental(tickers: list[str], table: str, cle_long: str | None = None, progression: bool = True) -> pd.DataFrame:
     """Télécharge l'historique complet depuis Yahoo (rapide, en mémoire) mais
     n'ÉCRIT dans Supabase que ce qui est nouveau :
       - ticker absent de la base  -> tout l'historique
       - ticker présent            -> lignes >= dernière date en base - MARGE_JOURS
     Avant : ~800 000 lignes ré-upsertées à chaque run (~10 min). Après : quelques milliers.
     Retourne l'historique complet téléchargé (utilisé pour les features / le modèle).
+    cle_long : clé de l'historique long gardé en mémoire (par défaut la table ; « market_data_eu » pour l'Europe, § 4.40).
+    progression : met à jour la barre de progression de l'appli (pas pendant l'étape européenne, faite en fin de passage).
     """
     try:
         dernieres = db.last_dates_by_symbol(table)
@@ -88,7 +90,7 @@ def _sync_incremental(tickers: list[str], table: str) -> pd.DataFrame:
         db.upsert_market_data(a_ecrire.drop(columns=["adj_close"], errors="ignore"), table=table)
         n_ecrites += len(a_ecrire)
         _info(f"{table} : {min(i + batch_size, len(tickers))}/{len(tickers)} tickers — {len(a_ecrire)} lignes écrites")
-        if table == "market_data":  # 5 % -> 30 % de la barre de progression
+        if table == "market_data" and progression:  # 5 % -> 30 % de la barre de progression
             db.progression(5 + int(25 * min(i + batch_size, len(tickers)) / len(tickers)),
                            f"Cours : {min(i + batch_size, len(tickers))}/{len(tickers)} titres")
 
@@ -99,7 +101,7 @@ def _sync_incremental(tickers: list[str], table: str) -> pd.DataFrame:
     out["date"] = pd.to_datetime(out["date"])
     out = out.sort_values(["symbol", "date"]).reset_index(drop=True)
     # Le reste du calcul garde l'historique habituel ; le long historique est mis de côté pour les modèles horizon.
-    _HISTORIQUE_LONG[table] = out
+    _HISTORIQUE_LONG[cle_long or table] = out
     return out[out["date"] >= pd.Timestamp(HISTORIQUE_DEBUT)].reset_index(drop=True)
 
 

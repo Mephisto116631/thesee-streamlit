@@ -241,13 +241,15 @@ def optimiser(mu: np.ndarray, B: np.ndarray, D: np.ndarray, colonnes, cible, rf:
     return _nettoyer(pd.Series(p["w"], index=[colonnes[i] for i in p["idx"]]))
 
 
-def candidats(market_raw: pd.DataFrame, snapshot: pd.DataFrame, tous: bool = False) -> list[str]:
+def candidats(market_raw: pd.DataFrame, snapshot: pd.DataFrame, tous: bool = False,
+              filtre_indice: str | None = "S&P 500") -> list[str]:
     """Tous les membres actuels du S&P 500 (hors ETF) avec 3 ans d'historique, hors détresse.
     tous=True : tous les titres suivis (Nasdaq-100 et ETF compris), pour que l'utilisateur puisse en imposer un
-    dans l'appli ; le conseil par défaut reste calculé sur le S&P 500 seul (docs/UX_2026-12.md § 11)."""
+    dans l'appli ; le conseil par défaut reste calculé sur le S&P 500 seul (docs/UX_2026-12.md § 11).
+    filtre_indice=None (Europe, § 4.40) : tous les titres de l'univers hors ETF."""
     ok = snapshot.copy()
-    if "indice" in ok and not tous:
-        ok = ok[ok["indice"] == "S&P 500"]
+    if "indice" in ok and not tous and filtre_indice is not None:
+        ok = ok[ok["indice"] == filtre_indice]
     if "is_etf" in ok and not tous:
         ok = ok[~ok["is_etf"].fillna(False).astype(bool)]
     if "z_score" in ok:
@@ -332,18 +334,20 @@ def stats_portefeuille(R: pd.DataFrame, w: pd.Series, rf: float = RF) -> dict:
 
 
 def portefeuille_recommande(market_raw: pd.DataFrame, snapshot: pd.DataFrame, rf: float = RF,
-                            date_rf: str | None = None) -> dict | None:
+                            date_rf: str | None = None, indice: str = INDICE_MARCHE,
+                            filtre_indice: str | None = "S&P 500", libelle: str = "S&P 500") -> dict | None:
     """Retourne {lignes: [...], stats: {...}, methode: str} ou None si données insuffisantes.
-    rf : taux sans risque du jour (docs/METHODE.md § 2.1), date_rf : sa date (None = valeur de repli)."""
+    rf : taux sans risque du jour (docs/METHODE.md § 2.1), date_rf : sa date (None = valeur de repli).
+    indice, filtre_indice, libelle : marché (valeurs par défaut : États-Unis ; Europe : § 4.40)."""
     if market_raw.empty or snapshot.empty:
         return None
-    cands = candidats(market_raw, snapshot)
+    cands = candidats(market_raw, snapshot, filtre_indice=filtre_indice)
     if len(cands) < 5:
         return None
     R = _matrice_rendements(market_raw, cands, JOURS_ESTIMATION)
     marche = None
-    if INDICE_MARCHE in set(market_raw["symbol"]):
-        px_m = mh.cours_ajustes(market_raw, [INDICE_MARCHE])[INDICE_MARCHE]
+    if indice in set(market_raw["symbol"]):
+        px_m = mh.cours_ajustes(market_raw, [indice])[indice]
         marche = px_m.pct_change().reindex(R.index)
     if R.shape[1] < 5 or len(R) < JOURS // 2:
         return None
@@ -357,7 +361,8 @@ def portefeuille_recommande(market_raw: pd.DataFrame, snapshot: pd.DataFrame, rf
     infos = snapshot.set_index("symbol")
     # Autres titres suivis (Nasdaq-100, ETF) : publiés à part, sur les facteurs du S&P 500, pour que l'utilisateur
     # puisse en imposer un dans l'appli ; l'univers du S&P 500 et le conseil du serveur ne changent pas (§ 4.39)
-    autres = sorted(set(candidats(market_raw, snapshot, tous=True)) - set(cands))
+    # (Europe : tout l'univers est déjà candidat, pas de bloc à part)
+    autres = sorted(set(candidats(market_raw, snapshot, tous=True)) - set(cands)) if filtre_indice is not None else []
     R_hors = _matrice_rendements(market_raw, autres, JOURS_ESTIMATION) if autres else None
     lignes = []
     for sym, poids in w.items():
@@ -399,7 +404,7 @@ def portefeuille_recommande(market_raw: pd.DataFrame, snapshot: pd.DataFrame, rf
         # qui attendent `univers.cov`, voient `univers` vide et affichent la frontière du serveur.
         "univers": None,
         "univers_facteurs": ingredients(R, marche, R_hors) | {"taux_sans_risque": float(rf), "taux_sans_risque_date": date_rf},
-        "methode": (f"Markowitz (meilleur ratio de Sharpe) parmi les {R.shape[1]} titres du S&P 500 "
+        "methode": (f"Markowitz (meilleur ratio de Sharpe) parmi les {R.shape[1]} titres {'du ' + libelle if libelle == 'S&P 500' else 'de la ' + libelle} "
                     f"ayant 3 ans d'historique, plafond {int(POIDS_MAX * 100)} % par ligne, "
                     f"au plus {N_MAX_LIGNES} lignes d'au moins {int(POIDS_MIN * 100)} %, "
                     f"covariance Ledoit-Wolf sur 3 ans ({N_FACTEURS} facteurs), rendements attendus = 90 % CAPM "
@@ -421,16 +426,16 @@ PLAGES_CRISES = {
 }
 
 
-def chocs_historiques(market_raw: pd.DataFrame, symboles: list[str]) -> dict | None:
+def chocs_historiques(market_raw: pd.DataFrame, symboles: list[str], indice: str = INDICE_MARCHE) -> dict | None:
     """Pour chaque crise : sommet et creux du SPY trouvés dans la plage de recherche, chute du marché, temps de retour
     au sommet ; pour chaque titre, cours au creux / cours au sommet − 1 (None si pas de cours à l'époque).
     Ce n'est pas une prévision : c'est ce qui s'est passé, rejoué sur les titres d'aujourd'hui."""
-    if market_raw is None or market_raw.empty or INDICE_MARCHE not in set(market_raw["symbol"]):
+    if market_raw is None or market_raw.empty or indice not in set(market_raw["symbol"]):
         return None
     px = market_raw.pivot_table(index="date", columns="symbol", values="close").sort_index()
     px.index = pd.to_datetime(px.index)
     px = px.ffill(limit=5)
-    m = px[INDICE_MARCHE].dropna()
+    m = px[indice].dropna()
     crises, colonnes = [], []
     for nom, (a, b) in PLAGES_CRISES.items():
         seg = m[(m.index >= pd.Timestamp(a)) & (m.index <= pd.Timestamp(b))]

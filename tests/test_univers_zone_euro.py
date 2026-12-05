@@ -90,3 +90,12 @@ def test_pays_de_la_place_si_yahoo_muet():
     assert ok and "France" in raison and "place" in raison
     assert not uz.eligibilite(None, "EUR", "Inconnue", None)[0]
     assert not uz.eligibilite("United Kingdom", "EUR", "Shell plc", "AS")[0]     # le pays donné par Yahoo prime
+
+
+def test_secteur_de_la_page_si_yahoo_muet():
+    assert uz.secteur_gics("Consumer Cyclical", "Industrials") == "Consumer Discretionary"     # Yahoo prime
+    assert uz.secteur_gics(None, "Consumer Discretionary") == "Consumer Discretionary"        # Michelin (CAC 40, GICS)
+    assert uz.secteur_gics(None, "Automobiles & Parts") == "Inconnu"                          # secteur ICB : pas repris
+    c = uz.composition([pd.DataFrame({"Company": [f"S{i}" for i in range(20)], "Ticker": [f"T{i}" for i in range(20)],
+                                      "Sector": ["Energy"] * 20})], "CAC 40", ".PA")
+    assert (c["secteur_wiki"] == "Energy").all()

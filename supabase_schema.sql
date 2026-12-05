@@ -452,3 +452,31 @@ revoke all on function prive.lancer_calcul_programme() from public, anon, authen
 -- Arrêter : select cron.unschedule('calcul-programme');
 -- Suivre  : select * from net._http_response order by created desc;   (réponses gardées 6 heures)
 select cron.schedule('calcul-programme', '0,30 14-21 * * 1-5', 'select prive.lancer_calcul_programme()');
+
+-- ==============================================================================
+-- V17 — Portefeuille « Europe · PEA » (zone euro, docs/METHODE.md § 4.40). Tables à part : le portefeuille américain et
+-- les anciennes versions de l'appli ne voient rien de l'Europe. portefeuille_recommande et market_overview : ligne id = 2.
+-- Les cours européens vont dans market_data (symboles suffixés : AI.PA, SAP.DE… pas de collision).
+-- ==============================================================================
+create table if not exists titres_snapshot_eu (like titres_snapshot including all);
+alter table titres_snapshot_eu add column if not exists pays text;            -- siège (règle d'éligibilité au PEA)
+create table if not exists sector_medians_eu (like sector_medians including all);
+create table if not exists revisions_portefeuille_eu (like revisions_portefeuille including all);
+do $$
+declare t text;
+begin
+    foreach t in array array['titres_snapshot_eu', 'sector_medians_eu', 'revisions_portefeuille_eu'] loop
+        execute format('alter table %I enable row level security', t);
+        execute format('drop policy if exists "lecture publique" on %I', t);
+        execute format('create policy "lecture publique" on %I for select to anon, authenticated using (true)', t);
+    end loop;
+end $$;
+
+-- Compte de chaque position : compte-titres (titres américains) ou PEA (titres européens). Les positions existantes
+-- restent sur le compte-titres.
+alter table positions add column if not exists compte text not null default 'cto';
+do $$ begin
+    if not exists (select 1 from pg_constraint where conname = 'positions_compte_valide') then
+        alter table positions add constraint positions_compte_valide check (compte in ('cto', 'pea'));
+    end if;
+end $$;

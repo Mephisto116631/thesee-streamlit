@@ -47,7 +47,7 @@ LIQUIDITE_MIN_EUR = 1_000_000
 # pas des symboles Yahoo (clé : morceau du nom normalisé). Le symbole est ensuite contrôlé comme les autres.
 SYMBOLES_MANUELS = {
     "erste": "EBS.VI", "raiffeisen": "RBI.VI", "evn": "EVN.VI", "austrian post": "POST.VI", "osterreichische post": "POST.VI",
-    "schoeller bleckmann": "SBO.VI", "immofinanz": "IIA.VI", "do": "DOC.VI", "ryanair": "RYA.IR",
+    "schoeller bleckmann": "SBO.VI", "immofinanz": "IIA.VI", "do": "DOC.VI", "ryanair": "RYA.IR", "aperam": "APAM.AS",
 }
 
 # Union européenne + EEE (Islande, Liechtenstein, Norvège), noms de pays tels que Yahoo les écrit
@@ -198,7 +198,7 @@ def composition(tables: list[pd.DataFrame], indice: str, suffixe: str, taille: i
     """[symbol, nom_wiki, indice] d'une page ; symbol vide si la page n'a pas de colonne ticker."""
     t = choisir_table(tables, taille)
     if t is None:
-        return pd.DataFrame(columns=["symbol", "nom_wiki", "indice"])
+        return pd.DataFrame(columns=["symbol", "nom_wiki", "secteur_wiki", "indice"])
     c = colonnes(t)
 
     def col(nom):   # colonnes en double sur certaines pages : la première
@@ -208,9 +208,18 @@ def composition(tables: list[pd.DataFrame], indice: str, suffixe: str, taille: i
     out = pd.DataFrame({
         "nom_wiki": col(c["nom"]).map(lambda x: re.sub(r"\[.*?\]", "", str(x)).strip() if pd.notna(x) else ""),
         "symbol": col(c["ticker"]).map(lambda x: nettoyer_ticker(x, suffixe)) if c["ticker"] is not None else None,
+        # secteur de la page : repli si Yahoo n'en donne pas (gardé seulement s'il est l'un des 11 secteurs GICS)
+        "secteur_wiki": col(c["secteur"]).map(lambda x: str(x).strip() if pd.notna(x) else None) if c["secteur"] is not None else None,
     })
     out["indice"] = indice
     return out[out["nom_wiki"].str.len() > 0].reset_index(drop=True)
+
+
+def secteur_gics(secteur_yahoo: str | None, secteur_page: str | None) -> str:
+    """Secteur GICS : celui de Yahoo (traduit), sinon celui de la page s'il est déjà un secteur GICS, sinon « Inconnu »."""
+    if secteur_yahoo in SECTEURS_GICS:
+        return SECTEURS_GICS[secteur_yahoo]
+    return secteur_page if secteur_page in set(SECTEURS_GICS.values()) else "Inconnu"
 
 
 # ------------------------------------------------------------------------------
@@ -320,7 +329,7 @@ def construire() -> tuple[pd.DataFrame, str]:
             exclus.append((sym, inf.get("nom") or r["nom_wiki"], raison))
             continue
         retenus.append({"symbol": sym, "nom": inf.get("nom") or r["nom_wiki"],
-                        "secteur": SECTEURS_GICS.get(inf.get("secteur_yahoo") or "", "Inconnu"),
+                        "secteur": secteur_gics(inf.get("secteur_yahoo"), r.get("secteur_wiki")),
                         "pays": inf.get("pays") or PAYS_DES_PLACES.get(place), "indice": r["indice"], "place": place,
                         "volume_eur": round(inf.get("volume_eur", 0.0)), "eligibilite": raison})
     df = pd.DataFrame(retenus)
