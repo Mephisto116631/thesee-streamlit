@@ -31,8 +31,8 @@ Le 2026-12-05.
 - FRED ECBESTRVOLWGTTRMDMNRT : 2.445% au 2026-12-03
 
 ## Historique des titres de l'univers
-- 249 titres dans data/zone_euro.csv
-- **246 candidats** : 3 ans de cours sur au moins 95 % des jours
-- 170 avec des cours depuis 2005 (laboratoire)
+- 254 titres dans data/zone_euro.csv
+- **251 candidats** : 3 ans de cours sur au moins 95 % des jours
+- 174 avec des cours depuis 2005 (laboratoire)
 - sans aucun cours Yahoo : aucun
 

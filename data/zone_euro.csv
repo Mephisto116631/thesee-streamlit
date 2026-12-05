@@ -1,17 +1,20 @@
 symbol,nom,secteur,pays,indice,place,volume_eur,eligibilite
 A2A.MI,A2A S.p.A.,Utilities,Italy,FTSE MIB,MI,18428534,siège : Italy
 A5G.IR,AIB Group plc,Financials,Ireland,ISEQ 20,IR,50664232,siège : Ireland
+ABI.BR,Anheuser-Busch InBev SA/NV,Consumer Staples,Belgium,BEL 20,BR,131147478,siège : Belgium
 ABN.AS,ABN AMRO Bank N.V.,Financials,Netherlands,AEX,AS,76923396,siège : Netherlands
 AC.PA,Accor SA,Consumer Discretionary,France,CAC 40,PA,38395254,siège : France
 ACA.PA,Crédit Agricole S.A.,Financials,France,CAC 40,PA,82739828,siège : France
+ACKB.BR,Ackermans & Van Haaren NV,Industrials,Belgium,BEL 20,BR,6383070,siège : Belgium
 ACS.MC,"ACS, Actividades de Construcción y Servicios, S.A.",Industrials,Spain,IBEX 35,MC,38851762,siège : Spain
 ACX.MC,"Acerinox, S.A.",Materials,Spain,IBEX 35,MC,9143868,siège : Spain
 AD.AS,Koninklijke Ahold Delhaize N.V.,Consumer Staples,Netherlands,AEX,AS,84764048,siège : Netherlands
 ADS.DE,adidas AG,Consumer Discretionary,Germany,DAX,DE,93855590,siège : Germany
 ADYEN.AS,Adyen N.V.,Information Technology,Netherlands,AEX,AS,113284369,siège : Netherlands
+AED.BR,Aedifica NV/SA,Real Estate,Belgium,BEL 20,BR,8525228,siège : Belgium
 AENA.MC,"Aena S.M.E., S.A.",Industrials,Spain,IBEX 35,MC,36373659,siège : Spain
-AGFB.BR,Agfa-Gevaert NV,Industrials,Belgium,BEL 20,BR,59847,siège : Belgium
 AGN.AS,Aegon Ltd.,Financials,Netherlands,AEX,AS,35626934,siège : Netherlands
+AGS.BR,ageas SA/NV,Financials,Belgium,BEL 20,BR,22917780,siège : Belgium
 AI.PA,L'Air Liquide S.A.,Materials,France,CAC 40,PA,172883047,siège : France
 AIR.PA,Airbus SE,Industrials,Netherlands,CAC 40 · DAX,PA,224896766,siège : Netherlands
 AKZA.AS,Akzo Nobel N.V.,Materials,Netherlands,AEX,AS,38487824,siège : Netherlands
@@ -22,21 +25,21 @@ AMS.MC,"Amadeus IT Group, S.A.",Information Technology,Spain,IBEX 35,MC,47417529
 ANA.MC,"Acciona, S.A.",Industrials,Spain,IBEX 35,MC,14485826,siège : Spain
 ANDR.VI,Andritz AG,Industrials,Austria,ATX,VI,7751333,siège : Austria
 ANE.MC,"Corporación Acciona Energías Renovables, S.A.",Utilities,Spain,IBEX 35,MC,4602408,siège : Spain
+ARGX.BR,argenx SE,Health Care,Netherlands,BEL 20,BR,106992462,siège : Netherlands
 ASM.AS,ASM International NV,Information Technology,Netherlands,AEX,AS,117556962,siège : Netherlands
 ASML.AS,ASML Holding N.V.,Information Technology,Netherlands,AEX,AS,852369830,siège : Netherlands
 ASRNL.AS,ASR Nederland N.V.,Financials,Netherlands,AEX,AS,37032973,siège : Netherlands
 ATS.VI,AT & S Austria Technologie & Systemtechnik Aktiengesellschaft,Information Technology,Austria,ATX,VI,16979235,siège : Austria
 AVIO.MI,Avio S.p.A.,Industrials,Italy,FTSE MIB,MI,37636511,siège : Italy
+AZE.BR,Azelis Group NV,Materials,Belgium,BEL 20,BR,2696982,siège : Belgium
 AZM.MI,Azimut Holding S.p.A.,Financials,Italy,FTSE MIB,MI,17060277,siège : Italy
 BAMI.MI,Banco BPM S.p.A.,Financials,Italy,FTSE MIB,MI,66960003,siège : Italy
-BAR.BR,Barco NV,Information Technology,Belgium,BEL 20,BR,698187,siège : Belgium
 BAS.DE,BASF SE,Materials,Germany,DAX,DE,95304555,siège : Germany
 BAYN.DE,Bayer Aktiengesellschaft,Health Care,Germany,DAX,DE,142178203,siège : Germany
 BBVA.MC,"Banco Bilbao Vizcaya Argentaria, S.A.",Financials,Spain,IBEX 35,MC,172718261,siège : Spain
 BC.MI,Brunello Cucinelli S.p.A.,Consumer Discretionary,Italy,FTSE MIB,MI,20250991,siège : Italy
 BCP.LS,"Banco Comercial Português, S.A.",Financials,Portugal,PSI,LS,46230806,siège : Portugal
 BEI.DE,Beiersdorf Aktiengesellschaft,Consumer Staples,Germany,DAX,DE,29231262,siège : Germany
-BEKB.BR,NV Bekaert SA,Industrials,Belgium,BEL 20,BR,1661864,siège : Belgium
 BESI.AS,BE Semiconductor Industries N.V.,Information Technology,Netherlands,AEX,AS,79349351,siège : Netherlands
 BG.VI,BAWAG Group AG,Financials,Austria,ATX,VI,20264944,siège : Austria
 BGN.MI,Banca Generali S.p.A.,Financials,Italy,FTSE MIB,MI,14148029,siège : Italy
@@ -49,7 +52,6 @@ BN.PA,Danone S.A.,Consumer Staples,France,CAC 40,PA,101132886,siège : France
 BNP.PA,BNP Paribas SA,Financials,France,CAC 40,PA,224066317,siège : France
 BNR.DE,Brenntag SE,Materials,Germany,DAX,DE,15169042,siège : Germany
 BPE.MI,BPER Banca SpA,Financials,Italy,FTSE MIB,MI,71980209,siège : Italy
-BPOST.BR,bpost NV/SA,Industrials,Belgium,BEL 20,BR,337890,siège : Belgium
 BVI.PA,Bureau Veritas SA,Industrials,France,CAC 40,PA,35995410,siège : France
 BZU.MI,Buzzi S.p.A.,Materials,Italy,FTSE MIB,MI,22059020,siège : Italy
 C5H.IR,Cairn Homes plc,Consumer Discretionary,Ireland,ISEQ 20,IR,3627879,siège : Ireland
@@ -61,7 +63,6 @@ CBK.DE,Commerzbank AG,Financials,Germany,DAX,DE,94783174,siège : Germany
 CLNX.MC,"Cellnex Telecom, S.A.",Real Estate,Spain,IBEX 35,MC,34517060,siège : Spain
 COL.MC,"Colonial SFL, Socimi S. A.",Real Estate,Spain,IBEX 35,MC,5636850,siège : Spain
 CON.DE,Continental Aktiengesellschaft,Consumer Discretionary,Germany,DAX,DE,34756356,siège : Germany
-COR.LS,"Corticeira Amorim, S.G.P.S., S.A.",Materials,Portugal,PSI,LS,844865,siège : Portugal
 CPR.MI,Davide Campari-Milano N.V.,Consumer Staples,Italy,FTSE MIB,MI,39382017,siège : Italy
 CS.PA,AXA SA,Financials,France,CAC 40,PA,146566004,siège : France
 CTT.LS,"CTT - Correios De Portugal, S.A.",Industrials,Portugal,PSI,LS,3026195,siège : Portugal
@@ -70,16 +71,17 @@ DBK.DE,Deutsche Bank Aktiengesellschaft,Financials,Germany,DAX,DE,164696689,siè
 DG.PA,Vinci SA,Industrials,France,CAC 40,PA,110199517,siège : France
 DHL.DE,DHL AG,Industrials,Germany,DAX,DE,92534879,siège : Germany
 DIE.BR,D'Ieteren Group SA,Consumer Discretionary,Belgium,BEL 20,BR,10963495,siège : Belgium
-DQ7A.IR,Donegal Investment Group plc,Consumer Staples,Ireland,ISEQ 20,IR,2603,siège : Ireland
+DOC.VI,DO & CO Aktiengesellschaft,Industrials,Austria,ATX,VI,3021256,siège : Austria
 DSY.PA,Dassault Systèmes SE,Information Technology,France,CAC 40,PA,52660799,siège : France
 DTE.DE,Deutsche Telekom AG,Communication Services,Germany,DAX,DE,194473389,siège : Germany
 DTG.DE,Daimler Truck Holding AG,Industrials,Germany,DAX,DE,55154243,siège : Germany
+EBS.VI,Erste Group Bank AG,Financials,Austria,ATX,VI,44319455,siège : Austria
 EDP.LS,"EDP, S.A.",Utilities,Portugal,PSI,LS,42277194,siège : Portugal
 EDPR.LS,"EDP Renewables, S.A.",Utilities,Spain,PSI,LS,14748583,siège : Spain
-EG7.IR,FBD Holdings plc,Financials,Ireland,ISEQ 20,IR,302525,siège : Ireland
 EGL.LS,"Mota-Engil, SGPS, S.A.",Industrials,Portugal,PSI,LS,6972753,siège : Portugal
 EL.PA,EssilorLuxottica Société anonyme,Health Care,France,CAC 40,PA,143637867,siège : France
 ELE.MC,"Endesa, S.A.",Utilities,Spain,IBEX 35,MC,29693342,siège : Spain
+ELI.BR,Elia Group SA/NV,Utilities,Belgium,BEL 20,BR,14567018,siège : Belgium
 ELISA.HE,Elisa Oyj,Communication Services,Finland,OMX Helsinki 25,HE,24860010,siège : Finland
 EN.PA,Bouygues SA,Industrials,France,CAC 40,PA,31919274,siège : France
 ENEL.MI,Enel SpA,Utilities,Italy,FTSE MIB,MI,173928312,siège : Italy
@@ -90,6 +92,7 @@ ENR.DE,Siemens Energy AG,Industrials,Germany,DAX,DE,315541150,siège : Germany
 ENX.PA,Euronext N.V.,Financials,Netherlands,CAC 40,PA,44819563,siège : Netherlands
 EOAN.DE,E.ON SE,Utilities,Germany,DAX,DE,70876891,siège : Germany
 ERF.PA,Eurofins Scientific SE,Health Care,Luxembourg,CAC 40,PA,31169685,siège : Luxembourg
+EVN.VI,EVN AG,Utilities,Austria,ATX,VI,1428344,siège : Austria
 EXO.AS,Exor N.V.,Financials,Netherlands,AEX,AS,19409834,siège : Netherlands
 FBK.MI,FinecoBank Banca Fineco S.p.A.,Financials,Italy,FTSE MIB,MI,39564186,siège : Italy
 FCT.MI,Fincantieri S.p.A.,Industrials,Italy,FTSE MIB,MI,30038094,siège : Italy
@@ -103,6 +106,7 @@ G.MI,Assicurazioni Generali S.p.A.,Financials,Italy,FTSE MIB,MI,102323735,siège
 G1A.DE,GEA Group Aktiengesellschaft,Industrials,Germany,DAX,DE,28208743,siège : Germany
 G24.DE,Scout24 SE,Communication Services,Germany,DAX,DE,30269184,siège : Germany
 GALP.LS,"Galp Energia, SGPS, S.A.",Energy,Portugal,PSI,LS,31693060,siège : Portugal
+GBLB.BR,Groupe Bruxelles Lambert SA,Financials,Belgium,BEL 20,BR,8631523,siège : Belgium
 GL9.IR,Glanbia plc,Consumer Staples,Ireland,ISEQ 20,IR,11893082,siège : Ireland
 GLE.PA,Société Générale Société anonyme,Financials,France,CAC 40,PA,134425573,siège : France
 GRF.MC,"Grifols, S.A.",Health Care,Spain,IBEX 35,MC,17180494,siège : Spain
@@ -116,7 +120,6 @@ HNR1.DE,Hannover Rück SE,Financials,Germany,DAX,DE,42639718,siège : Germany
 HO.PA,Thales S.A.,Industrials,France,CAC 40,PA,68211615,siège : France
 HUH1V.HE,Huhtamäki Oyj,Consumer Discretionary,Finland,OMX Helsinki 25,HE,7090759,siège : Finland
 IBE.MC,"Iberdrola, S.A.",Utilities,Spain,IBEX 35,MC,213347951,siège : Spain
-IBS.LS,"Ibersol, S.G.P.S., S.A.",Consumer Discretionary,Portugal,PSI,LS,247545,siège : Portugal
 IDR.MC,"Indra Sistemas, S.A.",Information Technology,Spain,IBEX 35,MC,54743172,siège : Spain
 IFX.DE,Infineon Technologies AG,Information Technology,Germany,DAX,DE,214289796,siège : Germany
 IG.MI,Italgas S.p.A.,Utilities,Italy,FTSE MIB,MI,21698589,siège : Italy
@@ -129,11 +132,11 @@ ISP.MI,Intesa Sanpaolo S.p.A.,Financials,Italy,FTSE MIB,MI,268371852,siège : It
 ITX.MC,"Industria de Diseño Textil, S.A.",Consumer Discretionary,Spain,IBEX 35,MC,118123101,siège : Spain
 JMT.LS,"Jerónimo Martins, SGPS, S.A.",Consumer Staples,Portugal,PSI,LS,23884065,siège : Portugal
 KALMAR.HE,Kalmar Oyj,Industrials,Finland,OMX Helsinki 25,HE,1871110,siège : Finland
+KBC.BR,KBC Group NV,Financials,Belgium,BEL 20,BR,51598510,siège : Belgium
 KCR.HE,Konecranes Plc,Industrials,Finland,OMX Helsinki 25,HE,9664268,siège : Finland
 KEMIRA.HE,Kemira Oyj,Materials,Finland,OMX Helsinki 25,HE,3058990,siège : Finland
 KER.PA,Kering SA,Consumer Discretionary,France,CAC 40,PA,68879980,siège : France
 KESKOB.HE,Kesko Oyj,Consumer Staples,Finland,OMX Helsinki 25,HE,16789029,siège : Finland
-KMR.IR,Kenmare Resources plc,Materials,Ireland,ISEQ 20,IR,24747,siège : Ireland
 KNEBV.HE,KONE Oyj,Industrials,Finland,OMX Helsinki 25,HE,39703279,siège : Finland
 KPN.AS,Koninklijke KPN N.V.,Communication Services,Netherlands,AEX,AS,53734012,siège : Netherlands
 KRX.IR,Kingspan Group plc,Industrials,Ireland,ISEQ 20,IR,41846143,siège : Ireland
@@ -141,6 +144,7 @@ KRZ.IR,Kerry Group plc,Consumer Staples,Ireland,ISEQ 20,IR,42843897,siège : Ire
 LDO.MI,Leonardo S.p.a.,Industrials,Italy,FTSE MIB,MI,102560600,siège : Italy
 LNZ.VI,Lenzing Aktiengesellschaft,Consumer Discretionary,Austria,ATX,VI,2059335,siège : Austria
 LOG.MC,"Logista Integral, S.A.",Industrials,Spain,IBEX 35,MC,5935642,siège : Spain
+LOTB.BR,Lotus Bakeries NV,Consumer Staples,Belgium,BEL 20,BR,10148160,siège : Belgium
 LR.PA,Legrand SA,Industrials,France,CAC 40,PA,86071873,siège : France
 LTMC.MI,Lottomatica Group S.p.A.,Consumer Discretionary,Italy,FTSE MIB,MI,28194561,siège : Italy
 MANTA.HE,Mandatum Oyj,Financials,Finland,OMX Helsinki 25,HE,5083373,siège : Finland
@@ -148,16 +152,16 @@ MAP.MC,"Mapfre, S.A.",Financials,Spain,IBEX 35,MC,7988214,siège : Spain
 MB.MI,Mediobanca Banca di Credito Finanziario S.p.A.,Financials,Italy,FTSE MIB,MI,16436328,siège : Italy
 MBG.DE,Mercedes-Benz Group AG,Consumer Discretionary,Germany,DAX,DE,95605708,siège : Germany
 MC.PA,"LVMH Moët Hennessy - Louis Vuitton, Société Européenne",Consumer Discretionary,France,CAC 40,PA,246980072,siège : France
+MELE.BR,Melexis NV,Information Technology,Belgium,BEL 20,BR,3274641,siège : Belgium
 METSO.HE,Metso Oyj,Industrials,Finland,OMX Helsinki 25,HE,22242717,siège : Finland
-MIO.IR,Mincon Group plc,Industrials,Ireland,ISEQ 20,IR,18413,siège : Ireland
-MLC.IR,Malin Corporation plc,Health Care,Ireland,ISEQ 20,IR,300,siège : Ireland
+ML.PA,Compagnie Générale des Établissements Michelin Société en commandite par actions,Inconnu,France,CAC 40,PA,50731453,"siège : France (pays de la place, Yahoo muet)"
 MONC.MI,Moncler S.p.A.,Consumer Discretionary,Italy,FTSE MIB,MI,46263935,siège : Italy
+MONT.BR,Montea Comm. VA,Real Estate,Belgium,BEL 20,BR,1990708,siège : Belgium
 MRK.DE,Merck KGaA,Health Care,Germany,DAX,DE,47099298,siège : Germany
 MRL.MC,"MERLIN Properties SOCIMI, S.A.",Real Estate,Spain,IBEX 35,MC,19512702,siège : Spain
 MT.AS,ArcelorMittal S.A.,Materials,Luxembourg,AEX · CAC 40,AS,88024834,siège : Luxembourg
 MTX.DE,MTU Aero Engines AG,Industrials,Germany,DAX,DE,49796955,siège : Germany
 MUV2.DE,Münchener Rückversicherungs-Gesellschaft Aktiengesellschaft in München,Financials,Germany,DAX,DE,161085088,siège : Germany
-NBA.LS,"Novabase S.G.P.S., S.A.",Information Technology,Portugal,PSI,LS,8680,siège : Portugal
 NDA-FI.HE,Nordea Bank Abp,Financials,Finland,OMX Helsinki 25,HE,76953874,siège : Finland
 NESTE.HE,Neste Oyj,Energy,Finland,OMX Helsinki 25,HE,31599013,siège : Finland
 NEXI.MI,Nexi S.p.A.,Information Technology,Italy,FTSE MIB,MI,24990797,siège : Italy
@@ -166,18 +170,13 @@ NOKIA.HE,Nokia Oyj,Information Technology,Finland,OMX Helsinki 25,HE,131413875,s
 NOS.LS,"NOS, S.G.P.S., S.A.",Communication Services,Portugal,PSI,LS,3112992,siège : Portugal
 NTGY.MC,"Naturgy Energy Group, S.A.",Utilities,Spain,IBEX 35,MC,43360617,siège : Spain
 NVG.LS,"The Navigator Company, S.A.",Materials,Portugal,PSI,LS,1965333,siège : Portugal
-NYR.BR,Nyrstar NV,Materials,Belgium,BEL 20,BR,1578,siège : Belgium
-OBEL.BR,Orange Belgium S.A.,Communication Services,Belgium,BEL 20,BR,31143,siège : Belgium
-OIZ.IR,Origin Enterprises plc,Materials,Ireland,ISEQ 20,IR,421046,siège : Ireland
 OMV.VI,OMV Aktiengesellschaft,Energy,Austria,ATX,VI,18851181,siège : Austria
-ONTEX.BR,Ontex Group NV,Consumer Staples,Belgium,BEL 20,BR,366541,siège : Belgium
 OR.PA,L'Oréal S.A.,Consumer Staples,France,CAC 40,PA,175311057,siège : France
 ORA.PA,Orange S.A.,Communication Services,France,CAC 40,PA,77691094,siège : France
 ORNBV.HE,Orion Oyj,Health Care,Finland,OMX Helsinki 25,HE,19366538,siège : Finland
 OUT1V.HE,Outokumpu Oyj,Materials,Finland,OMX Helsinki 25,HE,4614236,siège : Finland
 PAH3.DE,Porsche Automobil Holding SE,Consumer Discretionary,Germany,DAX,DE,15328173,siège : Germany
 PHIA.AS,Koninklijke Philips N.V.,Health Care,Netherlands,AEX,AS,52178723,siège : Netherlands
-PHR.LS,"Pharol, S.A.",Financials,Portugal,PSI,LS,104896,siège : Portugal
 PIRC.MI,Pirelli & C. S.p.A.,Consumer Discretionary,Italy,FTSE MIB,MI,12708936,siège : Italy
 POS.VI,PORR AG,Industrials,Austria,ATX,VI,2519426,siège : Austria
 PRX.AS,Prosus N.V.,Consumer Discretionary,Netherlands,AEX,AS,105423871,siège : Netherlands
@@ -190,6 +189,7 @@ QIA.DE,Qiagen N.V.,Health Care,Netherlands,DAX,DE,40335528,siège : Netherlands
 QTCOM.HE,Qt Group Oyj,Information Technology,Finland,OMX Helsinki 25,HE,1671444,siège : Finland
 RACE.MI,Ferrari N.V.,Consumer Discretionary,Italy,FTSE MIB,MI,147692871,siège : Italy
 RAND.AS,Randstad N.V.,Industrials,Netherlands,AEX,AS,19359245,siège : Netherlands
+RBI.VI,Raiffeisen Bank International AG,Financials,Austria,ATX,VI,19480457,siège : Austria
 RED.MC,"Redeia Corporación, S.A.",Utilities,Spain,IBEX 35,MC,21034589,siège : Spain
 RENE.LS,"REN - Redes Energéticas Nacionais, SGPS, S.A.",Utilities,Portugal,PSI,LS,2947544,siège : Portugal
 REP.MC,"Repsol, S.A.",Energy,Spain,IBEX 35,MC,98559374,siège : Spain
@@ -199,6 +199,7 @@ RMS.PA,Hermès International Société en commandite par actions,Consumer Discre
 RNO.PA,Renault SA,Consumer Discretionary,France,CAC 40,PA,41482169,siège : France
 ROVI.MC,"Laboratorios Farmaceuticos Rovi, S.A.",Health Care,Spain,IBEX 35,MC,6580020,siège : Spain
 RWE.DE,RWE Aktiengesellschaft,Utilities,Germany,DAX,DE,78438817,siège : Germany
+RYA.IR,Ryanair Holdings plc,Industrials,Ireland,ISEQ 20,IR,50669048,siège : Ireland
 SAB.MC,"Banco de Sabadell, S.A.",Financials,Spain,IBEX 35,MC,49402728,siège : Spain
 SAF.PA,Safran SA,Industrials,France,CAC 40,PA,188174650,siège : France
 SAMPO.HE,Sampo Oyj,Financials,Finland,OMX Helsinki 25,HE,46065759,siège : Finland
@@ -206,11 +207,12 @@ SAN.MC,"Banco Santander, S.A.",Financials,Spain,IBEX 35,MC,257904088,siège : Sp
 SAN.PA,Sanofi,Health Care,France,CAC 40,PA,272940071,siège : France
 SAP.DE,SAP SE,Information Technology,Germany,DAX,DE,429820995,siège : Germany
 SCYR.MC,"Sacyr, S.A.",Industrials,Spain,IBEX 35,MC,12075725,siège : Spain
-SEM.LS,"Semapa - Sociedade de Investimento e Gestão, SGPS, S.A.",Materials,Portugal,PSI,LS,345133,siège : Portugal
 SGO.PA,Compagnie de Saint-Gobain S.A.,Industrials,France,CAC 40,PA,83824706,siège : France
 SHL.DE,Siemens Healthineers AG,Health Care,Germany,DAX,DE,42705668,siège : Germany
 SIE.DE,Siemens Aktiengesellschaft,Industrials,Germany,DAX,DE,280466940,siège : Germany
 SLR.MC,"Solaria Energía y Medio Ambiente, S.A.",Utilities,Spain,IBEX 35,MC,18449830,siège : Spain
+SOF.BR,Sofina Société Anonyme,Financials,Belgium,BEL 20,BR,6996320,siège : Belgium
+SOLB.BR,Solvay SA,Materials,Belgium,BEL 20,BR,9302083,siège : Belgium
 SON.LS,"Sonae, SGPS, S.A.",Consumer Staples,Portugal,PSI,LS,4505305,siège : Portugal
 SPM.MI,Saipem SpA,Energy,Italy,FTSE MIB,MI,78728947,siège : Italy
 SRG.MI,Snam S.p.A.,Utilities,Italy,FTSE MIB,MI,34856096,siège : Italy
@@ -220,17 +222,19 @@ STMMI.MI,STMicroelectronics N.V.,Information Technology,Switzerland,FTSE MIB,MI,
 STR.VI,Strabag SE,Industrials,Austria,ATX,VI,4089351,siège : Austria
 SU.PA,Schneider Electric S.E.,Industrials,France,CAC 40,PA,275239598,siège : France
 SY1.DE,Symrise AG,Materials,Germany,DAX,DE,35487639,siège : Germany
+SYENS.BR,Syensqo SA/NV,Materials,Belgium,BEL 20,BR,11025363,siège : Belgium
 TEF.MC,"Telefónica, S.A.",Communication Services,Spain,IBEX 35,MC,44168472,siège : Spain
 TEN.MI,Tenaris S.A.,Energy,Luxembourg,FTSE MIB,MI,31347331,siège : Luxembourg
-TESB.BR,Tessenderlo Group NV,Materials,Belgium,BEL 20,BR,376481,siège : Belgium
 TIETO.HE,Tieto Oyj,Information Technology,Finland,OMX Helsinki 25,HE,5432889,siège : Finland
 TIT.MI,Telecom Italia S.p.A.,Communication Services,Italy,FTSE MIB,MI,53480586,siège : Italy
 TPRO.MI,Technoprobe S.p.A.,Information Technology,Italy,FTSE MIB,MI,39222759,siège : Italy
 TRN.MI,Terna S.p.A.,Utilities,Italy,FTSE MIB,MI,37801342,siège : Italy
 TTE.PA,TotalEnergies SE,Energy,France,CAC 40,PA,297294182,siège : France
 TYRES.HE,Nokian Renkaat Oyj,Consumer Discretionary,Finland,OMX Helsinki 25,HE,3761568,siège : Finland
+UCB.BR,UCB SA,Health Care,Belgium,BEL 20,BR,84301226,siège : Belgium
 UCG.MI,UniCredit S.p.A.,Financials,Italy,FTSE MIB,MI,409961671,siège : Italy
 UMG.AS,Universal Music Group N.V.,Communication Services,Netherlands,AEX,AS,46580617,siège : Netherlands
+UMI.BR,Umicore SA,Industrials,Belgium,BEL 20,BR,9019027,siège : Belgium
 UNI.MC,"Unicaja Banco, S.A.",Financials,Spain,IBEX 35,MC,13113469,siège : Spain
 UNI.MI,Unipol Assicurazioni S.p.A.,Financials,Italy,FTSE MIB,MI,41711846,siège : Italy
 UPM.HE,UPM-Kymmene Oyj,Materials,Finland,OMX Helsinki 25,HE,24314291,siège : Finland
@@ -244,6 +248,7 @@ VIG.VI,Vienna Insurance Group AG,Financials,Austria,ATX,VI,3189849,siège : Aust
 VNA.DE,Vonovia SE,Real Estate,Germany,DAX,DE,68822279,siège : Germany
 VOE.VI,Voestalpine AG,Materials,Austria,ATX,VI,8383087,siège : Austria
 VOW3.DE,Volkswagen AG,Consumer Discretionary,Germany,DAX,DE,71522176,siège : Germany
+WDP.BR,Warehouses De Pauw SA,Real Estate,Belgium,BEL 20,BR,11233386,siège : Belgium
 WIE.VI,Wienerberger AG,Materials,Austria,ATX,VI,6989002,siège : Austria
 WKL.AS,Wolters Kluwer N.V.,Industrials,Netherlands,AEX,AS,105995144,siège : Netherlands
 WRT1V.HE,Wärtsilä Oyj Abp,Industrials,Finland,OMX Helsinki 25,HE,32153837,siège : Finland
