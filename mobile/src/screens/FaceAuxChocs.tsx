@@ -1,3 +1,4 @@
+import { infoMarche } from "../marche";
 // Carte « Face aux chocs » : le mois à venir (prévu, testé) et les crises passées rejouées (pas une prévision).
 // Méthode : docs/METHODE.md §§ 14 (stress test) et 4.16 / 15 (risque du mois à venir).
 import { api } from "../api";
@@ -64,7 +65,7 @@ export function FaceAuxChocs({ u, lignes, capital }: { u: UniversJour | undefine
         <>
           <h3 class="h3">Les grandes crises, rejouées sur ton portefeuille</h3>
           <table class="table">
-            <thead><tr><th>Crise</th><th>Ton portefeuille</th><th>S&P 500</th></tr></thead>
+            <thead><tr><th>Crise</th><th>Ton portefeuille</th><th>{infoMarche().indiceCrises}</th></tr></thead>
             <tbody>{crises.map((c) => (
               <tr>
                 <td><b>{c.nom}</b><br /><small class="muted">{dateFr(c.debut)} → {dateFr(c.fin)} · {duree(c.retour_jours)}</small></td>

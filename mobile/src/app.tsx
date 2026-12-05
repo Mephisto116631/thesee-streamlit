@@ -18,6 +18,7 @@ import { Settings } from "./screens/Settings";
 import { MiseAJourDialogue, verifierAuLancement } from "./screens/MiseAJourDialogue";
 import { RailSections } from "./rail";
 import { TirerPourActualiser } from "./components";
+import { useMarche } from "./marche";
 
 // Routage par hash (#/marche, #/titre/AAPL...) : marche à l'identique dans
 // l'APK, sur GitHub Pages et en local, sans configuration serveur.
@@ -42,6 +43,8 @@ const TABS = [
 
 export function App() {
   const hash = useHash();
+  // Bouton USA | Europe : changer de marché remonte l'écran, qui relit les données du marché choisi
+  const marche = useMarche();
   // Mise à jour (APK uniquement) : vérifiée une fois par lancement, proposée dans une fenêtre
   useEffect(() => { verifierAuLancement(); reprogrammerAuLancement(lireParametres().rythmeRevision ?? 6); }, []);
   // Connexion Google dans l'APK : retour par com.thesee.app://login-callback
@@ -78,7 +81,7 @@ export function App() {
       {!configured && <div class="note warn top">Build sans configuration Supabase : définir VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY.</div>}
       <Progression />
       <MiseAJourDialogue />
-      <main>{screen}</main>
+      <main key={marche}>{screen}</main>
       <RailSections route={hash} />
       <TirerPourActualiser />
       <nav class="tabbar" aria-label="Navigation principale">

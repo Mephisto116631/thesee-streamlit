@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { etatDonnees } from "../sync";
 import { api, lirePositions, type Position, surChangementSession, utilisateurCourant } from "../api";
-import { Card, Details, Info, Loading, OfflineNote, RangeBar, ReglagesButton, Stat, toneOf, useData, Verifier, ZoneBadge } from "../components";
+import { Card, ChoixMarche, Details, Info, Loading, OfflineNote, RangeBar, ReglagesButton, Stat, toneOf, useData, Verifier, ZoneBadge } from "../components";
 import { dateFr, ilYA, num, pb, pct, ratioPct } from "../format";
 import { zoneIndex } from "../ranges";
 import { useParametres } from "../settings";
@@ -9,8 +9,7 @@ import { BadgeTeste, usePortefeuilleCible } from "./Portfolio";
 import { libelleSource } from "../fiabilite";
 import { EntrainerButton } from "./Relance";
 import { InfoHypotheseRendement, RatiosRisque } from "../ratios";
-
-const EURUSD_SECOURS = 1.08;
+import { infoMarche, tauxConversion } from "../marche";
 
 /** Accueil : trois questions — où en est mon argent, que me conseille l'appli, comment va le marché. */
 export function Home({ go }: { go: (h: string) => void }) {
@@ -32,6 +31,7 @@ export function Home({ go }: { go: (h: string) => void }) {
         <EntrainerButton />
         <ReglagesButton />
       </header>
+      <ChoixMarche />
       <OfflineNote res={ov.res} />
 
       <MonArgent go={go} />
@@ -77,7 +77,7 @@ function MonArgent({ go }: { go: (h: string) => void }) {
       </Card>
     );
   }
-  const fx = ov.data?.eurusd ?? EURUSD_SECOURS;
+  const fx = tauxConversion(ov.data?.eurusd);   // Europe : cours en euros (taux 1)
   const cours = new Map(snap.data.map((x) => [x.symbol, x.close / fx]));
   let investi = 0, valeur = 0;
   const parTitre = new Map<string, number>();
@@ -132,16 +132,19 @@ function Humeur({ o, go }: { o: any; go: (h: string) => void }) {
   return (
     <Card title="Humeur du marché">
       <div class="humeur"><span class="pastille" style={{ background: couleur }} /><b>{mot}</b>
-        {o.vix != null && <span class="muted"> · VIX {num(o.vix, 1)}</span>}</div>
+        {o.vix != null && <span class="muted"> · {infoMarche().vix} {num(o.vix, 1)}</span>}</div>
       <p class="hint">{phrase}</p>
       <RangeBar k="vix" v={o.vix} />
       <Details summary="Voir les autres indicateurs">
         <div class="stats">
           <Stat label="Titres > MM200" value={`${Math.round(o.pct_above_ma200 ?? 0)} %`} sub="tendance long terme" />
-          <Stat label="Crédit High Yield" value={pb(o.hy_spread_bp)} sub={<><ZoneBadge k="spread_pct" v={o.hy_pct_10y} /></>} />
+          {o.hy_spread_bp != null && <Stat label="Crédit High Yield" value={pb(o.hy_spread_bp)} sub={<><ZoneBadge k="spread_pct" v={o.hy_pct_10y} /></>} />}
         </div>
-        <p class="hint">VIX : volatilité attendue du S&P 500 (indice de la peur). MM200 : moyenne des 200 derniers jours.
-          High Yield : surcoût d'emprunt des entreprises les plus fragiles par rapport à l'État américain, par an.</p>
+        {infoMarche().code === "eu"
+          ? <p class="hint">VIX (États-Unis) : volatilité attendue du S&P 500, repère mondial de la peur (la volatilité attendue européenne,
+            le VSTOXX, n'est pas disponible gratuitement). MM200 : moyenne des 200 derniers jours, ici sur les titres de la zone euro.</p>
+          : <p class="hint">VIX : volatilité attendue du S&P 500 (indice de la peur). MM200 : moyenne des 200 derniers jours.
+            High Yield : surcoût d'emprunt des entreprises les plus fragiles par rapport à l'État américain, par an.</p>}
         <Verifier href="#/risque" label="Voir le détail" />
       </Details>
     </Card>

@@ -5,14 +5,13 @@ import { copier, limiteDevise, ouvrirTradeRepublic, texteOrdre } from "../courti
 import { num, pct } from "../format";
 import { useParametres } from "../settings";
 import { coutAnnualise, planAchat, type Reglages } from "../strategy";
+import { lireMarche, tauxConversion } from "../marche";
 
 // Frais, change, fractions et prix limite : page Paramètres. Ici : seulement l'étalement de l'achat.
 const KEY = "thesee:etalement:v1";
 const charger = (): Pick<Reglages, "tranches" | "frequence"> => {
   try { return { tranches: 1, frequence: "mois", ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { return { tranches: 1, frequence: "mois" }; }
 };
-const EURUSD_SECOURS = 1.08;
-
 /** Plan d'achat : combien acheter de chaque titre, à quel prix, quand, et ce que coûtent les frais. */
 export function PlanAchat({ capital, lignes, prix, eurusd, annees, seuil }: {
   capital: number; lignes: { symbol: string; poids: number }[];
@@ -27,8 +26,10 @@ export function PlanAchat({ capital, lignes, prix, eurusd, annees, seuil }: {
     try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* ignore */ }
   };
   const r: Reglages = { ...etal, fraisOrdre: params.fraisOrdre, fraisChange: params.fraisChange, fractions: params.fractions, margeLimite: params.margeLimite };
-  const fx = eurusd ?? EURUSD_SECOURS;
-  const devise = params.deviseOrdres ?? "EUR";
+  // Europe (PEA) : titres cotés en euros, aucun change (taux 1, ordres en euros)
+  const europe = lireMarche() === "eu";
+  const fx = tauxConversion(eurusd);
+  const devise = europe ? "EUR" : params.deviseOrdres ?? "EUR";
   const symb = devise === "EUR" ? "€" : "$";
   const [message, setMessage] = useState("");
   const [connecte, setConnecte] = useState(false);
@@ -42,7 +43,8 @@ export function PlanAchat({ capital, lignes, prix, eurusd, annees, seuil }: {
     <>
       <Card title="Passer les ordres" class="tint-accent" repliable ouvert={false} id="ordres">
         <p class="hint" style={{ marginTop: 0 }}>
-          Frais {num(r.fraisOrdre, 2)} € par ordre · change {pct(r.fraisChange, 2, false)} · {r.fractions ? "fractions d'actions" : "actions entières"} ·
+          Frais {num(r.fraisOrdre, 2)} € par ordre · {europe ? "pas de change (cotation en euros)" : <>change {pct(r.fraisChange, 2, false)}</>} ·
+          {" "}{r.fractions ? "fractions d'actions" : "actions entières"} ·
           prix limite + {pct(r.margeLimite ?? 0, 1, false)} — <a href="#/parametres">modifier dans Paramètres</a>
         </p>
         <div class="field" style={{ marginTop: 10 }}>Achat en
@@ -125,12 +127,18 @@ export function PlanAchat({ capital, lignes, prix, eurusd, annees, seuil }: {
         <ol class="etapes">
           <li><b>Type d'ordre : « à cours limité »</b>, au prix limite indiqué (dernier cours + {num((r.margeLimite ?? 0) * 100, 1)} %).
             Tu ne paieras jamais plus que ce prix. S'il n'est pas exécuté dans la journée, relève-le légèrement le lendemain.</li>
-          <li><b>Quand : entre 16h00 et 21h30, heure de Paris.</b> Évite la première demi-heure après l'ouverture de Wall Street (15h30)
-            et les dernières minutes avant la clôture (22h00) : les prix sautent et l'écart entre prix d'achat et de vente est plus large.
-            De mi-mars à fin mars et de fin octobre à début novembre (changements d'heure décalés), Wall Street ouvre à 14h30 : décale d'une heure.</li>
+          {europe
+            ? <li><b>Quand : entre 9h30 et 17h00, heure de Paris.</b> Évite la première demi-heure après l'ouverture des bourses européennes
+              (9h00) et les dernières minutes avant la clôture (17h30) : les prix sautent et l'écart entre prix d'achat et de vente est plus large.</li>
+            : <li><b>Quand : entre 16h00 et 21h30, heure de Paris.</b> Évite la première demi-heure après l'ouverture de Wall Street (15h30)
+              et les dernières minutes avant la clôture (22h00) : les prix sautent et l'écart entre prix d'achat et de vente est plus large.
+              De mi-mars à fin mars et de fin octobre à début novembre (changements d'heure décalés), Wall Street ouvre à 14h30 : décale d'une heure.</li>}
           <li><b>Fractions</b> : beaucoup de courtiers n'acceptent que des ordres « au marché » pour les fractions.
             Dans ce cas, passe-les dans le même créneau calme, jamais à l'ouverture.</li>
-          <li><b>Change</b> : les actions US se paient en dollars. Les frais de change s'appliquent à l'achat et de nouveau à la revente.</li>
+          {europe
+            ? <li><b>PEA</b> : passe les ordres depuis ton PEA. Vérifie dans Trade Republic que le titre y est éligible : c'est le courtier qui le
+              confirme (l'appli retient les sociétés dont le siège est dans l'Union européenne ou l'EEE).</li>
+            : <li><b>Change</b> : les actions US se paient en dollars. Les frais de change s'appliquent à l'achat et de nouveau à la revente.</li>}
             <li><b>Ensuite</b> : ne touche plus au portefeuille. Une fois par an, rééquilibre si une ligne dépasse {pct(params.seuilReequilibrage, 0, false)}.</li>
         </ol>
         </Details>
@@ -139,12 +147,12 @@ export function PlanAchat({ capital, lignes, prix, eurusd, annees, seuil }: {
       <Card title="Ce que coûtent les frais" repliable ouvert={false} id="frais">
         <div class="stats">
           <Stat label="Ordres" value={String(plan.nbOrdres)} sub={`${num(plan.fraisOrdres, 2)} € de frais`} />
-          <Stat label="Change" value={`${num(plan.fraisChangeEur, 2)} €`} sub={`taux 1 € = ${num(fx, 4)} $${eurusd ? "" : " (estimé)"}`} />
+          {!europe && <Stat label="Change" value={`${num(plan.fraisChangeEur, 2)} €`} sub={`taux 1 € = ${num(fx, 4)} $${eurusd ? "" : " (estimé)"}`} />}
           <Stat label="Total" value={`${num(plan.totalFrais, 2)} €`} sub={`${pct(plan.partFrais, 2, false)} du capital`}
             tone={plan.partFrais > 0.02 ? "bad" : plan.partFrais > 0.005 ? "neutral" : "good"} />
         </div>
         <p class="hint">
-          {<>Sur l'horizon choisi, les frais (entrée + change à la revente) retirent environ <b>{pct(coutAn, 2, false)} par an</b> à la rentabilité.</>}
+          {<>Sur l'horizon choisi, les frais ({europe ? "achat et revente" : "entrée + change à la revente"}) retirent environ <b>{pct(coutAn, 2, false)} par an</b> à la rentabilité.</>}
           {plan.nonInvesti > 0.5 && <> {num(plan.nonInvesti, 2)} € restent non investis (actions entières).</>}
           {plan.partFrais > 0.02 && <> Au-delà de 2 %, réduis le nombre de lignes ou de tranches.</>}
         </p>

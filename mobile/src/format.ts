@@ -1,3 +1,4 @@
+import { infoMarche } from "./marche";
 export const pct = (v: number | null | undefined, d = 1, signed = true) => {
   if (v === null || v === undefined || Number.isNaN(v)) return "—";
   // Arrondi d'abord : évite « -0 % » / « +0 % » pour une variation quasi nulle
@@ -10,7 +11,8 @@ export const num = (v: number | null | undefined, d = 2) =>
     ? "—"
     : v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
 
-export const prix = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${num(v, 2)} $`);
+/** Cours d'un titre, dans la devise du marché choisi ($ aux États-Unis, € en Europe). */
+export const prix = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${num(v, 2)} ${infoMarche().devise}`);
 
 export function dateFr(iso: string | null | undefined, avecHeure = false): string {
   if (!iso) return "—";

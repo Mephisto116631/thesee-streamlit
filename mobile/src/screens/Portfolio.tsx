@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "preact/hooks";
 import { api } from "../api";
-import { BarreSeuil, Card, ChartBox, cssVar, HelpButton, Info, Loading, OfflineNote, ReglagesButton, Stat, toneOf, useData, Verifier } from "../components";
+import { BarreSeuil, Card, ChartBox, cssVar, HelpButton, Info, Loading, OfflineNote, ReglagesButton, Stat, toneOf, useData, Verifier, ChoixMarche } from "../components";
 import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, rendementsAttendus, sousUnivers, variance, type Univers } from "../optim";
 import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
@@ -17,8 +17,11 @@ import { betaEtVariance, betaEtVarianceTitre, courbesScenarios, scenariosDe } fr
 import { CourbesScenarios } from "./Scenarios";
 import { CourbePassee, type CourbesPassees } from "./CourbePassee";
 import { EncartFaisceau, ProbaGainBarres, ResumeFaisceauLigne } from "./Presomptions";
+import { cleMarche, infoMarche, lireMarche, tauxConversion } from "../marche";
 
-const KEY = "thesee:objectif:v1";
+// Objectif propre à chaque marché (montant, horizon, limite, exclus, imposés) : « thesee:objectif:v1 » (États-Unis, clé
+// d'avant) et « thesee:objectif:v1:eu » (Europe). Les autres réglages sont communs : c'est la même méthode.
+const cleObjectif = () => cleMarche("thesee:objectif:v1");
 // Hold : horizons de 6 mois et plus (en dessous, c'est le mode court terme)
 const HORIZONS_HOLD = HORIZONS.filter((x) => x.annees >= 0.5);
 export interface Etat {
@@ -27,7 +30,7 @@ export interface Etat {
 }
 const DEFAUT: Etat = { capital: 200, cible: 0.08, horizon: HORIZON_DEFAUT, mode: "rendement", volMax: 0.15, exclus: [], imposes: [] };
 const charger = (): Etat => {
-  try { return { ...DEFAUT, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { return DEFAUT; }
+  try { return { ...DEFAUT, ...JSON.parse(localStorage.getItem(cleObjectif()) ?? "{}") }; } catch { return DEFAUT; }
 };
 
 /** Objectif de l'utilisateur et portefeuille conseillé qui en découle : partagé par l'accueil,
@@ -37,7 +40,7 @@ export function usePortefeuilleCible() {
   const maj = (p: Partial<Etat>) => {
     const n = { ...e, ...p };
     setE(n);
-    try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* ignore */ }
+    try { localStorage.setItem(cleObjectif(), JSON.stringify(n)); } catch { /* ignore */ }
   };
   const reco = useData(api.portefeuilleReco);
   const ov = useData(api.overview);
@@ -58,10 +61,16 @@ export function usePortefeuilleCible() {
   const u = universFiable(uBase, fiab);
   // Marge de sécurité du mode « Je limite le risque », apprise sur le passé par le laboratoire
   const runs = useData(api.models);
-  const margeRun = runs.data?.find((r) => r.kind === "marge_risque");
+  const margeUS = runs.data?.find((r) => r.kind === "marge_risque");
+  // Europe (§ 4.40) : marge du laboratoire européen s'il en a publié une, mais jamais moins prudente que celle des États-Unis
+  // (biais du survivant) ; sans laboratoire européen, celle des États-Unis
+  const margeEU = lireMarche() === "eu" ? runs.data?.find((r) => r.kind === "marge_risque_eu") : undefined;
   // Marge et part tenue de la source choisie et de la limite la plus proche (METHODE § 7.4, correction du 23/11/2026)
   const sourceMarge = params.sourceVol === "ia" && Boolean(u?.vol_ia?.length) ? "hybride" : "hist_3a";
-  const infoMarge = choisirMarge(margeRun?.diagnostics, sourceMarge, e.volMax);
+  const infoUS = choisirMarge(margeUS?.diagnostics, sourceMarge, e.volMax);
+  const infoEU = margeEU ? choisirMarge(margeEU.diagnostics, sourceMarge, e.volMax) : null;
+  const margeRun = infoEU && infoEU.m < infoUS.m ? margeEU : margeUS;
+  const infoMarge = infoEU && infoEU.m < infoUS.m ? infoEU : infoUS;
   const marge = infoMarge.m;
   // Frontière recalculée sur le téléphone avec les hypothèses de la page Paramètres
   // (repli : celle du serveur si l'univers n'est pas encore publié).
@@ -86,7 +95,9 @@ export function usePortefeuilleCible() {
   const revisionInfo = { date: revision?.date ?? null, prochaine: prochaineRevision(params.rythmeRevision ?? 6) };
   const margeInfo = { ...infoMarge, source: sourceMarge, depuis: margeRun?.diagnostics?.depuis as string | undefined, connue: Boolean(margeRun) };
   return { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
-    revisionInfo, margeInfo, melange, capitalActions, courbesPassees: margeRun?.diagnostics?.courbes as CourbesPassees | undefined, uJour };
+    revisionInfo, margeInfo, melange, capitalActions, uJour,
+    // Courbe passée : celle du marché affiché seulement (l'Europe n'en a pas tant que son laboratoire n'a rien publié)
+    courbesPassees: (lireMarche() === "eu" ? margeEU : margeUS)?.diagnostics?.courbes as CourbesPassees | undefined };
 }
 
 export function Portfolio() {
@@ -105,7 +116,7 @@ export function Portfolio() {
     ...Object.fromEntries((snap.data ?? []).map((x) => [x.symbol, x.close])),
   };
   const proj = melange ? projection(e.capital, melange.rendement, melange.volatilite, h.annees, e.cible, params.confiance) : null;
-  const fx = ov.data?.eurusd ?? 1.08;
+  const fx = tauxConversion(ov.data?.eurusd);   // Europe : cours en euros (taux 1)
   const frais = choix ? planAchat(capitalActions, lignes, prix, fx, { fraisOrdre: params.fraisOrdre, fraisChange: params.fraisChange,
     fractions: params.fractions, margeLimite: params.margeLimite, tranches: 1, frequence: "mois" }) : null;
   const queue = pct((1 - params.confiance) / 2, 0, false);
@@ -118,7 +129,7 @@ export function Portfolio() {
       <header class="screen-head">
         <div><h1>Portefeuille</h1><p class="sub">{num(e.capital, 0)} € · horizon {h.label}{ajuste ? ` · ${ajuste} ajustement(s)` : ""}</p></div>
         <HelpButton keys={["source_risque", "projection", "monte_carlo", "sharpe", "volatility", "max_drawdown", "markowitz", "capm", "beta", "revision", "marge_securite", "student"]} intro={<>
-          <p><b>Objectif</b> : tu fixes soit la rentabilité visée, soit le risque maximal. L'appli choisit, parmi les ~500 titres du S&P 500,
+          <p><b>Objectif</b> : tu fixes soit la rentabilité visée, soit le risque maximal. L'appli choisit, parmi les {infoMarche().candidats},
             le meilleur compromis (frontière efficiente de Markowitz, 20 % max par titre).</p>
           <p><b>Risque</b> : la volatilité de chaque titre, mesurée sur 3 ans ou prévue par l'IA. La prévision de l'IA n'est proposée
             que si son dernier test est probant (re-test chaque mois).</p>
@@ -130,6 +141,7 @@ export function Portfolio() {
         <EntrainerButton />
         <ReglagesButton />
       </header>
+      <ChoixMarche />
       {modifies > 0 && <div class="note">Calculé avec {modifies} hypothèse(s) personnalisée(s) — <a href="#/parametres">voir les Paramètres</a>.</div>}
       <OfflineNote res={reco.res} />
 
@@ -425,12 +437,13 @@ function AjusterTitres({ u, tous, e, maj, retenus, volHistDe }: {
       <p class="hint" style={{ marginTop: 0 }}>Exclus un titre que tu ne veux pas, ou impose un titre que tu veux, parmi les
         {" "}{base.symbols.length} titres {base.sp500?.includes(false)
           ? <>suivis (S&P 500, Nasdaq-100 et ETF). Les titres hors S&P 500 n'entrent dans le calcul que si tu les imposes.</>
-          : <>du S&P 500.</>} Le portefeuille est recalculé avec exactement la même méthode et tes réglages.
+          : lireMarche() === "eu" ? <>de la zone euro (éligibles au PEA : à vérifier chez le courtier).</> : <>du S&P 500.</>}
+        {" "}Le portefeuille est recalculé avec exactement la même méthode et tes réglages.
         <Info>« Risque » = volatilité annuelle : de combien le cours s'écarte en général sur un an (2 années sur 3). Le S&P 500 est à
           environ 18 %. À 80 %, le cours peut facilement doubler ou perdre la moitié en un an ; au-delà de 100 %, encore plus.
           Un titre très agité peut quand même être retenu : mélangé à d'autres qui ne bougent pas en même temps, il pèse moins sur le risque
           du portefeuille qu'on ne le croit.</Info></p>
-      <input type="search" placeholder="Chercher un titre (ex. KO, Coca-Cola)" value={q} aria-label="Chercher un titre"
+      <input type="search" placeholder={lireMarche() === "eu" ? "Chercher un titre (ex. MC.PA, LVMH)" : "Chercher un titre (ex. KO, Coca-Cola)"} value={q} aria-label="Chercher un titre"
         onInput={(ev) => setQ((ev.target as HTMLInputElement).value)} />
       {(e.exclus.length > 0 || e.imposes.length > 0) && <button class="link" onClick={() => maj({ exclus: [], imposes: [] })}>↺ Revenir au conseil</button>}
       <ul>{liste.map((s) => {

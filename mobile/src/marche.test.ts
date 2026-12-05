@@ -1,0 +1,78 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Portefeuille « Europe · PEA » (docs/METHODE.md § 4.40) : le bouton USA | Europe change les données lues, la devise,
+// le taux sans risque et l'objectif ; les réglages des États-Unis et leurs clés restent ceux d'avant.
+const stock = new Map<string, string>();
+vi.stubGlobal("localStorage", {
+  getItem: (k: string) => stock.get(k) ?? null,
+  setItem: (k: string, v: string) => { stock.set(k, v); },
+  removeItem: (k: string) => { stock.delete(k); },
+});
+vi.stubGlobal("window", { dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {} });
+vi.stubGlobal("CustomEvent", class { constructor(public type: string) {} });
+
+const M = await import("./marche");
+const S = await import("./settings");
+const F = await import("./format");
+
+describe("marché choisi", () => {
+  beforeEach(() => stock.clear());
+
+  it("États-Unis par défaut, clés d'avant inchangées", () => {
+    expect(M.lireMarche()).toBe("us");
+    expect(M.cleMarche("thesee:objectif:v1")).toBe("thesee:objectif:v1");
+    expect(M.infoMarche().id).toBe(1);
+    expect(M.infoMarche().suffixe).toBe("");
+    expect(M.infoMarche().compte).toBe("cto");
+  });
+
+  it("Europe : tables _eu, ligne 2, compte PEA, clés à part", () => {
+    M.choisirMarche("eu");
+    expect(M.lireMarche()).toBe("eu");
+    expect(M.infoMarche().suffixe).toBe("_eu");
+    expect(M.infoMarche().id).toBe(2);
+    expect(M.infoMarche().compte).toBe("pea");
+    expect(M.cleMarche("thesee:objectif:v1")).toBe("thesee:objectif:v1:eu");
+    M.choisirMarche("us");
+    expect(M.lireMarche()).toBe("us");
+  });
+
+  it("conversion en euros : EUR/USD aux États-Unis, 1 en Europe (aucun change)", () => {
+    expect(M.tauxConversion(1.1, "us")).toBe(1.1);
+    expect(M.tauxConversion(null, "us")).toBe(M.EURUSD_SECOURS);
+    expect(M.tauxConversion(1.1, "eu")).toBe(1);
+    expect(M.tauxConversion(null, "eu")).toBe(1);
+  });
+
+  it("prix affichés dans la devise du marché", () => {
+    expect(F.prix(12.5)).toMatch(/\$$/);
+    M.choisirMarche("eu");
+    expect(F.prix(12.5)).toMatch(/€$/);
+  });
+});
+
+describe("réglages par marché", () => {
+  beforeEach(() => stock.clear());
+
+  it("Europe : pas de frais de change, sans toucher au réglage des États-Unis", () => {
+    S.ecrireParametres({ fraisChange: 0.005 });
+    M.choisirMarche("eu");
+    expect(S.lireParametres().fraisChange).toBe(0);
+    expect(S.nbModifies(S.lireParametres())).toBe(0);          // pas compté comme une modification
+    S.ecrireParametres({ fraisOrdre: 1 });                       // un réglage modifié en Europe…
+    M.choisirMarche("us");
+    expect(S.lireParametres().fraisChange).toBe(0.005);         // …ne remet pas le change américain à 0
+    expect(S.lireParametres().fraisOrdre).toBe(1);              // les autres réglages sont communs
+  });
+
+  it("taux sans risque par marché : €STR publié pour l'Europe, repli 2 % ; celui des États-Unis inchangé", () => {
+    S.definirTauxMarche(0.0372, "2026-11-21", "us");
+    M.choisirMarche("eu");
+    expect(S.lireParametres().tauxSansRisque).toBe(0.02);       // pas encore de taux européen publié
+    S.definirTauxMarche(0.0245, "2026-12-03", "eu");
+    expect(S.lireParametres().tauxSansRisque).toBe(0.0245);
+    M.choisirMarche("us");
+    expect(S.lireParametres().tauxSansRisque).toBe(0.0372);
+    expect(S.lireTauxMarche("eu")?.taux).toBe(0.0245);
+  });
+});

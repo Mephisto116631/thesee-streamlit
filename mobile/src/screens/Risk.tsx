@@ -28,9 +28,9 @@ export function Risk({ tab, go }: { tab: "credit" | "ia"; go: (h: string) => voi
 }
 
 function Credit({ go }: { go: (h: string) => void }) {
-  const ov = useData(api.overview);
+  const ov = useData(() => api.overview("us"));
   const sp = useData(api.spreads);
-  const snap = useData(api.snapshot);
+  const snap = useData(() => api.snapshot("us"));
   const o = ov.data;
 
   const cfg = useCallback(() => {

@@ -2,6 +2,7 @@
 // par tous les écrans. Un changement prévient les écrans abonnés immédiatement.
 import { useEffect, useState } from "preact/hooks";
 import type { HypothesesModele } from "./optim";
+import { cleMarche, infoMarche, lireMarche, type Marche } from "./marche";
 
 export interface Parametres extends HypothesesModele {
   // Achat
@@ -52,24 +53,25 @@ export const PARAMETRES_DEFAUT: Parametres = {
 
 const KEY = "thesee:parametres:v1";
 const EVT = "thesee:parametres";
+// Taux publié par marché : bons du Trésor US (clé d'avant) ou €STR pour l'Europe (clé « :eu »)
 const KEY_TAUX = "thesee:taux-marche:v1";
 
 /** Taux sans risque publié par le serveur avec le portefeuille (fraction) et sa date (null = valeur de repli du serveur). */
 export interface TauxMarche { taux: number; date: string | null }
 
-export function lireTauxMarche(): TauxMarche | null {
+export function lireTauxMarche(m: Marche = lireMarche()): TauxMarche | null {
   try {
-    const t = JSON.parse(localStorage.getItem(KEY_TAUX) ?? "null");
+    const t = JSON.parse(localStorage.getItem(cleMarche(KEY_TAUX, m)) ?? "null");
     return t && Number.isFinite(t.taux) ? t : null;
   } catch { return null; }
 }
 
 /** Retient le taux publié (appelé à chaque lecture du portefeuille conseillé) ; prévient les écrans s'il a changé. */
-export function definirTauxMarche(taux: number | null | undefined, date: string | null | undefined) {
+export function definirTauxMarche(taux: number | null | undefined, date: string | null | undefined, m: Marche = lireMarche()) {
   if (taux == null || !Number.isFinite(taux) || taux < -0.01 || taux > 0.2) return;
-  const avant = lireTauxMarche();
+  const avant = lireTauxMarche(m);
   if (avant && avant.taux === taux && avant.date === (date ?? null)) return;
-  try { localStorage.setItem(KEY_TAUX, JSON.stringify({ taux, date: date ?? null })); } catch { /* ignore */ }
+  try { localStorage.setItem(cleMarche(KEY_TAUX, m), JSON.stringify({ taux, date: date ?? null })); } catch { /* ignore */ }
   window.dispatchEvent(new CustomEvent(EVT));
 }
 
@@ -78,20 +80,30 @@ export function avecTauxMarche(p: Parametres, marche: TauxMarche | null): Parame
   return p.tauxSansRisqueAuto !== false && marche ? { ...p, tauxSansRisque: marche.taux } : p;
 }
 
-export function lireParametres(): Parametres {
+/** Réglages gardés sur le téléphone (communs aux deux marchés), avec le taux publié du marché choisi. */
+function lireStockes(): Parametres {
   try {
     // Reprend aussi les anciens réglages d'achat (avant la page Paramètres)
     const ancien = JSON.parse(localStorage.getItem("thesee:reglages-achat:v1") ?? "{}");
     const { fraisOrdre, fraisChange, fractions } = ancien;
     const base = { ...PARAMETRES_DEFAUT, ...(fraisOrdre !== undefined ? { fraisOrdre, fraisChange, fractions } : {}) };
-    return avecTauxMarche({ ...base, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }, lireTauxMarche());
+    // Europe sans taux publié encore : repli du serveur (2 %, § 4.40), pas celui des États-Unis
+    const tm = lireTauxMarche() ?? (lireMarche() === "eu" ? { taux: infoMarche("eu").tauxDefaut, date: null } : null);
+    return avecTauxMarche({ ...base, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }, tm);
   } catch { return { ...PARAMETRES_DEFAUT }; }
+}
+
+/** Réglages effectifs : en Europe, les titres sont cotés en euros, donc aucun frais de change (le réglage est gardé pour les
+ *  États-Unis). */
+export function lireParametres(): Parametres {
+  const p = lireStockes();
+  return lireMarche() === "eu" ? { ...p, fraisChange: 0 } : p;
 }
 
 export function ecrireParametres(p: Partial<Parametres> | null) {
   // Saisir un taux sans risque le fige (on ne suit plus celui du marché)
   if (p && "tauxSansRisque" in p && !("tauxSansRisqueAuto" in p)) p = { ...p, tauxSansRisqueAuto: false };
-  const n = p === null ? { ...PARAMETRES_DEFAUT } : { ...lireParametres(), ...p };
+  const n = p === null ? { ...PARAMETRES_DEFAUT } : { ...lireStockes(), ...p };
   try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* ignore */ }
   window.dispatchEvent(new CustomEvent(EVT));
   return n;
@@ -111,6 +123,7 @@ export function useParametres(): Parametres {
 export function nbModifies(p: Parametres): number {
   return (Object.keys(PARAMETRES_DEFAUT) as (keyof Parametres)[])
     .filter((k) => !(k === "tauxSansRisque" && p.tauxSansRisqueAuto !== false))   // taux du marché : pas une modification
+    .filter((k) => !(k === "fraisChange" && lireMarche() === "eu"))                // Europe : pas de change, pas une modification
     .filter((k) => p[k] !== PARAMETRES_DEFAUT[k]).length;
 }
 
