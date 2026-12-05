@@ -53,3 +53,40 @@ def test_composition_avec_cases_vides():
                          "Ticker": [f"T{i}" for i in range(20)] + [float("nan")]})
     c = uz.composition([comp], "PSI", ".LS")
     assert len(c) == 20 and c["symbol"].iloc[-1] == "T19.LS"
+
+
+def test_choisir_table_ecarte_les_anciens_membres():
+    """BEL 20 : un tableau de 41 lignes « Period in BEL 20 » (anciens membres) ne doit pas passer devant les 20 actuels."""
+    anciens = pd.DataFrame({"Company": [f"Ancienne {i}" for i in range(41)], "Ticker symbol": [f"A{i}" for i in range(41)],
+                            "Period in BEL 20": ["1991–2008"] * 41})
+    actuels = pd.DataFrame({"Company": [f"Actuelle {i}" for i in range(20)], "Ticker": [f"B{i}" for i in range(20)]})
+    assert uz.choisir_table([anciens, actuels], taille=20) is actuels
+    assert uz.choisir_table([actuels, anciens]) is actuels             # même sans taille attendue
+
+
+def test_tableau_mixte_garde_les_membres_en_cours():
+    mixte = pd.DataFrame({"Company": [f"S{i}" for i in range(30)], "Ticker": [f"T{i}" for i in range(30)],
+                          "Period": ["2001–present"] * 18 + ["1995–2004"] * 12})
+    t = uz.choisir_table([mixte], taille=20)
+    assert len(t) == 18 and set(t["Company"]) == {f"S{i}" for i in range(18)}
+
+
+def test_taille_attendue_departage_les_tableaux():
+    grand = pd.DataFrame({"Company": [f"G{i}" for i in range(60)], "Ticker": [f"G{i}" for i in range(60)]})
+    juste = pd.DataFrame({"Company": [f"J{i}" for i in range(25)], "Ticker": [f"J{i}" for i in range(25)]})
+    assert uz.choisir_table([grand, juste], taille=25) is juste
+
+
+def test_symboles_manuels():
+    assert uz.symbole_manuel("Erste Bank") == "EBS.VI"
+    assert uz.symbole_manuel("Raiffeisen International") == "RBI.VI"
+    assert uz.symbole_manuel("Do & Co") == "DOC.VI"
+    assert uz.symbole_manuel("Ryanair Holdings") == "RYA.IR"
+    assert uz.symbole_manuel("Kerry Group") is None
+
+
+def test_pays_de_la_place_si_yahoo_muet():
+    ok, raison = uz.eligibilite(None, "EUR", "Michelin", "PA")
+    assert ok and "France" in raison and "place" in raison
+    assert not uz.eligibilite(None, "EUR", "Inconnue", None)[0]
+    assert not uz.eligibilite("United Kingdom", "EUR", "Shell plc", "AS")[0]     # le pays donné par Yahoo prime

@@ -23,19 +23,32 @@ FICHIER = RACINE / "data" / "zone_euro.csv"
 RAPPORT = RACINE / "data" / "zone_euro_rapport.md"
 
 # indice -> (page Wikipedia, suffixe Yahoo de la place)
+# indice -> (page Wikipedia, suffixe Yahoo de la place, nombre de membres attendu : sert à choisir le bon tableau)
 INDICES = {
-    "CAC 40": ("https://en.wikipedia.org/wiki/CAC_40", ".PA"),
-    "DAX": ("https://en.wikipedia.org/wiki/DAX", ".DE"),
-    "FTSE MIB": ("https://en.wikipedia.org/wiki/FTSE_MIB", ".MI"),
-    "IBEX 35": ("https://en.wikipedia.org/wiki/IBEX_35", ".MC"),
-    "AEX": ("https://en.wikipedia.org/wiki/AEX_index", ".AS"),
-    "BEL 20": ("https://en.wikipedia.org/wiki/BEL_20", ".BR"),
-    "PSI": ("https://en.wikipedia.org/wiki/PSI-20", ".LS"),
-    "ATX": ("https://en.wikipedia.org/wiki/Austrian_Traded_Index", ".VI"),
-    "OMX Helsinki 25": ("https://en.wikipedia.org/wiki/OMX_Helsinki_25", ".HE"),
-    "ISEQ 20": ("https://en.wikipedia.org/wiki/ISEQ_20", ".IR"),
+    "CAC 40": ("https://en.wikipedia.org/wiki/CAC_40", ".PA", 40),
+    "DAX": ("https://en.wikipedia.org/wiki/DAX", ".DE", 40),
+    "FTSE MIB": ("https://en.wikipedia.org/wiki/FTSE_MIB", ".MI", 40),
+    "IBEX 35": ("https://en.wikipedia.org/wiki/IBEX_35", ".MC", 35),
+    "AEX": ("https://en.wikipedia.org/wiki/AEX_index", ".AS", 25),
+    "BEL 20": ("https://en.wikipedia.org/wiki/BEL_20", ".BR", 20),
+    "PSI": ("https://en.wikipedia.org/wiki/PSI-20", ".LS", 16),
+    "ATX": ("https://en.wikipedia.org/wiki/Austrian_Traded_Index", ".VI", 20),
+    "OMX Helsinki 25": ("https://en.wikipedia.org/wiki/OMX_Helsinki_25", ".HE", 25),
+    "ISEQ 20": ("https://en.wikipedia.org/wiki/ISEQ_20", ".IR", 20),
 }
-SUFFIXES = {s for _, s in INDICES.values()}
+SUFFIXES = {v[1] for v in INDICES.values()}
+# Pays de la place de cotation : utilisé seulement quand Yahoo ne donne pas le pays du siège (exemple : Michelin)
+PAYS_DES_PLACES = {"PA": "France", "DE": "Germany", "MI": "Italy", "MC": "Spain", "AS": "Netherlands", "BR": "Belgium",
+                   "LS": "Portugal", "VI": "Austria", "HE": "Finland", "IR": "Ireland"}
+# Liquidité minimale (§ 4.40, ajout du 05/12/2026) : un titre peu échangé a des cours figés certains jours, ce qui
+# sous-estime son risque et son bêta, et l'optimisation le favoriserait à tort.
+LIQUIDITE_MIN_EUR = 1_000_000
+# Symboles Yahoo vérifiés à la main, pour des noms que la recherche Yahoo ne trouve pas ou des codes de page qui ne sont
+# pas des symboles Yahoo (clé : morceau du nom normalisé). Le symbole est ensuite contrôlé comme les autres.
+SYMBOLES_MANUELS = {
+    "erste": "EBS.VI", "raiffeisen": "RBI.VI", "evn": "EVN.VI", "austrian post": "POST.VI", "osterreichische post": "POST.VI",
+    "schoeller bleckmann": "SBO.VI", "immofinanz": "IIA.VI", "do": "DOC.VI", "ryanair": "RYA.IR",
+}
 
 # Union européenne + EEE (Islande, Liechtenstein, Norvège), noms de pays tels que Yahoo les écrit
 PAYS_ELIGIBLES = {
@@ -67,6 +80,8 @@ SECTEURS_GICS = {
 _COL_TICKER = re.compile(r"ticker|symbol|code", re.I)
 _COL_NOM = re.compile(r"company|name|constituent|security|société", re.I)
 _COL_SECTEUR = re.compile(r"sector|industry|icb|gics", re.I)
+_COL_HISTORIQUE = re.compile(r"period|former|removed|added|deleted|replaced|left|date|year|since", re.I)
+_EN_COURS = re.compile(r"present|current|today|now|–\s*$|-\s*$", re.I)
 
 
 # ------------------------------------------------------------------------------
@@ -83,19 +98,46 @@ def colonnes(df: pd.DataFrame) -> dict[str, str | None]:
     return {"ticker": trouver(_COL_TICKER), "nom": trouver(_COL_NOM), "secteur": trouver(_COL_SECTEUR)}
 
 
-def choisir_table(tables: list[pd.DataFrame], n_min: int = 15, n_max: int = 70) -> pd.DataFrame | None:
-    """Le tableau de composition : une colonne nom et une colonne ticker (ou au moins nom), entre n_min et n_max lignes.
-    Préférence au tableau qui a un ticker, puis au plus grand."""
+def membres_actuels(t: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
+    """(tableau, suspect). Un tableau avec une colonne de période (« Period in BEL 20 », « Added »…) mêle souvent anciens
+    et actuels membres : on garde les lignes dont la période est ouverte (« present », « 2015– »). S'il n'y en a aucune,
+    le tableau est gardé tel quel mais « suspect » : un autre tableau sans période lui est préféré."""
+    col = next((c for c in t.columns if _COL_HISTORIQUE.search(_texte(c))), None)
+    if col is None:
+        return t, False
+    x = t[col].iloc[:, 0] if isinstance(t[col], pd.DataFrame) else t[col]
+    garde = x.map(lambda v: bool(_EN_COURS.search(str(v))) if pd.notna(v) else False)
+    if garde.any():
+        return t[garde.values].reset_index(drop=True), False
+    return t, True
+
+
+def choisir_table(tables: list[pd.DataFrame], taille: int | None = None, n_min: int = 12, n_max: int = 70) -> pd.DataFrame | None:
+    """Le tableau de composition actuelle : une colonne nom (et si possible ticker), entre n_min et n_max lignes, sans
+    anciens membres. Préférence au tableau qui a un ticker, puis au nombre de lignes le plus proche de la taille attendue
+    de l'indice (sans taille : au plus grand)."""
     candidats = []
     for t in tables:
-        c = colonnes(t)
-        if c["nom"] is None or not n_min <= len(t) <= n_max:
+        if colonnes(t)["nom"] is None:
             continue
-        candidats.append((c["ticker"] is not None, len(t), t))
+        t, suspect = membres_actuels(t)
+        if not n_min <= len(t) <= n_max:
+            continue
+        proche = -abs(len(t) - taille) if taille else len(t)
+        candidats.append((not suspect, colonnes(t)["ticker"] is not None, proche, t))
     if not candidats:
         return None
-    candidats.sort(key=lambda x: (x[0], x[1]), reverse=True)
-    return candidats[0][2]
+    candidats.sort(key=lambda x: x[:3], reverse=True)
+    return candidats[0][3]
+
+
+def symbole_manuel(nom: str) -> str | None:
+    """Symbole vérifié à la main pour un nom de société (SYMBOLES_MANUELS), sinon None."""
+    n = nom_normalise(nom)
+    for k, v in SYMBOLES_MANUELS.items():
+        if re.search(rf"\b{k}\b", n):
+            return v
+    return None
 
 
 def nettoyer_ticker(brut, suffixe: str) -> str | None:
@@ -124,12 +166,15 @@ def nom_normalise(nom: str) -> str:
     return " ".join(mots)
 
 
-def eligibilite(pays: str | None, devise: str | None, nom: str | None = None) -> tuple[bool, str]:
-    """(éligible, raison) selon la règle du § 4.40 : siège UE/EEE (ou exception écrite) et cotation en euros."""
+def eligibilite(pays: str | None, devise: str | None, nom: str | None = None, place: str | None = None) -> tuple[bool, str]:
+    """(éligible, raison) selon la règle du § 4.40 : siège UE/EEE (ou exception écrite) et cotation en euros.
+    Si Yahoo ne donne pas le pays, celui de la place de cotation le remplace, et c'est écrit dans la raison."""
     if devise != "EUR":
         return False, f"cotation en {devise or 'devise inconnue'}"
     if nom and any(k.lower() in str(nom).lower() for k in EXCEPTIONS_SIEGE):
         return True, "exception de siège : " + next(v for k, v in EXCEPTIONS_SIEGE.items() if k.lower() in str(nom).lower())
+    if not pays and place in PAYS_DES_PLACES:
+        return True, f"siège : {PAYS_DES_PLACES[place]} (pays de la place, Yahoo muet)"
     if pays in PAYS_ELIGIBLES:
         return True, f"siège : {pays}"
     return False, f"siège hors UE/EEE ({pays or 'inconnu'})"
@@ -149,9 +194,9 @@ def dedoublonner(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     return d.sort_values("symbol").reset_index(drop=True), notes
 
 
-def composition(tables: list[pd.DataFrame], indice: str, suffixe: str) -> pd.DataFrame:
+def composition(tables: list[pd.DataFrame], indice: str, suffixe: str, taille: int | None = None) -> pd.DataFrame:
     """[symbol, nom_wiki, indice] d'une page ; symbol vide si la page n'a pas de colonne ticker."""
-    t = choisir_table(tables)
+    t = choisir_table(tables, taille)
     if t is None:
         return pd.DataFrame(columns=["symbol", "nom_wiki", "indice"])
     c = colonnes(t)
@@ -182,7 +227,7 @@ def _chercher_symbole(nom: str, suffixe: str) -> str | None:
     """Page sans colonne ticker : recherche Yahoo du nom, premier résultat coté sur la bonne place."""
     import yfinance as yf
     try:
-        res = yf.Search(nom, max_results=8).quotes
+        res = yf.Search(nom, max_results=20).quotes
     except Exception:
         return None
     for q in res:
@@ -208,59 +253,103 @@ def _infos_yahoo(symbol: str, essais: int = 3) -> dict:
     return {}
 
 
+def _tableaux(tables: list[pd.DataFrame], choisi: pd.DataFrame | None) -> list[str]:
+    """Description de chaque tableau d'une page (rapport) : on voit si le bon tableau a été retenu."""
+    out = []
+    for k, t in enumerate(tables):
+        cols = [_texte(c) for c in t.columns][:6]
+        if len(t) >= 5 and colonnes(t)["nom"] is not None:
+            out.append(f"  - tableau {k} : {len(t)} lignes, colonnes {cols}")
+    return out + ([f"  - **retenu** : {len(choisi)} lignes, colonnes {[_texte(c) for c in choisi.columns][:8]}"]
+                  if choisi is not None else ["  - **aucun tableau retenu**"])
+
+
+def _controler(symbol: str, nom_wiki: str) -> tuple[str, dict, str | None]:
+    """(symbole, infos Yahoo, note). Si le code de la page n'est pas une action connue de Yahoo, essaie le symbole
+    vérifié à la main, puis la recherche Yahoo du nom sur la même place."""
+    inf = _infos_yahoo(symbol)
+    if inf and inf.get("type") in (None, "EQUITY"):
+        if not inf.get("pays"):           # pays absent : une seconde lecture le donne souvent
+            time.sleep(1)
+            inf["pays"] = _infos_yahoo(symbol).get("pays")
+        return symbol, inf, None
+    suffixe = "." + symbol.rsplit(".", 1)[-1]
+    for alt in (symbole_manuel(nom_wiki), _chercher_symbole(nom_wiki, suffixe)):
+        if alt and alt != symbol:
+            inf2 = _infos_yahoo(alt)
+            if inf2 and inf2.get("type") in (None, "EQUITY"):
+                return alt, inf2, f"{symbol} -> {alt}"
+    return symbol, inf, None
+
+
 def construire() -> tuple[pd.DataFrame, str]:
     lignes, journal = [], []
-    for indice, (url, suffixe) in INDICES.items():
+    for indice, (url, suffixe, taille) in INDICES.items():
         try:
             tables = _lire_page(url)
         except Exception as e:
             journal.append(f"- **{indice}** : page illisible ({e})")
             continue
-        t = choisir_table(tables)
-        journal.append(f"- **{indice}** : {len(tables)} tableaux ; retenu : "
-                       + (f"{len(t)} lignes, colonnes {[_texte(c) for c in t.columns][:8]}" if t is not None else "aucun"))
-        comp = composition(tables, indice, suffixe)
+        journal += [f"- **{indice}** ({taille} membres attendus) : {len(tables)} tableaux",
+                    *_tableaux(tables, choisir_table(tables, taille))]
+        comp = composition(tables, indice, suffixe, taille)
         manquants = comp["symbol"].isna() if "symbol" in comp else pd.Series(True, index=comp.index)
         for i in comp.index[manquants]:
-            comp.at[i, "symbol"] = _chercher_symbole(comp.at[i, "nom_wiki"], suffixe)
+            nom = comp.at[i, "nom_wiki"]
+            comp.at[i, "symbol"] = symbole_manuel(nom) or _chercher_symbole(nom, suffixe)
         lignes.append(comp)
     brut = pd.concat(lignes, ignore_index=True) if lignes else pd.DataFrame(columns=["symbol", "nom_wiki", "indice"])
     sans = brut[brut["symbol"].isna()]
     brut = brut.dropna(subset=["symbol"])
-    # Un même symbole dans deux indices (rare) : indices réunis
-    brut = brut.groupby("symbol", as_index=False).agg({"nom_wiki": "first", "indice": lambda x: " · ".join(sorted(set(x)))})
 
-    retenus, exclus = [], []
+    retenus, exclus, corriges = [], [], []
     for _, r in brut.iterrows():
-        inf = _infos_yahoo(r["symbol"])
+        sym, inf, note = _controler(r["symbol"], r["nom_wiki"])
         time.sleep(0.3)
+        if note:
+            corriges.append(f"{r['nom_wiki']} ({r['indice']}) : {note}")
         if not inf:
-            exclus.append((r["symbol"], r["nom_wiki"], "inconnu de Yahoo"))
+            exclus.append((sym, r["nom_wiki"], "inconnu de Yahoo"))
             continue
         if inf.get("type") not in (None, "EQUITY"):
-            exclus.append((r["symbol"], r["nom_wiki"], f"type {inf.get('type')}"))
+            exclus.append((sym, r["nom_wiki"], f"type {inf.get('type')}"))
             continue
-        ok, raison = eligibilite(inf.get("pays"), inf.get("devise"), inf.get("nom") or r["nom_wiki"])
+        place = sym.rsplit(".", 1)[-1]
+        ok, raison = eligibilite(inf.get("pays"), inf.get("devise"), inf.get("nom") or r["nom_wiki"], place)
         if not ok:
-            exclus.append((r["symbol"], inf.get("nom") or r["nom_wiki"], raison))
+            exclus.append((sym, inf.get("nom") or r["nom_wiki"], raison))
             continue
-        retenus.append({"symbol": r["symbol"], "nom": inf.get("nom") or r["nom_wiki"],
+        retenus.append({"symbol": sym, "nom": inf.get("nom") or r["nom_wiki"],
                         "secteur": SECTEURS_GICS.get(inf.get("secteur_yahoo") or "", "Inconnu"),
-                        "pays": inf.get("pays"), "indice": r["indice"], "place": r["symbol"].rsplit(".", 1)[-1],
+                        "pays": inf.get("pays") or PAYS_DES_PLACES.get(place), "indice": r["indice"], "place": place,
                         "volume_eur": round(inf.get("volume_eur", 0.0)), "eligibilite": raison})
     df = pd.DataFrame(retenus)
     notes_doublons: list[str] = []
+    peu_echanges = pd.DataFrame()
     if len(df):
+        # Un même symbole dans deux indices : indices réunis
+        df = df.groupby("symbol", as_index=False).agg(
+            {**{c: "first" for c in df.columns if c not in ("symbol", "indice")},
+             "indice": lambda x: " · ".join(sorted(set(" · ".join(x).split(" · "))))})
         df, notes_doublons = dedoublonner(df)
+        peu_echanges = df[df["volume_eur"] < LIQUIDITE_MIN_EUR]
+        df = df[df["volume_eur"] >= LIQUIDITE_MIN_EUR].reset_index(drop=True)
+        df = df[["symbol", "nom", "secteur", "pays", "indice", "place", "volume_eur", "eligibilite"]]
 
     rapport = ["# Univers « Europe · PEA » (docs/METHODE.md § 4.40)", "",
                f"Construit le {pd.Timestamp.today().date()} : **{len(df)} titres retenus**, {len(exclus)} exclus, "
-               f"{len(notes_doublons)} doublons de cotation, {len(sans)} sans symbole trouvé.", "",
+               f"{len(notes_doublons)} doublons de cotation, {len(peu_echanges)} trop peu échangés "
+               f"(moins de {LIQUIDITE_MIN_EUR / 1e6:.0f} M€ par jour), {len(sans)} sans symbole trouvé.", "",
                "## Pages lues", *journal, ""]
     if len(df):
-        rapport += ["## Par pays", *[f"- {p} : {n}" for p, n in df["pays"].value_counts().items()], "",
+        rapport += ["## Par indice", *[f"- {p} : {n}" for p, n in df["indice"].value_counts().items()], "",
+                    "## Par pays", *[f"- {p} : {n}" for p, n in df["pays"].value_counts().items()], "",
                     "## Par secteur", *[f"- {p} : {n}" for p, n in df["secteur"].value_counts().items()], ""]
     rapport += ["## Exclus", *[f"- {s} ({n}) : {why}" for s, n, why in exclus], "",
+                "## Trop peu échangés", *[f"- {s} ({n}) : {v / 1e6:.2f} M€ par jour"
+                                          for s, n, v in zip(peu_echanges.get("symbol", []), peu_echanges.get("nom", []),
+                                                             peu_echanges.get("volume_eur", []))], "",
+                "## Symboles corrigés", *[f"- {c}" for c in corriges], "",
                 "## Doublons de cotation", *[f"- {n}" for n in notes_doublons], "",
                 "## Sans symbole trouvé", *[f"- {n} ({i})" for n, i in zip(sans["nom_wiki"], sans["indice"])], ""]
     return df, "\n".join(rapport)

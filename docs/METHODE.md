@@ -1373,6 +1373,38 @@ proposées, et une décomposition pour savoir d'où viendrait un gain.
 - Les avantages fiscaux du PEA (exonération d'impôt sur le revenu après 5 ans, prélèvements sociaux dus, plafond de versements) dépendent
   de la loi en vigueur : l'appli les décrit sans chiffrer d'impôt.
 
+#### Écarts et ajouts après la vérification des données (05/12/2026, avant tout calcul de portefeuille européen)
+La vérification (workflow « Europe — données », `data/europe_verification.md`) a montré que deux critères ne pouvaient pas être
+tenus, et la première liste (`data/zone_euro_rapport.md`, 249 titres) avait des défauts de lecture. Aucune des décisions
+ci-dessous n'utilise de rendement ni de résultat de portefeuille.
+- **Indice de marché : écart.** Aucun candidat n'a de cours Yahoo depuis 2005. Les ETF commencent au plus tôt le 2 janvier 2008
+  (EXSI.DE, EXW1.DE, MSE.PA) et l'indice EURO STOXX 50 le 30 mars 2007.
+  - **Règle appliquée** : le premier candidat de l'ordre de préférence qui a des cours depuis le 3 janvier 2008, sur au moins
+    95 % des jours, avec les dividendes. C'est **EXSI.DE** (iShares EURO STOXX, indice large de la zone euro) : 97,3 % des jours,
+    cours ajusté des dividendes. Il sert au bêta, au CAPM et à la courbe de comparaison.
+  - **Crises rejouées** : la recherche de la crise de 2008 commence le 1er octobre 2007 (§ 14), avant le premier cours d'EXSI.DE.
+    Les sommets et creux des crises sont donc repérés sur l'indice **EURO STOXX 50** (^STOXX50E), qui couvre octobre 2007.
+    Il est sans dividendes, mais la chute d'une crise de quelques mois en dépend à peine (déjà écrit plus haut).
+  - Conséquence pour le laboratoire européen : sa période de test commence en 2008, pas en 2005.
+- **VSTOXX** : Yahoo ne le donne sous aucun symbole (^V2TX, V2TX.DE, ^VSTOXX). Règle appliquée telle quelle : VIX, affiché
+  « VIX (États-Unis) ».
+- **€STR** : 2,445 % au 3 décembre 2026, plausible et récent. Il est utilisé.
+- **Lecture des compositions** : trois défauts, corrigés par des règles techniques, puis la liste est reconstruite.
+  - *BEL 20* : le tableau lu était celui des anciens membres (41 lignes, colonne « Period in BEL 20 »). L'outil retient désormais
+    le tableau sans colonne de période (ou seulement ses lignes à période ouverte) dont la taille est la plus proche de celle de
+    l'indice. Un rapport décrit tous les tableaux de chaque page.
+  - *Symboles* : des codes de page ne sont pas des symboles Yahoo (Ryanair), et sept noms de l'ATX sont introuvables par la
+    recherche Yahoo (Erste, Raiffeisen, EVN, Post, Schoeller-Bleckmann, Immofinanz, DO & CO). Des symboles vérifiés à la main sont
+    utilisés, puis contrôlés comme les autres (devise, pays, type).
+  - *Pays absent chez Yahoo* (Michelin) : une seconde lecture, puis le pays de la place de cotation. C'est écrit dans le CSV
+    (colonne `eligibilite`).
+- **Ajout : liquidité minimale de 1 M€ échangé par jour** (volume moyen Yahoo × cours). Ajout décidé après avoir vu la liste.
+  - Raison : un titre très peu échangé a des cours figés certains jours. Son risque et son bêta en sont sous-estimés, et
+    l'optimisation le favoriserait à tort. Exemple : Malin Corporation, environ 300 € échangés par jour.
+  - Sur la première liste, le seuil écartait 18 titres (BEL 20, ISEQ 20, PSI). Aucun ne venait du CAC 40 ni du DAX, dont le
+    titre le moins échangé dépasse 15 M€ par jour.
+  - Aucune règle équivalente aux États-Unis : le S&P 500 exige déjà une forte liquidité.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
