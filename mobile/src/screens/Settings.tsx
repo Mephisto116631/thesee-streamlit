@@ -11,6 +11,7 @@ import { proposerMiseAJour } from "./MiseAJourDialogue";
 import { univers as universFiable, useFiabiliteVol } from "../fiabilite";
 import { ChoixSourceVol } from "./Portfolio";
 import { lireRappels, programmerRappels, rappelsAVenir, rappelsDisponibles } from "../rappels";
+import { infoMarche } from "../marche";
 
 /** Champ numérique : la valeur stockée est une fraction, affichée en % si `pctAff`. */
 /** Taux sans risque : suit par défaut celui publié par le serveur (bons du Trésor US à 3 mois) ; une saisie le fige. */
@@ -33,9 +34,12 @@ function ChampTaux({ p }: { p: Parametres }) {
         </span>
       </span>
       <small>
-        Rendement d'un placement sans risque en dollars (bons du Trésor US à 3 mois). Sert de base à tous les rendements attendus.{" "}
+        {infoMarche().code === "eu"
+          ? "Rendement d'un placement sans risque en euros (€STR, taux de la BCE au jour le jour). Portefeuille Europe."
+          : "Rendement d'un placement sans risque en dollars (bons du Trésor US à 3 mois)."} Sert de base à tous les rendements attendus.{" "}
         {auto
-          ? (marche?.date ? `Suit le taux du marché, au ${dateFr(marche.date)}.` : "Suit le taux du marché dès que le serveur le publie (4,35 % en attendant).")
+          ? (marche?.date ? `Suit le taux du marché, au ${dateFr(marche.date)}.`
+            : `Suit le taux du marché dès que le serveur le publie (${num(infoMarche().tauxDefaut * 100, 2)} % en attendant).`)
           : <>Valeur fixe. <button type="button" class="link petit" onClick={() => ecrireParametres({ tauxSansRisqueAuto: true })}>
             (suivre le taux du marché{marche ? ` : ${num(marche.taux * 100, 2)} %` : ""})</button></>}
       </small>
@@ -199,8 +203,11 @@ export function Settings() {
         </div>
         <Champ p={p} k="fraisOrdre" label="Frais par ordre (€)" pctAff={false} min={0} max={20} pas={0.5}
           aide="Ce que ton courtier facture à chaque achat. 0 € chez la plupart des courtiers « sans frais »." />
-        <Champ p={p} k="fraisChange" label="Frais de change" min={0} max={2} pas={0.05}
-          aide="Coût de la conversion euros → dollars (et retour à la revente). Souvent 0 à 0,25 %." />
+        {infoMarche().code === "eu"
+          ? <p class="hint">Frais de change : aucun pour le portefeuille Europe (titres cotés en euros). Le réglage du portefeuille américain
+            s'affiche quand USA est choisi.</p>
+          : <Champ p={p} k="fraisChange" label="Frais de change" min={0} max={2} pas={0.05}
+            aide="Coût de la conversion euros → dollars (et retour à la revente). Souvent 0 à 0,25 %." />}
         <Champ p={p} k="margeLimite" label="Marge du prix limite" min={0} max={3} pas={0.1} decimales={1}
           aide="Prix limite = dernier cours + cette marge. Plus haut = exécution plus sûre, mais tu peux payer un peu plus cher." />
         <label class="toggle">
@@ -243,11 +250,15 @@ export function Settings() {
 
       <Card title="Ce que le serveur fixe" repliable ouvert={false}>
         <ul class="liste-fixe">
-          <li><b>Candidats</b> : tous les titres du S&P 500 ayant 3 ans d'historique ({u?.symbols.length || "~500"} titres),
-            sans tri préalable. L'ancienne présélection par momentum (ce qui a le plus monté) a été retirée : elle n'a pas été probante.</li>
-          <li><b>Exclusion</b> : titres en détresse financière (Z-Score Altman &lt; 1,81).</li>
+          {infoMarche().code === "eu"
+            ? <li><b>Candidats (Europe)</b> : les grandes valeurs de la zone euro éligibles au PEA (siège dans l'UE ou l'EEE, cotation en euros,
+              au moins 1 M€ échangé par jour) ayant 3 ans d'historique ({u?.symbols.length || "~250"} titres), sans tri préalable.
+              Pas de Z-Score (comptes non disponibles).</li>
+            : <><li><b>Candidats</b> : tous les titres du S&P 500 ayant 3 ans d'historique ({u?.symbols.length || "~500"} titres),
+              sans tri préalable. L'ancienne présélection par momentum (ce qui a le plus monté) a été retirée : elle n'a pas été probante.</li>
+              <li><b>Exclusion</b> : titres en détresse financière (Z-Score Altman &lt; 1,81).</li></>}
           <li><b>Estimation</b> : 3 ans de cours quotidiens ; covariance Ledoit-Wolf résumée en 20 facteurs + risque propre de chaque titre
-            (variance de chaque titre exacte) ; bêta mesuré contre SPY.</li>
+            (variance de chaque titre exacte) ; bêta mesuré contre {infoMarche().symboleIndice}.</li>
           <li><b>Optimisation</b> : même algorithme sur le serveur et le téléphone (gradient projeté accéléré, FISTA).
             Historique des choix : docs/METHODE.md du dépôt.</li>
           <li><b>Projection à l'horizon</b> : rendements composés, écarts selon une loi de Student à 5 degrés (queues épaisses) ; fourchette = 90 % des scénarios.</li>

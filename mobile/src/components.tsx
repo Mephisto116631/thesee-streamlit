@@ -9,6 +9,7 @@ import { RANGES, bornesTexte, fmt, zoneIndex, zoneOf } from "./ranges";
 import type { Result } from "./api";
 import { ilYA } from "./format";
 import { EVT_OUVRIR_CARTE } from "./rail";
+import { choisirMarche, MARCHES, useMarche, type Marche } from "./marche";
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, LogarithmicScale, CategoryScale, Filler, Tooltip, BarController, BarElement, Legend);
 
@@ -113,6 +114,21 @@ export function RefreshButton() {
 /** Bouton d'en-tête : ouvre les Paramètres (hypothèses, frais, risque…). */
 export function ReglagesButton() {
   return <a class="help-btn reglages" href="#/parametres" aria-label="Paramètres">⚙</a>;
+}
+
+/** Bouton « USA | Europe » : choisit le portefeuille affiché (compte-titres américain ou PEA européen, docs/METHODE.md § 4.40).
+ *  Le changement remonte les écrans (app.tsx), qui relisent les données du marché choisi. */
+export function ChoixMarche() {
+  const m = useMarche();
+  return (
+    <div class="seg full choix-marche" role="group" aria-label="Marché affiché">
+      {(["us", "eu"] as Marche[]).map((k) => (
+        <button class={m === k ? "on" : ""} aria-pressed={m === k} onClick={() => m !== k && choisirMarche(k)}>
+          {MARCHES[k].court}<small> · {MARCHES[k].libelleCompte}</small>
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function Loading({ label = "Chargement…" }: { label?: string }) {

@@ -8,6 +8,7 @@ import { Capacitor } from "@capacitor/core";
 import { adresseRetourWeb, analyserRetour, RETOUR_GOOGLE } from "./auth";
 import type { LaboVol } from "./fiabilite";
 import { definirTauxMarche } from "./settings";
+import { cleMarche, infoMarche, lireMarche, type Marche } from "./marche";
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -27,6 +28,7 @@ export interface Snapshot {
   roe: number | null; margin: number | null; ev_ebitda: number | null; debt_eq: number | null;
   z_score: number | null; rating_sp: string | null;
   vol_ia?: number | null;   // volatilité prévue par l'IA de risque (6 mois), publiée seulement si probante
+  pays?: string | null;     // Europe : pays du siège (éligibilité au PEA, docs/METHODE.md § 4.40)
   // Comptes officiels déposés à la SEC (mis à jour chaque semaine)
   bpa_sec?: number | null; vc_action_sec?: number | null; roe_sec?: number | null; rentabilite_brute?: number | null;
   endettement?: number | null; part_encaissee?: number | null; comptes_date?: string | null;
@@ -68,7 +70,8 @@ export interface PortefeuilleReco {
   univers?: { symbols: string[]; mu_hist: number[]; beta: number[]; cov: number[][]; jours: number } | null;   // ancien format (≤ PR #24)
   univers_facteurs?: { symbols: string[]; mu_hist: number[]; beta: number[]; facteurs: number[][]; idio: number[]; jours: number;
     taux_sans_risque?: number | null; taux_sans_risque_date?: string | null;
-    hors_sp500?: import("./optim").HorsIndice | null } | null;
+    hors_sp500?: import("./optim").HorsIndice | null;
+    marche?: { code: string; indice: string; indice_crises: string; vol_implicite: string; survivants_seulement: boolean } | null } | null;
 }
 export interface ScoreHorizon { symbol: string; horizon: "court" | "6m" | "1a"; score: number; date: string }
 export interface SyncLog { started_at: string; finished_at: string | null; status: string; message: string | null;
@@ -119,15 +122,18 @@ async function selectAll<T>(build: (from: number, to: number) => PromiseLike<{ d
   return out;
 }
 
+// Données propres au marché choisi (bouton USA | Europe, marche.ts) : tables suffixées « _eu » et ligne id 2 pour l'Europe,
+// clés de cache à part. Les données des États-Unis gardent leurs tables et leurs clés d'avant.
 export const api = {
-  snapshot: () => cached<Snapshot[]>("snapshot",
-    () => selectAll((a, b) => sb!.from("titres_snapshot").select("*").order("symbol").range(a, b)), []),
+  // m : marché lu (par défaut celui du bouton) ; l'onglet Analyse (crédit, Z-Score) lit toujours les États-Unis
+  snapshot: (m: Marche = lireMarche()) => cached<Snapshot[]>(cleMarche("snapshot", m),
+    () => selectAll((a, b) => sb!.from(`titres_snapshot${infoMarche(m).suffixe}`).select("*").order("symbol").range(a, b)), []),
 
-  medians: () => cached<SectorMedian[]>("medians",
-    () => selectAll((a, b) => sb!.from("sector_medians").select("*").range(a, b)), []),
+  medians: () => cached<SectorMedian[]>(cleMarche("medians"),
+    () => selectAll((a, b) => sb!.from(`sector_medians${infoMarche().suffixe}`).select("*").range(a, b)), []),
 
-  overview: () => cached<Overview | null>("overview", async () => {
-    const { data, error } = await sb!.from("market_overview").select("*").eq("id", 1).maybeSingle();
+  overview: (m: Marche = lireMarche()) => cached<Overview | null>(cleMarche("overview", m), async () => {
+    const { data, error } = await sb!.from("market_overview").select("*").eq("id", infoMarche(m).id).maybeSingle();
     if (error) throw new Error(error.message);
     return data as Overview | null;
   }, null),
@@ -147,8 +153,8 @@ export const api = {
   }, []),
 
   /** Révisions figées du portefeuille (1 à 2 fois par an), les plus récentes d'abord. */
-  revisions: () => cached<import("./revision").Revision[]>("revisions", async () => {
-    const { data, error } = await sb!.from("revisions_portefeuille").select("date,univers_facteurs,titres,methode")
+  revisions: () => cached<import("./revision").Revision[]>(cleMarche("revisions"), async () => {
+    const { data, error } = await sb!.from(`revisions_portefeuille${infoMarche().suffixe}`).select("date,univers_facteurs,titres,methode")
       .order("date", { ascending: false }).limit(3);
     if (error) throw new Error(error.message);
     return (data ?? []) as any;
@@ -189,11 +195,12 @@ export const api = {
     return data as SyncLog | null;
   }, null),
 
-  portefeuilleReco: () => cached<PortefeuilleReco | null>("reco", async () => {
-    const { data, error } = await sb!.from("portefeuille_recommande").select("*").eq("id", 1).maybeSingle();
+  portefeuilleReco: () => cached<PortefeuilleReco | null>(cleMarche("reco"), async () => {
+    const m = infoMarche();
+    const { data, error } = await sb!.from("portefeuille_recommande").select("*").eq("id", m.id).maybeSingle();
     if (error) throw new Error(error.message);
     const u = (data as PortefeuilleReco | null)?.univers_facteurs;
-    definirTauxMarche(u?.taux_sans_risque, u?.taux_sans_risque_date);   // taux du jour (docs/METHODE.md § 2.1)
+    definirTauxMarche(u?.taux_sans_risque, u?.taux_sans_risque_date, m.code);   // taux du jour (§ 2.1 ; €STR en Europe)
     return data as PortefeuilleReco | null;
   }, null),
 
@@ -244,6 +251,7 @@ export async function relancerCalcul(): Promise<{ ok: boolean; message: string }
 export interface Position {
   id: string; symbol: string; quantite: number; prix_achat_eur: number | null;
   frais_eur: number; date_achat: string; note: string | null;
+  compte?: "cto" | "pea";   // compte-titres (États-Unis) ou PEA (Europe) ; les anciennes positions sont sur le compte-titres
 }
 
 export async function utilisateurCourant(): Promise<{ email: string } | null> {
@@ -297,14 +305,16 @@ export function ecouterRetourGoogle(surErreur: (msg: string) => void = () => {})
   }).catch(() => {});
 }
 
+/** Positions du compte du marché choisi (compte-titres pour les États-Unis, PEA pour l'Europe). */
 export async function lirePositions(): Promise<Position[]> {
-  const { data, error } = await sb!.from("positions").select("*").order("date_achat", { ascending: false });
+  const { data, error } = await sb!.from("positions").select("*").eq("compte", infoMarche().compte).order("date_achat", { ascending: false });
   if (error) throw new Error(error.message);
   return (data ?? []) as Position[];
 }
 
 export async function ajouterPositions(lignes: Omit<Position, "id">[]): Promise<string | null> {
-  const { error } = await sb!.from("positions").insert(lignes);
+  const compte = infoMarche().compte;
+  const { error } = await sb!.from("positions").insert(lignes.map((l) => ({ compte, ...l })));
   return error ? error.message : null;
 }
 

@@ -9,6 +9,7 @@ import { usePortefeuilleCible } from "./Portfolio";
 import { JOURS_MOIS, rejouerCrises, risqueMois } from "../chocs";
 import { zStudent5 } from "../strategy";
 import type { UniversJour } from "./FaceAuxChocs";
+import { infoMarche, tauxConversion } from "../marche";
 
 /** Une étape de calcul : formule, ce qu'elle veut dire en mots, puis la même formule avec les vrais nombres. */
 function Etape({ titre, formule, definition, calcul, children }: {
@@ -60,7 +61,7 @@ export function Calculs({ section }: { section?: string }) {
   const gainCompose = (volMoy * volMoy - vol * vol) / 2;
   const pr = projection(e.capital, er, vol, h.annees, e.mode === "risque" ? er : e.cible, p.confiance);
   const prix = Object.fromEntries(Object.entries(reco.data?.titres ?? {}).map(([k, v]) => [k, v.prix]));
-  const fx = ov.data?.eurusd ?? 1.08;
+  const fx = tauxConversion(ov.data?.eurusd);   // Europe : cours en euros (taux 1)
   const plan = planAchat(e.capital, pt.lignes, prix, fx, { fraisOrdre: p.fraisOrdre, fraisChange: p.fraisChange, fractions: p.fractions, margeLimite: p.margeLimite, tranches: 1, frequence: "mois" });
   const coutAn = coutAnnualise(plan.partFrais, p.fraisChange, h.annees);
   const ex = lignes[0];
@@ -85,7 +86,7 @@ export function Calculs({ section }: { section?: string }) {
           definition={<>On ajoute un peu de ce que le titre a réellement rapporté ces 3 dernières années. <b>h</b> = part donnée à l'historique
             ({pct(p.poidsHistorique, 0, false)}) : faible, car un titre choisi parce qu'il a monté ne remontera pas forcément autant.</>}
           calcul={<>{ex.symbol} : {num(1 - p.poidsHistorique, 2)} × {pct(ex.capm, 2, false)} + {num(p.poidsHistorique, 2)} × {pct(ex.hist, 1, false)} = <b>{pct(ex.mu, 2, false)}</b></>}>
-          <p class="hint">β = sensibilité au marché (SPY) sur 3 ans ; μ_historique = rendement annuel moyen sur 3 ans.</p>
+          <p class="hint">β = sensibilité au marché ({infoMarche().symboleIndice}) sur 3 ans ; μ_historique = rendement annuel moyen sur 3 ans.</p>
         </Etape>
         <ul class="lignes-fiches">{lignes.map((l) => (
           <li><b>{l.symbol}</b>{" "}
@@ -200,7 +201,7 @@ export function Calculs({ section }: { section?: string }) {
           const m = uj ? risqueMois(uj, pt.lignes) : null;
           return <>
             {c && <Etape titre="Crise rejouée" formule="perte = Σ poids × (cours au creux / cours au sommet − 1) ; titre absent à l'époque : bêta × chute du marché"
-              definition={<>Le sommet et le creux sont ceux du S&P 500 (SPY) dans la période de la crise. On garde les poids d'aujourd'hui pendant
+              definition={<>Le sommet et le creux sont ceux {infoMarche().code === "eu" ? "de l'EURO STOXX 50" : "du S&P 500 (SPY)"} dans la période de la crise. On garde les poids d'aujourd'hui pendant
                 toute la chute, sans rien vendre. Ce n'est pas une prévision : c'est ce qui s'est passé.</>}
               calcul={<>{c.nom} ({dateFr(c.debut)} → {dateFr(c.fin)}) : {pt.lignes.map((l) => {
                 const i = iJ.get(l.symbol);

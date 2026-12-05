@@ -1,6 +1,7 @@
 import { useMemo, useState } from "preact/hooks";
 import { api, getFavoris, type Snapshot } from "../api";
-import { Chip, HelpButton, Loading, OfflineNote, useData } from "../components";
+import { infoMarche } from "../marche";
+import { Chip, HelpButton, Loading, OfflineNote, useData, ChoixMarche } from "../components";
 import { num, pct, prix, signClass } from "../format";
 import { zoneIndex } from "../ranges";
 import { useFiabiliteVol } from "../fiabilite";
@@ -56,7 +57,7 @@ export function Market({ go }: { go: (h: string) => void }) {
   return (
     <div class="screen">
       <header class="screen-head">
-        <div><h1>Quels titres bougent ?</h1><p class="sub">{rows.length} titres suivis · S&P 500, Nasdaq-100, ETF</p></div>
+        <div><h1>Quels titres bougent ?</h1><p class="sub">{rows.length} titres suivis · {infoMarche().univers}</p></div>
         <EntrainerButton />
         <HelpButton keys={["chg_20d", "rsi_14", "volatility"]}
           intro={<><p>Chaque ligne montre le prix et la variation du jour (bord gauche <span class="up">vert</span> = hausse,
@@ -66,6 +67,7 @@ export function Market({ go }: { go: (h: string) => void }) {
             <p><b>PER</b> (Price Earnings Ratio) : cours / bénéfice annuel par action, d'après les comptes officiels déposés à la SEC.
             « Les moins chers » ne veut pas dire « meilleurs » : au laboratoire, ce critère n'a pas prédit la performance.</p></>} />
       </header>
+      <ChoixMarche />
       <OfflineNote res={snap.res} />
 
       <div class="filters">

@@ -7,8 +7,7 @@ import { Card, Details, Loading, Stat, useData } from "../components";
 import { dateFr, num, pct, signClass } from "../format";
 import { useParametres } from "../settings";
 import { PlanAchat } from "./PlanAchat";
-
-const EURUSD_SECOURS = 1.08;
+import { lireMarche, tauxConversion } from "../marche";
 
 /** Onglet « Positions » : ce que je possède, sa valeur, mon gain ou ma perte, et l'écart avec ma cible. */
 export function Positions({ cible }: { cible: { symbol: string; poids: number }[] }) {
@@ -67,7 +66,7 @@ function MesPositions({ email, cible }: { email: string; cible: { symbol: string
   useEffect(() => { lirePositions().then(setPositions).catch((e) => setErreur(e.message)); }, [tic]);
   const recharger = () => setTic((t) => t + 1);
 
-  const fx = ov.data?.eurusd ?? EURUSD_SECOURS;
+  const fx = tauxConversion(ov.data?.eurusd);   // Europe : cours en euros (taux 1)
   const infos = useMemo(() => new Map((snap.data ?? []).map((s) => [s.symbol, s])), [snap.data]);
 
   if (erreur) return <div class="note warn">Lecture impossible : {erreur}</div>;
@@ -133,7 +132,10 @@ function MesPositions({ email, cible }: { email: string; cible: { symbol: string
             ))}</tbody>
           </table>
         )}
-        <p class="hint">Valeur au dernier cours de clôture (dollars convertis au taux du jour, 1 € = {num(fx, 4)} $).</p>
+        <p class="hint">{lireMarche() === "eu"
+          ? <>Valeur au dernier cours de clôture, en euros. Positions de ton PEA seulement (les titres américains sont sous USA).</>
+          : <>Valeur au dernier cours de clôture (dollars convertis au taux du jour, 1 € = {num(fx, 4)} $). Positions de ton compte-titres
+            seulement (les titres européens du PEA sont sous Europe).</>}</p>
       </Card>
 
       {cible.length > 0 && total > 0 && (
@@ -188,7 +190,7 @@ function AjoutPosition({ infos, fx, fraisDefaut, onAjout }: {
   };
   return (
     <div class="form-position">
-      <label class="field">Ticker<input value={symbol} placeholder="ex. AAPL" onInput={(e) => setSymbol((e.target as HTMLInputElement).value)} /></label>
+      <label class="field">Ticker<input value={symbol} placeholder={lireMarche() === "eu" ? "ex. MC.PA" : "ex. AAPL"} onInput={(e) => setSymbol((e.target as HTMLInputElement).value)} /></label>
       {s && <small class="muted">{s.nom} · cours {num(s.close / fx, 2)} €
         <button class="link petit" onClick={() => setPrix(String(Math.round((s.close / fx) * 100) / 100))}> (utiliser)</button></small>}
       <div class="reglages">

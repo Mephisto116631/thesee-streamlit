@@ -77,7 +77,7 @@ export function Stock({ symbol, go }: { symbol: string; go: (h: string) => void 
         <button class="back" onClick={() => history.back()} aria-label="Retour">‹</button>
         <div class="grow">
           <h1>{s.symbol} <button class="fav" onClick={() => setFav(toggleFavori(symbol).includes(symbol))} aria-label="Favori">{fav ? "★" : "☆"}</button></h1>
-          <p class="sub">{s.nom} · {s.secteur}</p>
+          <p class="sub">{s.nom} · {s.secteur}{s.pays ? <> · siège : {s.pays} (PEA : à vérifier chez le courtier)</> : null}</p>
         </div>
         <HelpButton keys={["rsi_14", "chg_20d", "volatility", "pct_vs_ma50", "roe", "margin", "ev_ebitda", "debt_eq", "z_score"]}
           intro={<p>Chaque jauge montre la valeur du titre (trait vertical) dans sa fourchette d'interprétation, et la <b>médiane du secteur</b> (◆) pour comparer aux pairs.</p>} />
