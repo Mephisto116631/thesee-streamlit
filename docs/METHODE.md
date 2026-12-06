@@ -1637,6 +1637,26 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Limite principale** : l'examen ne voit que les survivants. Aux États-Unis, ce biais rendait la marge trop optimiste (§ 25). La
   règle « la plus prudente des deux marges » y répond pour la marge. Pour l'IA, la règle n'est que la prudence des seuils.
 
+### 4.48 Repère de risque du marché européen (protocole écrit le 06/12/2026, AVANT le code ; règle de construction, aucun essai)
+
+- **Constat** : en Europe, l'appli compare le risque au « S&P 500 ≈ 18 % ». Ce repère vaut pour le marché américain. Le même 18 %
+  sert aussi au calcul de l'écart propre d'un titre dans les scénarios (§ 4.35) :
+  écart propre = √(variance totale − β² σ²_marché).
+  En Europe, β est mesuré face à EXSI.DE, et σ_marché devrait donc être celle d'EXSI.DE.
+- **Règle** : le serveur mesure à chaque passage la volatilité annuelle d'EXSI.DE sur tout son historique Yahoo (depuis le
+  2 janvier 2008, rendements quotidiens dividendes compris, √252). Elle est publiée avec le portefeuille européen
+  (`univers_facteurs.marche.vol_reference`, avec sa date de début), seulement si elle est comprise entre 5 % et 60 %.
+- **Dans l'appli, en Europe** : cette valeur remplace les 18 % du S&P 500 partout où ils servent :
+  - la jauge et les repères du risque ;
+  - le mot sur le risque d'un titre (« calme », « comme le marché »… : seuils à 0,8 et 1,25 fois le repère, comme aujourd'hui
+    14,4 % et 22,5 %) ;
+  - l'aide sur le risque ;
+  - le ratio de l'indice « dans les mêmes hypothèses » ;
+  - **l'écart propre des scénarios** (§ 4.35).
+  - Tant qu'aucune valeur n'est publiée, l'appli garde l'ancien repère (18 %, « S&P 500 »).
+- **États-Unis** : rien ne change (18 %, S&P 500 sur longue période).
+- La valeur est lue une fois par jour avec le portefeuille, puis gardée sur le téléphone par marché.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
