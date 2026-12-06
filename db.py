@@ -3,6 +3,9 @@
 # COUCHE DE PERSISTANCE — SUPABASE (remplace global_data.py / DuckDB)
 # ==============================================================================
 import os
+import time
+
+import httpx
 import pandas as pd
 from datetime import date, timedelta
 from supabase import create_client, Client
@@ -60,6 +63,25 @@ PAGE_SIZE = 1000      # plafond PostgREST par défaut (max-rows) : au-delà, Sup
 TICKER_BATCH = 50     # limite la longueur de l'URL du filtre `in.(...)`
 
 
+PAUSE_RELANCE = 20.0   # secondes avant le 2e essai, puis doublée (20, 40, 80)
+
+
+def avec_relances(f, essais: int = 4, pause: float | None = None):
+    """Exécute f() et le relance après une panne réseau passagère (poignée de main TLS trop lente, connexion coupée…),
+    avec une attente croissante. Les autres erreurs remontent tout de suite. Le re-test mensuel du 03/12/2026 a été
+    perdu ainsi dès sa première lecture (METHODE § 43)."""
+    pause = PAUSE_RELANCE if pause is None else pause
+    for i in range(essais):
+        try:
+            return f()
+        except httpx.TransportError as e:
+            if i == essais - 1:
+                raise
+            attente = pause * 2 ** i
+            print(f"[DB] Panne réseau ({type(e).__name__}) : nouvel essai dans {attente:.0f} s ({i + 2}/{essais})")
+            time.sleep(attente)
+
+
 def _select_all(query_builder_factory) -> list[dict]:
     """Lit TOUTES les lignes d'une requête en paginant par blocs de PAGE_SIZE.
 
@@ -69,7 +91,7 @@ def _select_all(query_builder_factory) -> list[dict]:
     """
     rows, start = [], 0
     while True:
-        res = query_builder_factory().range(start, start + PAGE_SIZE - 1).execute()
+        res = avec_relances(lambda: query_builder_factory().range(start, start + PAGE_SIZE - 1).execute())
         batch = res.data or []
         rows.extend(batch)
         if len(batch) < PAGE_SIZE:
@@ -227,7 +249,8 @@ def upsert_rows(table: str, records: list[dict], on_conflict: str, chunk_size: i
         return
     client = get_client()
     for i in range(0, len(records), chunk_size):
-        client.table(table).upsert(records[i:i + chunk_size], on_conflict=on_conflict).execute()
+        lot = records[i:i + chunk_size]
+        avec_relances(lambda: client.table(table).upsert(lot, on_conflict=on_conflict).execute())
 
 
 def delete_in(table: str, column: str, valeurs: list[str]):
