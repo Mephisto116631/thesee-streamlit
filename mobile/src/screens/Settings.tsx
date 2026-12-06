@@ -58,11 +58,14 @@ function AideFiscaleRevision() {
     return v.length ? v.reduce((a, x) => a + x, 0) / v.length : null;
   };
   const f6 = frein("6"), f12 = frein("12");
+  const ecarts = Object.values(d.ecarts_12_moins_6 ?? {}).filter((x): x is number => typeof x === "number");
   return (
     <small>Sur le compte-titres, avec la flat tax (backtest depuis {String(ex.data?.debut ?? "").slice(0, 4)}) : l'impôt coûte environ
       {" "}{pct(f6, 1, false)} par an avec une révision tous les 6 mois, {pct(f12, 1, false)} tous les ans. Après impôt, la révision
       annuelle fait {pct(d.ecart_moyen, 2)} par an par rapport à la semestrielle (moyenne de 4 cas).
-      {d.annuel_conseille ? <> <b>Pour le compte-titres, la révision annuelle est conseillée.</b></> : null}
+      {d.annuel_conseille ? <> <b>Pour le compte-titres, la révision annuelle est conseillée.</b></>
+        : ecarts.length > 1 ? <> Sans écart régulier (de {pct(Math.min(...ecarts), 1)} à {pct(Math.max(...ecarts), 1)} selon les cas) :
+          les 6 mois restent le réglage conseillé.</> : null}
       {" "}Le PEA n'est pas concerné.</small>
   );
 }
