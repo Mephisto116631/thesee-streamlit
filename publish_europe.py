@@ -12,6 +12,7 @@ import pandas as pd
 
 import data_pipeline as dp
 import db
+import fred
 import marches
 import modele_horizon as mh
 import modele_risque
@@ -42,10 +43,11 @@ def dernier_vix(macro_raw: pd.DataFrame) -> float | None:
     return float(macro_raw[macro_raw["symbol"] == EU.vol_implicite].sort_values("date")["close"].iloc[-1])
 
 
-def ligne_overview(snap: pd.DataFrame, vix: float | None) -> dict:
-    """Vue d'ensemble de la zone euro (id 2) : ampleur du marché européen ; pas de spreads de crédit (ceux publiés sont
-    américains). eurusd = 1 : les cours sont en euros, l'appli les convertit donc par 1 (aucun change)."""
+def ligne_overview(snap: pd.DataFrame, vix: float | None, hy: pd.DataFrame | None = None) -> dict:
+    """Vue d'ensemble de la zone euro (id 2) : ampleur du marché européen et High Yield de la zone euro (§ 4.50 ; pas
+    d'Investment Grade européen). eurusd = 1 : les cours sont en euros, l'appli les convertit donc par 1 (aucun change)."""
     actions = snap[~snap["is_etf"]] if not snap.empty else snap
+    credit = publish._stats_spread(hy)
     return publish._clean({
         "id": EU.reco_id,
         "date": snap["date"].max() if not snap.empty else None,
@@ -55,6 +57,9 @@ def ligne_overview(snap: pd.DataFrame, vix: float | None) -> dict:
         "pct_above_ma200": float((actions["pct_vs_ma200"] > 0).mean() * 100) if not actions.empty else None,
         "n_hausse_1d": int((actions["chg_1d"] > 0).sum()) if not actions.empty else 0,
         "n_baisse_1d": int((actions["chg_1d"] < 0).sum()) if not actions.empty else 0,
+        "hy_spread_bp": credit.get("bp"), "hy_pct_10y": credit.get("pct"),
+        "hy_min_10y": credit.get("min"), "hy_med_10y": credit.get("med"), "hy_max_10y": credit.get("max"),
+        "credit_depuis": credit.get("depuis"),
         "eurusd": 1.0,
         "updated_at": pd.Timestamp.now(tz="UTC").isoformat(),
     })
@@ -84,6 +89,21 @@ def calculer_portefeuille(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: pd.Da
     except Exception as e:
         publish.avertir(f"Europe : stress test non calculé : {e}")
     return reco
+
+
+def credit_europe() -> pd.DataFrame | None:
+    """High Yield de la zone euro (FRED, § 4.50) ; None avec un avertissement s'il manque : l'appli garde alors la note
+    « données américaines »."""
+    try:
+        hy = fred.spread_europe()
+    except Exception as e:
+        hy = None
+        print(f"[EUROPE] Crédit illisible : {e}")
+    if hy is None or hy.empty:
+        publish.avertir(f"Europe : spread de crédit de la zone euro indisponible (FRED {fred.SERIE_HY_EU})")
+        return None
+    print(f"[EUROPE] Crédit High Yield zone euro : {hy['valeur'].iloc[-1] * 100:.0f} pb, {len(hy)} jours depuis {hy['date'].min().date()}")
+    return hy
 
 
 def publier_volatilite_europe(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: pd.DataFrame) -> pd.Series | None:
@@ -133,7 +153,7 @@ def publier_europe(macro_raw: pd.DataFrame, univers: pd.DataFrame | None = None)
         publish.avertir_recul(snap["date"].max(), publiee, "Europe")
         return {"snapshot": 0, "secteurs": 0, "portefeuille": 0, "date_reculee": publiee}
     med = publish.construire_medianes(snap)
-    publish.publier_tables_de_base(snap, med, ligne_overview(snap, dernier_vix(macro_raw)), suffixe=EU.suffixe)
+    publish.publier_tables_de_base(snap, med, ligne_overview(snap, dernier_vix(macro_raw), credit_europe()), suffixe=EU.suffixe)
 
     vol_publiee = publier_volatilite_europe(raw, raw_long, snap)                            # § 4.49
     n_lignes = 0

@@ -196,23 +196,19 @@ def upsert_zscore_data(records: list[dict]):
 # ------------------------------------------------------------------------------
 # SPREADS DE CREDIT FRED (historique HY/IG, persisté)
 # ------------------------------------------------------------------------------
-def fetch_credit_spreads(serie_id: str, limit: int = 260) -> pd.DataFrame:
-    """serie_id : 'BAMLH0A0HYM2' (HY) ou 'BAMLC0A0CM' (IG)."""
+def fetch_credit_spreads(serie_id: str, limit: int | None = None) -> pd.DataFrame:
+    """Spreads d'une série FRED gardés en base, du plus ancien au plus récent : tout l'historique (par défaut), ou les
+    `limit` derniers points. METHODE § 4.50 : la limite de 260 points (un an) faussait le rang « sur 10 ans »."""
     client = get_client()
-    res = (
-        client.table("credit_spreads")
-        .select("*")
-        .eq("serie_id", serie_id)
-        .order("date", desc=True)
-        .limit(limit)
-        .execute()
-    )
-    df = pd.DataFrame(res.data)
+    if limit is None:
+        rows = _select_all(lambda: client.table("credit_spreads").select("*").eq("serie_id", serie_id).order("date"))
+    else:
+        rows = client.table("credit_spreads").select("*").eq("serie_id", serie_id).order("date", desc=True).limit(limit).execute().data
+    df = pd.DataFrame(rows)
     if not df.empty:
         df["date"] = pd.to_datetime(df["date"])
-        df = df.sort_values("date")
+        df = df.sort_values("date").reset_index(drop=True)
     return df
-
 
 def upsert_credit_spreads(records: list[dict]):
     """records: liste de dicts {serie_id, date, valeur}."""

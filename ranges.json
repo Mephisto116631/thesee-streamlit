@@ -261,7 +261,7 @@
     "definition": "Probabilité, estimée par le modèle XGBoost, que le prochain mouvement significatif (> 0,3 %) soit une hausse. À lire avec le verdict de fiabilité du modèle."
   },
   "spread_pct": {
-    "label": "Spread vs 10 ans",
+    "label": "Spread vs période disponible",
     "unite": "pts",
     "bornes": [
       25,
@@ -276,7 +276,7 @@
       {
         "nom": "Normal",
         "ton": "neutral",
-        "aide": "Dans la moyenne des 10 dernières années."
+        "aide": "Dans la moyenne de la période disponible."
       },
       {
         "nom": "Tendu",
@@ -284,7 +284,7 @@
         "aide": "Les investisseurs exigent une prime de risque élevée : stress sur le crédit."
       }
     ],
-    "definition": "Place du coût d'emprunt des entreprises d'aujourd'hui parmi les 10 dernières années : 0 % = le plus bas, 100 % = le plus haut."
+    "definition": "Place du coût d'emprunt des entreprises d'aujourd'hui parmi tous les jours de la période disponible (FRED n'en sert qu'environ 3 ans ; elle s'allonge chaque jour, jusqu'à 10 ans) : 0 % = le plus bas, 100 % = le plus haut."
   },
   "vix": {
     "label": "VIX (volatilité attendue)",

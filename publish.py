@@ -163,12 +163,14 @@ def _stats_spread(df: pd.DataFrame) -> dict:
     if df is None or df.empty:
         return {}
     s = df.set_index("date")["valeur"].astype(float) * 100  # % -> points de base
-    s = s[s.index >= s.index.max() - pd.Timedelta(days=3652)]
+    s = s.sort_index()
+    s = s[s.index >= s.index.max() - pd.Timedelta(days=3652)]      # 10 ans au plus ; FRED n'en sert que ~3 (§ 4.50)
     actuel = s.iloc[-1]
     return {
         "bp": actuel,
         "pct": float((s <= actuel).mean() * 100),
         "min": s.min(), "med": s.median(), "max": s.max(),
+        "depuis": str(pd.Timestamp(s.index.min()).date()),         # début de la fenêtre réellement utilisée
     }
 
 
@@ -254,6 +256,7 @@ def ligne_overview(macro_raw: pd.DataFrame, snapshot: pd.DataFrame, spreads: dic
         "hy_min_10y": hy.get("min"), "hy_med_10y": hy.get("med"), "hy_max_10y": hy.get("max"),
         "ig_spread_bp": ig.get("bp"), "ig_pct_10y": ig.get("pct"),
         "ig_min_10y": ig.get("min"), "ig_med_10y": ig.get("med"), "ig_max_10y": ig.get("max"),
+        "credit_depuis": hy.get("depuis"),
         "pct_above_ma50": float((actions["pct_vs_ma50"] > 0).mean() * 100) if not actions.empty else None,
         "pct_above_ma200": float((actions["pct_vs_ma200"] > 0).mean() * 100) if not actions.empty else None,
         "n_hausse_1d": int((actions["chg_1d"] > 0).sum()) if not actions.empty else 0,

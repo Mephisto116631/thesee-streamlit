@@ -129,9 +129,9 @@
   "spread_hy": {
     "categorie": "Indicateurs",
     "titre": "Spread High Yield",
-    "def": "Prime de rendement exigée sur les obligations d'entreprises notées spéculatives par rapport aux emprunts d'État américains (FRED, BAMLH0A0HYM2).",
+    "def": "Prime de rendement exigée sur les obligations d'entreprises notées spéculatives par rapport aux emprunts d'État américains (FRED, BAMLH0A0HYM2). En Europe : entreprises de la zone euro, par rapport aux emprunts d'État de la zone euro (FRED, BAMLHE00EHYIOAS).",
     "lecture": "Bas : le marché est confiant. En hausse rapide : stress de crédit, souvent avant ou pendant une baisse des actions.",
-    "limites": "Indice agrégé, pas le spread d'une entreprise précise ; publié avec un jour de décalage."
+    "limites": "Indice agrégé, pas le spread d'une entreprise précise ; publié avec un jour de décalage. FRED n'en sert qu'environ 3 ans : le rang se lit sur cette période, souvent calme."
   },
   "spread_ig": {
     "categorie": "Indicateurs",

@@ -500,3 +500,9 @@ select distinct on (nom, horizon) *
 from experiences
 order by nom, horizon, id desc;
 grant select on derniers_essais to anon, authenticated;
+
+-- ==============================================================================
+-- V20 — Crédit (docs/METHODE.md § 4.50) : début de la fenêtre réellement utilisée pour le rang et la fourchette du spread
+-- (FRED ne sert que ~3 ans des séries ICE BofA ; l'appli écrivait « 10 ans »). Ligne id 2 : High Yield de la zone euro.
+-- ==============================================================================
+alter table market_overview add column if not exists credit_depuis date;
