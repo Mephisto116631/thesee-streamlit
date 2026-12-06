@@ -228,13 +228,68 @@ def dates_revision(dates, revision_mois: int) -> list:
     return out
 
 
+class Fisc:
+    """Compte-titres français (METHODE § 4.45) : prix de revient de chaque ligne (PMP, en valeur), plus-values nettes de
+    l'année imposées au 31 décembre au taux `taux`, moins-values reportées sur les années suivantes."""
+
+    def __init__(self, taux: float):
+        self.taux, self.base, self.annee, self.realise, self.report, self.paye = taux, {}, None, 0.0, 0.0, 0.0
+
+    def reequilibrer(self, w: dict, cible: dict, valeur: float, valeur_apres: float) -> None:
+        """Ventes et achats pour passer des poids w (valeur `valeur`) aux poids cible (valeur `valeur_apres`, frais déduits)."""
+        for s in set(w) | set(cible):
+            v, t = w.get(s, 0.0) * valeur, cible.get(s, 0.0) * valeur_apres
+            b = self.base.get(s, 0.0)
+            if v > t and v > 0:                                  # vente : plus-value au prorata du prix de revient
+                self.realise += (v - t) * (1 - b / v)
+                b *= t / v
+            elif t > v:
+                b += t - v
+            if t <= 1e-12:
+                self.base.pop(s, None)
+            else:
+                self.base[s] = b
+
+    def _payer(self, valeur: float) -> float:
+        net = self.realise - self.report
+        self.realise = 0.0
+        if net <= 0:
+            self.report = -net
+            return 0.0
+        self.report = 0.0
+        du = min(self.taux * net, valeur)
+        k = 1 - du / valeur if valeur > 0 else 0.0               # impôt prélevé sur toutes les lignes, sans nouvelle plus-value
+        self.base = {s: b * k for s, b in self.base.items()}
+        self.paye += du
+        return du
+
+    def fin_d_annee(self, jour, valeur: float, w: dict) -> tuple[float, dict]:
+        """Au premier jour d'une nouvelle année : impôt sur les plus-values nettes de l'année écoulée."""
+        a = pd.Timestamp(jour).year
+        if self.annee is None:
+            self.annee = a
+        if a != self.annee:
+            self.annee = a
+            valeur -= self._payer(valeur)
+        return valeur, w
+
+    def liquider(self, valeur: float, w: dict) -> float:
+        """Impôt si tout est vendu au dernier jour (plus-values latentes + celles de l'année en cours, report déduit)."""
+        self.realise += sum(w.get(s, 0.0) * valeur - b for s, b in self.base.items())
+        net = self.realise - self.report
+        return max(0.0, self.taux * net)
+
+
 def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: str = "ia", base: str = "sp500",
                   capital: float = CAPITAL, derive_max: float = DERIVE_MAX, revision_mois: int = 1,
-                  seuil_ligne: float = SEUIL_LIGNE) -> dict:
+                  seuil_ligne: float = SEUIL_LIGNE, impot: float = 0.0) -> dict:
     """Rejoue jour par jour un portefeuille du backtest (lignes avec `poids`), frais déduits.
     revision_mois = 1 : on suit chaque nouvelle recommandation (si la composition change ou si une ligne dérive
     de plus de `derive_max`). revision_mois = 6 ou 12 : la cible n'est révisée qu'à ces dates ; entre deux,
-    on ne rééquilibre que si une ligne dépasse `seuil_ligne` du portefeuille (comme l'appli)."""
+    on ne rééquilibre que si une ligne dépasse `seuil_ligne` du portefeuille (comme l'appli).
+    impot > 0 : compte-titres (METHODE § 4.45) : prix de revient par ligne (PMP), ventes nettes de l'année imposées au
+    31 décembre, moins-values reportées, tout vendu à la fin ; l'impôt est prélevé sur le portefeuille (rendement_net
+    compte alors l'impôt payé en route ; rendement_apres_impot, aussi celui de la vente finale)."""
     g = res[(res["portefeuille"] == nom_pf) & (res["variante"] == variante) & (res["base"] == base)]
     g = g.dropna(subset=["poids"]).sort_values("date") if "poids" in g else g.iloc[0:0]
     if g.empty:
@@ -254,10 +309,13 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
     jours = ret.index[(ret.index > g["date"].min()) & (ret.index <= g["date"].max() + pd.Timedelta(days=31))]
     valeur, w, cible = capital, {}, {}
     serie, cout_total, n_ordres, n_reeq = [], 0.0, 0, 0
+    fisc = Fisc(impot)                             # compte-titres : rien si impot = 0
     valeurs = []                                   # valeur nette (frais déduits) chaque jour : courbe publiée (METHODE § 4.36)
     dates_cibles = sorted(cibles)
     j = 0
     for jour in jours:
+        if impot > 0:
+            valeur, w = fisc.fin_d_annee(jour, valeur, w)
         while j < len(dates_cibles) and dates_cibles[j] < jour:
             nouvelle = cibles[dates_cibles[j]]
             change = nouvelle is not cible
@@ -270,6 +328,8 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
                 agir = set(k for k, v in w.items() if v > 1e-4) != set(cible) or derive > derive_max
             if agir:
                 cout, ordres, _ = frais_et_ordres(w, cible, valeur)
+                if impot > 0:
+                    fisc.reequilibrer(w, cible, valeur, valeur - cout)
                 valeur -= cout
                 cout_total += cout
                 n_ordres += ordres
@@ -291,6 +351,10 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
     out = {"rendement_brut": brut, "rendement_net": net, "volatilite": float(r.std() * np.sqrt(252)),
            "ordres_par_an": n_ordres / annees if annees else None, "reequilibrages_par_an": n_reeq / annees if annees else None,
            "frais_par_an": cout_total / annees if annees else None, "annees": annees}
+    if impot > 0 and annees > 0:
+        final = valeur - fisc.liquider(valeur, w)
+        out.update({"impot": impot, "rendement_apres_impot": float((max(final, 0.0) / capital) ** (1 / annees) - 1),
+                    "impot_en_route_par_an": fisc.paye / capital / annees, "impot_final": (valeur - final) / capital})
     v = pd.Series(dict(valeurs))
     if len(v):
         out.update(courbe_mensuelle(v / capital * 100.0))

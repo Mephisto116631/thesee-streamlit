@@ -1529,6 +1529,40 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   acheter un autre jour que la révision (ses vrais gains sont dans l'onglet Positions) ; sur quelques semaines, l'écart avec l'indice
   vient surtout du hasard.
 
+### 4.45 L'impôt des révisions sur le compte-titres, et rééquilibrer avec de l'argent neuf (protocole écrit le 06/12/2026, AVANT le code)
+
+- **Constat** : le portefeuille américain se tient sur un compte-titres. Chaque vente en plus-value y est imposée l'année même : flat
+  tax de **31,4 %** en 2026 (12,8 % d'impôt sur le revenu + 18,6 % de prélèvements sociaux, LFSS 2026 ; 30 % avant). Le rythme des
+  révisions (§ 4.9) a été choisi avec les frais d'ordres, **sans l'impôt**. Le PEA (Europe) n'est pas concerné : vendre et racheter à
+  l'intérieur n'est pas imposé tant qu'on ne retire rien.
+- **Règles de construction dans l'appli** (onglet Positions, carte « Pour revenir au portefeuille conseillé », compte-titres) :
+  1. Plus-value d'une vente = montant vendu × (1 − prix de revient de la ligne / valeur de la ligne). Le prix de revient est le prix
+     moyen pondéré d'achat, frais d'achat compris (règle française du PMP pour des titres identiques).
+  2. Impôt estimé des ventes proposées = taux × (plus-values − moins-values de ces ventes), et 0 si le total est négatif.
+     - Ce n'est qu'une estimation : les autres ventes de l'année, les moins-values reportables (10 ans) et l'option pour le barème
+       progressif ne sont pas connues de l'appli, et l'appli le dit.
+  3. Le taux est un réglage (31,4 % par défaut).
+  4. **Sans rien vendre** : montant d'argent neuf nécessaire pour revenir exactement à la cible, sans vente :
+     N* = max_i (V_i / w_i) − V_cible, sur les titres de la cible (V_i : valeur actuelle de la ligne, w_i : poids cible, V_cible :
+     valeur des lignes de la cible). Les titres hors de la cible sont gardés tels quels.
+  5. Avec un montant A choisi par l'utilisateur, les achats comblent les manques D_i = max(0, w_i (V_cible + A) − V_i).
+     - Si A ne suffit pas, chaque manque est réduit dans la même proportion.
+     - S'il reste de l'argent, il est réparti selon les poids cibles.
+     - L'appli donne l'impôt évité et l'écart restant à la cible (le plus grand écart de poids).
+  6. Europe (PEA) : à la place de l'impôt, une phrase dit que vendre dans le PEA ne déclenche pas d'impôt tant qu'on ne retire rien.
+- **Examen `examen_fiscal`** (laboratoire ; même backtest que § 4.36 : composition historique du S&P 500 depuis 2006, sources
+  historique 3 ans et IA + HAR, portefeuilles `sharpe_max` et `risque_15`, frais d'ordres compris) :
+  - le compte-titres est rejoué avec l'impôt : prix de revient par ligne (PMP) ; ventes nettes de l'année imposées au 31 décembre ;
+    moins-values reportées sur les années suivantes ; tout est vendu à la fin et la plus-value restante imposée ;
+  - approximations, écrites d'avance : l'impôt est prélevé sur le portefeuille (toutes les lignes réduites dans la même proportion,
+    sans nouvelle plus-value) ; l'impôt sur les dividendes, le même quel que soit le rythme, est laissé de côté ;
+  - mesures, pour les révisions tous les mois, tous les 6 mois et tous les 12 mois : rentabilité annuelle avant impôt, après impôt
+    (tout vendu à la fin), impôt payé en cours de route par an ;
+  - **règle de décision** : si la révision annuelle fait au moins **0,25 point par an** de mieux après impôt que la semestrielle dans
+    les 4 cas (2 sources × 2 portefeuilles), l'aide du réglage « Révision du portefeuille conseillé » le dit pour le compte-titres.
+    Sinon, elle donne seulement le coût mesuré. Le réglage par défaut ne change pas (il vaut pour les deux marchés).
+  - Ce n'est pas un test statistique ; pas de famille Holm.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
@@ -2518,3 +2552,23 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
 - **Passer le calcul en euros n'y change presque rien** (39 % au mieux). La difficulté n'est pas la monnaie : même en dollars, la
   limite n'atteint pas 70 % (§ 25). Avec 12 lignes au plus, le risque réel varie bien plus que prévu.
 - **Dans l'appli** : la bulle « Vu d'euros » donne ce résultat. La « Fiabilité du risque » reste mesurée en dollars, comme éprouvée.
+
+## 40. Résultat de la vérification de la zone du suivi réel (§ 4.44 ; lot du 06/12/2026 13:52 UTC, run n° 47657405587, PR #70)
+
+### 40.1 Part des écarts réels dans la zone habituelle (attendu : 90 %), 257 dates de 2006 à 2026, variante IA + HAR
+| Portefeuille | 1 mois | 3 mois | 6 mois | Demi-largeur médiane de la zone (1 / 3 / 6 mois) |
+|---|---|---|---|---|
+| sharpe_max | 95 % | 95 % | 93 % | 9,0 / 15,5 / 22,0 points |
+| risque_12 | 94 % | 93 % | 91 % | 5,7 / 9,8 / 13,9 points |
+| risque_15 | 95 % | 94 % | 92 % | 5,8 / 10,1 / 14,2 points |
+| **Moyenne** | **95 %** | **94 %** | **92 %** | |
+
+- Hors de la zone, le portefeuille est plus souvent **au-dessus** qu'en dessous (à 6 mois : 7 % au-dessus, 1 % en dessous en
+  moyenne). Une part vient du taux sans risque pris à 0 dans l'examen : pour un bêta inférieur à 1, il abaisse un peu l'attendu.
+
+### 40.2 Lecture
+- **La zone tient, avec un peu de marge** : elle contient un peu plus que les 90 % annoncés. Le risque propre mesuré sur 3 ans
+  surestime légèrement l'écart à venir. L'appli affiche la part mesurée (« 95 % des fois » à 1 mois), sans corriger la zone.
+- **La zone est large** : à 1 mois, un écart de ±6 points avec l'attendu reste habituel pour un portefeuille « limite 12 % ». Quelques
+  semaines d'écart avec l'indice ne disent donc presque rien de la méthode, ce que la carte rappelle.
+- Aucune décision n'était attachée à cet examen (§ 4.44).

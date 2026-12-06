@@ -3,11 +3,12 @@ import {
   ajouterPositions, api, connexion, connexionGoogle, deconnexion, lirePositions, modifierPosition, type Position,
   supprimerPosition, surChangementSession, utilisateurCourant,
 } from "../api";
-import { Card, Details, Loading, Stat, useData } from "../components";
+import { Card, Details, Info, Loading, Stat, useData } from "../components";
 import { dateFr, num, pct, signClass } from "../format";
 import { useParametres } from "../settings";
 import { PlanAchat } from "./PlanAchat";
 import { lireMarche, tauxConversion } from "../marche";
+import { achatsArgentNeuf, argentNeufNecessaire, FLAT_TAX_DEFAUT, impotVentes, plusValueVente } from "../fiscal";
 
 /** Onglet « Positions » : ce que je possède, sa valeur, mon gain ou ma perte, et l'écart avec ma cible. */
 export function Positions({ cible }: { cible: { symbol: string; poids: number }[] }) {
@@ -63,6 +64,9 @@ function MesPositions({ email, cible }: { email: string; cible: { symbol: string
   const [positions, setPositions] = useState<Position[] | null>(null);
   const [erreur, setErreur] = useState("");
   const [tic, setTic] = useState(0);
+  // Revenir à la cible : en vendant, ou sans rien vendre avec de l'argent neuf (METHODE § 4.45, UX § 16)
+  const [mode, setMode] = useState<"vendre" | "argent">("vendre");
+  const [apportTxt, setApportTxt] = useState("");
   useEffect(() => { lirePositions().then(setPositions).catch((e) => setErreur(e.message)); }, [tic]);
   const recharger = () => setTic((t) => t + 1);
 
@@ -101,8 +105,25 @@ function MesPositions({ email, cible }: { email: string; cible: { symbol: string
     return { sym, w, wc, ajuste: (wc - w) * total };
   }).filter((e) => Math.abs(e.w - e.wc) > 0.005).sort((a, b) => Math.abs(b.ajuste) - Math.abs(a.ajuste));
   const depasse = lignes.filter((l) => total > 0 && (l.valeur ?? 0) / total > p.seuilReequilibrage);
+  // Impôt estimé des ventes (compte-titres) : plus-value au prix moyen d'achat, frais compris (PMP)
+  const cto = lireMarche() !== "eu";
+  const taux = p.flatTax ?? FLAT_TAX_DEFAUT;
+  const detenues = lignes.map((l) => ({ symbol: l.symbol, valeur: l.valeur ?? 0, investi: l.investi }));
+  const ventes = ecarts.filter((e) => e.ajuste < -1).map((e) => ({ symbol: e.sym, montant: -e.ajuste }));
+  const impot = impotVentes(ventes, detenues, taux);
+  const pvDe = new Map(ventes.map((v) => {
+    const d = detenues.find((x) => x.symbol === v.symbol);
+    return [v.symbol, d ? plusValueVente(v.montant, d) : 0] as const;
+  }));
+  // Sans rien vendre : argent neuf nécessaire, et achats pour l'apport choisi (titres hors de la cible gardés)
+  const lignesCible = tousTitres.map((sym) => ({ symbol: sym, valeur: lignes.find((l) => l.symbol === sym)?.valeur ?? 0,
+    poidsCible: poidsCible.get(sym) ?? 0 }));
+  const nEtoile = argentNeufNecessaire(lignesCible);
+  const apport = apportTxt.trim() === "" ? nEtoile : Math.max(0, Number(apportTxt.replace(",", ".")) || 0);
+  const neuf = achatsArgentNeuf(lignesCible, apport);
+  const horsCible = lignes.filter((l) => !poidsCible.has(l.symbol)).map((l) => l.symbol);
   // Ordres pour revenir à la cible : on prépare directement les achats (mêmes outils que dans Portefeuille)
-  const achats = ecarts.filter((e) => e.ajuste > 1);
+  const achats = mode === "argent" ? neuf.achats.map((a) => ({ sym: a.symbol, ajuste: a.montant })) : ecarts.filter((e) => e.ajuste > 1);
   const totAchat = achats.reduce((a, e) => a + e.ajuste, 0);
   const prixUsd = Object.fromEntries((snap.data ?? []).map((x) => [x.symbol, x.close]));
 
@@ -140,14 +161,53 @@ function MesPositions({ email, cible }: { email: string; cible: { symbol: string
 
       {cible.length > 0 && total > 0 && (
         <Card title="Pour revenir au portefeuille conseillé">
-          {!ecarts.length ? <p class="hint">Ton portefeuille correspond à la cible.</p> : (
-            <table class="table small">
-              <thead><tr><th>Titre</th><th>Actuel</th><th>Cible</th><th>À ajuster</th></tr></thead>
-              <tbody>{ecarts.map((e) => (
-                <tr><td><b>{e.sym}</b></td><td>{pct(e.w, 1, false)}</td><td>{pct(e.wc, 1, false)}</td>
-                  <td class={e.ajuste >= 0 ? "up" : "down"}>{e.ajuste >= 0 ? `acheter ${num(e.ajuste, 2)} €` : `vendre ${num(-e.ajuste, 2)} €`}</td></tr>
-              ))}</tbody>
-            </table>
+          {ecarts.length > 0 && (
+            <div class="seg full" role="group" aria-label="Comment revenir à la cible">
+              <button class={mode === "vendre" ? "on" : ""} onClick={() => setMode("vendre")}>Vendre et acheter</button>
+              <button class={mode === "argent" ? "on" : ""} onClick={() => setMode("argent")}>Sans rien vendre</button>
+            </div>
+          )}
+          {!ecarts.length ? <p class="hint">Ton portefeuille correspond à la cible.</p> : mode === "vendre" ? (
+            <>
+              <table class="table small">
+                <thead><tr><th>Titre</th><th>Actuel</th><th>Cible</th><th>À ajuster</th></tr></thead>
+                <tbody>{ecarts.map((e) => {
+                  const pv = pvDe.get(e.sym);
+                  return (
+                    <tr><td><b>{e.sym}</b></td><td>{pct(e.w, 1, false)}</td><td>{pct(e.wc, 1, false)}</td>
+                      <td class={e.ajuste >= 0 ? "up" : "down"}>{e.ajuste >= 0 ? `acheter ${num(e.ajuste, 2)} €` : `vendre ${num(-e.ajuste, 2)} €`}
+                        {cto && pv != null && Math.abs(pv) >= 0.5 && <><br /><small class="muted">{pv > 0 ? "plus" : "moins"}-value ≈ {num(Math.abs(pv), 0)} €</small></>}</td></tr>
+                  );
+                })}</tbody>
+              </table>
+              {ventes.length > 0 && (cto ? (
+                <p class="hint">{impot.net > 0
+                  ? <>Impôt estimé sur ces ventes : <b>{num(impot.impot, 0)} €</b> (flat tax {pct(taux, 1, false)} sur {num(impot.net, 0)} € de
+                    plus-values nettes).</>
+                  : <>Ces ventes sont en moins-value nette : pas d'impôt (la moins-value se reporte sur les 10 années suivantes).</>}
+                  <Info>Plus-value d'une vente = part vendue × (valeur de la ligne − prix de revient), au prix moyen de tes achats, frais
+                    compris. Estimation seulement : l'appli ne connaît pas tes autres ventes de l'année ni tes moins-values des années passées,
+                    qui réduisent l'impôt, et tu peux opter pour le barème progressif. Taux modifiable dans les Paramètres. Pour éviter cet
+                    impôt, choisis « Sans rien vendre ».</Info></p>
+              ) : <p class="hint">Dans le PEA, vendre et racheter ne déclenche pas d'impôt tant que tu ne retires rien.</p>)}
+            </>
+          ) : (
+            <>
+              <p style={{ marginTop: 0 }}>Pour revenir à la cible sans rien vendre, il faudrait ajouter environ <b>{num(nEtoile, 0)} €</b>.
+                {horsCible.length > 0 && <> Les titres hors du conseil ({horsCible.join(", ")}) sont gardés tels quels.</>}</p>
+              <label class="field">Argent ajouté (€)<input inputMode="decimal" value={apportTxt} placeholder={String(Math.round(nEtoile))}
+                onInput={(e) => setApportTxt((e.target as HTMLInputElement).value)} /></label>
+              {neuf.achats.length > 0 && (
+                <table class="table small">
+                  <thead><tr><th>Titre</th><th>Cible</th><th>Achat</th></tr></thead>
+                  <tbody>{neuf.achats.map((a) => (
+                    <tr><td><b>{a.symbol}</b></td><td>{pct(poidsCible.get(a.symbol) ?? 0, 1, false)}</td><td class="up">acheter {num(a.montant, 2)} €</td></tr>
+                  ))}</tbody>
+                </table>
+              )}
+              <p class="hint">Après ces achats, l'écart à la cible est d'au plus <b>{pct(neuf.ecartMax, 1, false)}</b> sur une ligne.
+                {cto && impot.impot > 0 && <> Les ventes proposées auraient coûté environ {num(impot.impot, 0)} € d'impôt.</>}</p>
+            </>
           )}
           <p class="hint">En hold, inutile de suivre chaque changement de la cible : rééquilibre une fois par an, ou si une ligne dépasse
             {" "}{pct(p.seuilReequilibrage, 0, false)}. Les ventes se passent directement dans ton appli de courtier ; les achats sont préparés ci-dessous.</p>

@@ -169,6 +169,14 @@ export const api = {
     return (data ?? []).filter((r: any) => (vus.has(r.nom) ? false : (vus.add(r.nom), true)));
   }, []),
 
+  /** Dernier examen de l'impôt des révisions sur le compte-titres (docs/METHODE.md § 4.45). */
+  examenFiscal: () => cached<{ decision: any; cas: any; debut: string | null; cree_le: string } | null>("examen-fiscal", async () => {
+    const { data, error } = await sb!.from("experiences").select("decision:diagnostics->decision,cas:diagnostics->cas,debut:diagnostics->>debut,cree_le")
+      .eq("nom", "examen_fiscal").order("id", { ascending: false }).limit(1).maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as any) ?? null;
+  }, null),
+
   /** Dernier backtest du portefeuille Hold (volatilité historique / 3 mois / IA). */
   backtestVol: () => cached<any | null>("backtest-vol", async () => {
     const { data, error } = await sb!.from("experiences").select("diagnostics,cree_le")
