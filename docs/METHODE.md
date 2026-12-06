@@ -1441,6 +1441,55 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Fiche d'un titre** : le Z-Score d'une société financière reste affiché tel quel, avec la mention qu'il n'est pas adapté aux
   banques et assureurs.
 
+### 4.43 Le portefeuille américain vu d'euros : change, risque et rentabilité (protocole écrit le 06/12/2026, AVANT le code)
+
+- **Constat** : tout le portefeuille américain est calculé en dollars, alors que l'utilisateur investit et compte en euros.
+  - En euros, un titre américain rapporte (1 + r)(1 + f) − 1, où r est sa variation en dollars et f la variation de la valeur
+    du dollar en euros.
+  - Aujourd'hui, rien de cela n'est mesuré : les montants en euros supposent un change fixe.
+- **Données** : le cours EUR/USD quotidien de Yahoo (`EURUSD=X`).
+  - Profondeur : depuis 2005 pour la synchro (crises), depuis fin 2003 (premier cours Yahoo) pour le laboratoire.
+  - Formule : f_t = EURUSD_{t−1} / EURUSD_t − 1.
+  - Jours sans cotation du change : on reprend le dernier cours, sur 5 jours au plus.
+  - Limite : Yahoo relève le change à une autre heure que la clôture de New York (quelques heures d'écart). La corrélation
+    quotidienne en est un peu sous-estimée ; l'examen la mesure aussi sur des rendements hebdomadaires (constat).
+- **Mesures publiées** (règles de construction, aucun pari) :
+  1. σ_f : la volatilité annuelle du change, sur les 3 ans du calcul (les mêmes jours que la covariance des titres).
+  2. c_i = cov(r_i, f) annualisée, pour chaque titre du calcul et du bloc hors S&P 500.
+  3. **Risque vu d'euros** d'un portefeuille de poids w (somme 1) : σ²_€ = σ²_$ + 2 Σ w_i c_i + σ_f².
+     Le terme croisé r × f est négligé (moins de 0,1 point).
+  4. **Rentabilité attendue vu d'euros** : μ_€ = μ_$ − (taux sans risque américain − taux sans risque euro) + Σ w_i c_i.
+     - Hypothèse : le change ne rapporte rien en moyenne, au-delà de l'écart des taux (parité des taux d'intérêt).
+     - Pourquoi : c'est exactement ce qu'obtient un investisseur couvert contre le change. Compter sur un gain de change (un
+       dollar qui ne baisserait pas malgré des taux plus hauts) serait un pari non prouvé (§ 4.6).
+     - Conséquence aujourd'hui : environ 1,7 point de moins par an (taux de 3,7 % contre 2,0 %).
+     - L'autre hypothèse, un change stable en moyenne, est citée dans l'aide, mais n'est pas utilisée.
+  5. **Crises rejouées en euros** : pour chaque crise, on mesure la variation du dollar en euros entre le sommet et le creux de
+     l'indice. La perte en euros vaut (1 + perte en dollars)(1 + f) − 1.
+  6. La poche sans risque est déjà en euros : elle ne change pas.
+- **Ce qui change tout de suite dans l'appli** (affichage seulement) :
+  - sous le risque du portefeuille américain, une ligne « Vu d'euros » donne le risque et la rentabilité ;
+  - dans « Face aux chocs », la perte de chaque crise est aussi donnée en euros ;
+  - les chiffres principaux, la limite de « Je limite le risque » et le choix du portefeuille restent en dollars, tels qu'éprouvés.
+- **Examen `examen_change`** (laboratoire, même backtest que la marge du § 7.4 : composition historique du S&P 500, depuis 2006,
+  révision tous les 6 mois, sources hist_3a et hybride, limites de 10, 15 et 20 %). Trois variantes :
+  - **A** : prévision en dollars, marge apprise en dollars (l'appli d'aujourd'hui), risque réel mesuré en euros ;
+  - **B** : prévision en dollars, marge apprise sur le risque réel en euros ;
+  - **C** : prévision en euros (formule 3, avec σ_f et c_i des 3 ans précédant chaque révision), marge apprise en euros.
+  - Pour chaque variante, on mesure la part des semestres où le risque réel en euros reste sous la limite, une fois la marge apprise
+    (comme au § 7.4).
+  - **Constats, qui ne décident de rien** : la volatilité du S&P 500 en dollars et en euros depuis 2006 ; la corrélation du
+    S&P 500 et du dollar (quotidienne et hebdomadaire) ; les pertes des crises en dollars et en euros.
+- **Règles de décision** (écrites avant l'examen) :
+  - **R1** : si A tient au moins 70 % des semestres pour chaque limite et chaque source, la limite en dollars protège aussi en
+    euros. Le calcul ne change pas.
+  - **R2** : sinon, si C tient au moins 70 % partout et fait au moins aussi bien que B, la limite passe en euros. La prévision
+    et la marge sont alors en euros (publiées sous `marge_risque_eur`), et les chiffres principaux passent en euros.
+  - **R3** : sinon, si B tient au moins 70 % partout, la marge est apprise en euros, sur la prévision en dollars.
+  - **R4** : sinon, rien ne change, et le constat est écrit.
+  - Ce n'est pas un test statistique : la règle de construction est vérifiée comme au § 7.4. Pas de famille Holm.
+- **Europe** : non concerné, les cours sont déjà en euros.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
