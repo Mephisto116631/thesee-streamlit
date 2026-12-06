@@ -490,3 +490,13 @@ create table if not exists suivi_volatilite_eu (like suivi_volatilite including 
 alter table suivi_volatilite_eu enable row level security;
 drop policy if exists "lecture publique" on suivi_volatilite_eu;
 create policy "lecture publique" on suivi_volatilite_eu for select to anon, authenticated using (true);
+
+-- ==============================================================================
+-- V19 — Dernier résultat de chaque essai (docs/METHODE.md § 44) : l'appli lisait les N dernières lignes, et les re-tests
+-- mensuels repoussaient hors de la fenêtre les épreuves faites une seule fois. Droits de la table conservés (security_invoker).
+-- ==============================================================================
+create or replace view derniers_essais with (security_invoker = true) as
+select distinct on (nom, horizon) *
+from experiences
+order by nom, horizon, id desc;
+grant select on derniers_essais to anon, authenticated;

@@ -1,10 +1,11 @@
 import { useCallback, useState } from "preact/hooks";
-import { api, type ModelRun } from "../api";
+import { api, sansSuffixe, type ModelRun } from "../api";
 import { BarreSeuil, textePreuve, Card, ChartBox, cssVar, Details, HelpButton, Loading, OfflineNote, RangeBar, Stat, toneOf, useData, ZoneBadge } from "../components";
 import { corr, dateFr, ilYA, num, pb, pct, signClass } from "../format";
 import { Relance } from "./Relance";
 import { isIG } from "./Stock";
 import { mentionSurvivants, periodeTest, useFiabiliteVol } from "../fiabilite";
+import { lireMarche } from "../marche";
 
 export function Risk({ tab, go }: { tab: "credit" | "ia"; go: (h: string) => void }) {
   return (
@@ -54,6 +55,8 @@ function Credit({ go }: { go: (h: string) => void }) {
   return (
     <>
       <OfflineNote res={ov.res} />
+      {lireMarche() === "eu" && <p class="note">Données <b>américaines</b> : coût d'emprunt des entreprises américaines, VIX du S&P 500,
+        Z-Score des titres américains. Le VIX sert aussi d'« humeur du marché » en Europe.</p>}
       {o && (<>
         <Card title="Combien coûte d'emprunter pour les entreprises ?">
           <div class="stats">
@@ -107,6 +110,10 @@ function Models() {
       <OfflineNote res={models.res} />
       <FiabiliteRisque />
       <ExamenApprofondi />
+      {lireMarche() === "eu" ? (
+        <p class="hint">Prévoir le rendement : ces modèles n'ont été essayés qu'aux États-Unis. Aucun n'a passé le test, et la
+          recherche est close. Rien de tel n'est utilisé en Europe.</p>
+      ) : <>
       <h2 class="h3">Prévoir le rendement : en test</h2>
       <p class="hint" style={{ marginTop: 0 }}>Ces classements par rendement futur restent au laboratoire : aucun n'a passé le test,
         ils ne servent à aucune décision dans l'appli (Accueil, Portefeuille, Positions, Marché).</p>
@@ -116,6 +123,7 @@ function Models() {
       {models.loading && !mh ? <Loading /> : !mh ? (
         <div class="note">Modèle {CHOIX.find((c) => c.k === choix)?.label} pas encore entraîné : relance le calcul ci-dessous.</div>
       ) : <HorizonView m={mh} />}
+      </>}
       <Laboratoire />
       <Card title="Relancer">
         <Relance />
@@ -135,8 +143,7 @@ function FiabiliteRisque() {
         <span class={`badge ${f.probant ? "good" : "bad"}`}>{f.probant ? "Probant" : f.connu ? "Non probant" : "Pas encore testé"}</span>{" "}
         {f.probant ? "La volatilité prévue sur 6 mois est affichée dans l'appli et peut servir au portefeuille."
           : "La volatilité prévue n'est affichée nulle part : l'appli utilise la volatilité des 3 dernières années."}</p>
-      {mentionSurvivants() && <p class="hint">Europe : essais européens (indice iShares EURO STOXX), prévision {mentionSurvivants()}.
-        Les autres cartes de cet onglet restent celles des États-Unis.</p>}
+      {mentionSurvivants() && <p class="hint">Europe : essais européens (indice iShares EURO STOXX), prévision {mentionSurvivants()}.</p>}
       {f.connu && (
         <>
           <h3 class="h3">Dernier test ({dateFr(f.date)})</h3>
@@ -179,15 +186,17 @@ function FiabiliteRisque() {
 /** Examen approfondi : épreuves plus dures que le test habituel (règles fixées avant les tests). */
 function ExamenApprofondi() {
   const r = useData(api.examen);
+  const eu = lireMarche() === "eu";
   const par = new Map((r.data ?? []).map((x) => [x.nom, x]));
   if (!par.size) return null;
+  // Dernier résultat de chaque examen du marché affiché, avec sa date (METHODE § 44)
   const ligne = (nom: string, titre: string, ton: (v: string, d: any) => string, detail: (d: any) => any) => {
     const x = par.get(nom);
     if (!x) return null;
     return (
       <li class="ligne-labo">
         <div class="tete"><b>{titre}</b><span class={`badge ${ton(x.verdict, x.diagnostics)}`}>{x.verdict}</span></div>
-        <p class="hint" style={{ marginTop: 4 }}>{detail(x.diagnostics ?? {})}</p>
+        <p class="hint" style={{ marginTop: 4 }}>{detail(x.diagnostics ?? {})} <small class="muted">({dateFr(x.cree_le)})</small></p>
       </li>
     );
   };
@@ -195,7 +204,8 @@ function ExamenApprofondi() {
   return (
     <Card title="Examen approfondi" repliable ouvert={false} id="examen">
       <p class="hint" style={{ marginTop: 0 }}>Des épreuves plus dures que le test habituel, avec des règles de décision fixées
-        avant de lancer les essais (journal : docs/METHODE.md).</p>
+        avant de lancer les essais (journal : docs/METHODE.md).{eu && <> Europe : épreuves européennes, sur les grandes valeurs
+        d'aujourd'hui seulement (survivants).</>}</p>
       <ul class="liste-labo">
         {ligne("examen_references", "Contre les méthodes reconnues", (v) => (v.startsWith("l'IA") ? "good" : "bad"), (d) => <>
           Perte QLIKE (plus bas = mieux) : IA {q(d.qlike?.ia)} · EWMA {q(d.qlike?.ewma)} · GARCH {q(d.qlike?.garch)} · HAR {q(d.qlike?.har)} ·
@@ -204,7 +214,10 @@ function ExamenApprofondi() {
         {ligne("examen_hybride", "Hybride : ordre par l'IA, niveau par HAR", (v) => (v === "publié" ? "good" : "neutral"), (d) => <>
           QLIKE : hybride {q(d.qlike?.hybride)} · HAR {q(d.qlike?.har)} · IA {q(d.qlike?.ia)}. IC : hybride {pct(d.ic?.hybride, 1, false)} contre
           {" "}{pct(d.ic?.vol_3m, 1, false)} pour la volatilité 3 mois (force de la preuve {pct(d.force_ic, 0, false)} du seuil).
-          {d.publie ? " Publié : c'est la prévision utilisée dans l'appli." : " Non retenu : l'appli utilise HAR seul."}</>)}
+          {d.publie ? " Publié : c'est la prévision utilisée dans l'appli." : eu ? " Non retenu : l'appli utilise l'historique sur 3 ans." : " Non retenu : l'appli utilise HAR seul."}</>)}
+        {ligne("examen_ia_contre_har", "L'IA garde-t-elle sa place face à HAR ?", (v) => (v.startsWith("l'IA reste") ? "good" : "neutral"), (d) => <>
+          IC (ordre des titres) : hybride {pct(d.ic_hybride, 1, false)} contre {pct(d.ic_har, 1, false)} pour HAR seul ; l'IA fait mieux
+          {" "}{pct(d.part_dates_gagnantes, 0, false)} des dates testées. Force de la preuve : <b>{pct(d.force, 0, false)}</b> du seuil.</>)}
         {ligne("examen_harx_1m_v2", "Risque du mois à venir (HAR + VIX), confirmé ailleurs ?", (v) => (v === "confirmé" ? "good" : "neutral"), (d) => {
           const m = d.midcaps?.horizons?.["22"], s = d.sp500_reproduction?.horizons?.["22"];
           return <>Sur {d.midcaps?.n_titres ?? "—"} titres jamais utilisés (S&P MidCap 400) : perte QLIKE {q(m?.qlike?.harx)} avec le VIX contre {q(m?.qlike?.har)}
@@ -215,9 +228,16 @@ function ExamenApprofondi() {
         })}
         {ligne("examen_marge", "Marge de sécurité et rythme de révision", (v) => (v.startsWith("limite tenue") ? "good" : "neutral"), (d) => {
           const m = d.marges?.["15"], r1 = d.rythmes?.sharpe_max_1m, r6 = d.rythmes?.sharpe_max_6m;
-          return <>Limite 15 % : marge {num(m?.marge_actuelle, 2)}, tenue {pct(m?.part_respectee_avec_marge, 0, false)} des semestres
-            (sans marge : {pct(m?.part_respectee_sans_marge, 0, false)}). Révision tous les 6 mois : {num(r6?.ordres_par_an, 0)} ordres/an,
-            {" "}{pct(r6?.rendement_net, 1, false)}/an net, contre {num(r1?.ordres_par_an, 0)} ordres et {pct(r1?.rendement_net, 1, false)} chaque mois.</>;
+          // Le badge donne le pire cas de toutes les limites testées : on les montre toutes pour qu'il se lise
+          const parts = Object.entries(d.marges ?? {}).sort(([a], [b]) => Number(a) - Number(b))
+            .map(([k, v]: [string, any]) => `${k} % → ${pct(v?.part_respectee_avec_marge, 0, false)}`).join(" · ");
+          return <>Part des semestres où la limite a été tenue, avec la marge : {parts}. À 15 % : marge {num(m?.marge_actuelle, 2)}
+            {" "}(sans marge : {pct(m?.part_respectee_sans_marge, 0, false)} des semestres). {eu
+              // Europe : rendements du backtest non montrés (survivants seulement, METHODE § 42.3)
+              ? <>Révision tous les 6 mois : {num(r6?.ordres_par_an, 0)} ordres/an, contre {num(r1?.ordres_par_an, 0)} chaque mois. Rendements non
+                montrés : sur les seuls survivants, le passé est flatté.</>
+              : <>Révision tous les 6 mois : {num(r6?.ordres_par_an, 0)} ordres/an,
+            {" "}{pct(r6?.rendement_net, 1, false)}/an net, contre {num(r1?.ordres_par_an, 0)} ordres et {pct(r1?.rendement_net, 1, false)} chaque mois.</>}</>;
         })}
         {ligne("examen_calibration", "Le niveau prévu est-il juste ?", (v) => (v === "calibrée" ? "good" : "neutral"), (d) => <>
           Écart médian prévu / réel : IA {pct(d.ia?.biais_median, 0)} ; HAR {pct(d.har?.biais_median, 0)} ; volatilité 3 mois {pct(d.vol_3m?.biais_median, 0)}.</>)}
@@ -239,6 +259,8 @@ function ExamenApprofondi() {
             {" "}{pct(d.pbo?.pbo, 0, false)}.</>;
         })}
       </ul>
+      {eu && <p class="hint">Les autres épreuves (méthodes reconnues, placebo, crises, autre marché, frais réels…) n'ont été faites
+        qu'aux États-Unis.</p>}
     </Card>
   );
 }
@@ -380,14 +402,21 @@ function Laboratoire() {
   if (!lignes.length) return null;
   // Dernier résultat de chaque variante × horizon (les lots peuvent ne relancer qu'une partie des essais)
   const vus = new Set<string>();
-  const lot = lignes.filter((e) => { const k = `${e.nom}|${e.horizon}`; if (vus.has(k)) return false; vus.add(k); return true; }).reverse();
+  const lot = lignes
+    // Les examens ont leur carte ; ici, leur colonne ic contient autre chose qu'un IC (marge, gain…), sauf l'audit des biais
+    .filter((e) => !sansSuffixe(e.nom).startsWith("examen_") || sansSuffixe(e.nom) === "examen_audit_biais")
+    .filter((e) => { const k = `${e.nom}|${e.horizon}`; if (vus.has(k)) return false; vus.add(k); return true; }).reverse();
+  const nomLabo = (nom: string) => {
+    const base = sansSuffixe(nom);
+    return (NOMS_LABO[base] ?? base) + (base !== nom ? " (Europe)" : "");
+  };
   const n = Math.max(...lot.filter((e) => !e.nom.startsWith("risque") && !e.nom.startsWith("backtest")).map((e) => e.n_essais ?? 0), 0);
   const hz = (h: string) => (h === "1a" ? "1 an" : h === "6m" ? "6 mois" : h === "1m" ? "chaque mois" : h);
   return (
     <Card title="Laboratoire : les essais" repliable ouvert={false} id="labo">
       {lot.map((e) => (
         <div class="ligne-labo">
-          <div class="tete"><b>{NOMS_LABO[e.nom] ?? e.nom}</b>
+          <div class="tete"><b>{nomLabo(e.nom)}</b>
             {e.verdict === "probant" ? <span class="badge good">probant</span> : <small class="muted">{hz(e.horizon)}</small>}</div>
           <div class="chiffres">
             {e.nom.startsWith("backtest")

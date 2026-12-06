@@ -2850,3 +2850,17 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
   - **Limite** : si une écriture a abouti mais que sa réponse s'est perdue, la relance peut enregistrer le même résultat deux fois.
     C'est sans effet, car le dernier fait foi et les deux sont identiques.
 - **Aucun essai ni verdict n'en dépend** : c'est de l'exploitation, pas de la méthode.
+
+## 44. Résultats affichés : le dernier de chaque essai, et l'onglet Risque par marché (06/12/2026 ; affichage, aucun essai)
+- **Défaut** : l'appli lisait les N dernières lignes de la table `experiences` (40 pour les examens, 60 pour le laboratoire).
+  - Chaque re-test mensuel repoussait hors de cette fenêtre les épreuves faites une seule fois.
+  - Au 06/12/2026, la carte « Examen approfondi » n'en montrait plus que 3 sur 10. Ne s'affichaient plus : méthodes reconnues,
+    calibration, crises, placebo, sensibilité, MidCap 400, frais réels (toutes du 19/11/2026).
+  - Les résultats étaient bien en base. Ce qui manquait, c'était leur affichage, donc la preuve visible.
+- **Correction** :
+  - Une vue `derniers_essais` donne la dernière ligne de chaque couple (essai, horizon). Elle respecte les droits de la table
+    (`security_invoker`).
+  - L'appli y lit les examens et le laboratoire, et chaque examen affiché porte sa date.
+- **Par marché** : en Europe, l'onglet « Modèles IA » ne montre que les essais européens.
+  - Les rendements des backtests européens n'y sont pas affichés, pour la même raison que la courbe masquée (survivants, § 42.3).
+  - Aux États-Unis, les essais européens n'apparaissent pas. Détail : docs/UX_2026-12.md § 20.

@@ -124,3 +124,26 @@ describe("fiabilité de la prévision selon le marché", async () => {
     expect(M.cleMarche("fiabilite-vol", "eu")).not.toBe("fiabilite-vol");
   });
 });
+
+// Résultats du laboratoire par marché (METHODE § 44) : essais « …_eu » en Europe, les autres aux États-Unis
+describe("essais du marché affiché", async () => {
+  const A = await import("./api");
+  const lignes = [{ nom: "examen_hybride" }, { nom: "examen_hybride_eu" }, { nom: "risque_volatilite_eu" }, { nom: "examen_audit_biais" },
+    { nom: "examen_europeu" }];   // un nom qui finit par « eu » sans le suffixe reste américain
+  beforeEach(() => stock.clear());
+
+  it("États-Unis : jamais un essai européen", () => {
+    expect(A.duMarche(lignes, "us").map((l) => l.nom)).toEqual(["examen_hybride", "examen_audit_biais", "examen_europeu"]);
+  });
+
+  it("Europe : seulement les essais européens, nommés comme aux États-Unis une fois le suffixe retiré", () => {
+    M.choisirMarche("eu");
+    expect(A.duMarche(lignes).map((l) => A.sansSuffixe(l.nom))).toEqual(["examen_hybride", "risque_volatilite"]);
+    expect(A.sansSuffixe("examen_europeu")).toBe("examen_europeu");
+  });
+
+  it("cache des essais propre à chaque marché", () => {
+    expect(M.cleMarche("examen", "eu")).not.toBe(M.cleMarche("examen", "us"));
+    expect(M.cleMarche("experiences", "eu")).not.toBe(M.cleMarche("experiences", "us"));
+  });
+});
