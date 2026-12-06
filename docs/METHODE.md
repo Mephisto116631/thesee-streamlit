@@ -1563,6 +1563,27 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
     Sinon, elle donne seulement le coût mesuré. Le réglage par défaut ne change pas (il vaut pour les deux marchés).
   - Ce n'est pas un test statistique ; pas de famille Holm.
 
+### 4.46 Vue d'ensemble des deux portefeuilles (protocole écrit le 06/12/2026, AVANT le code ; affichage, aucun essai)
+
+- **Constat** : l'utilisateur a deux portefeuilles, États-Unis sur le compte-titres et Europe sur le PEA. L'appli ne montre jamais leur
+  total, la part de chacun ni le risque de l'ensemble.
+- **Règles de construction** (affichage seulement : chaque portefeuille reste calculé seul, sur son compte ; aucune optimisation
+  commune) :
+  1. Montants : l'objectif de chaque marché (a = part des États-Unis, b = part de l'Europe dans le total).
+  2. **Risque de l'ensemble, en euros** : σ² = a² σ²_US€ + b² σ²_EU + 2 a b ρ σ_US€ σ_EU.
+     - σ_US€ : risque du portefeuille américain vu d'euros (§ 4.43) ; σ_EU : risque du portefeuille européen.
+     - Les deux comptent leur poche sans risque.
+  3. **ρ** : corrélation des rentabilités **hebdomadaires** (du vendredi au vendredi) entre SPY en euros et l'indice européen
+     (EXSI.DE), dividendes compris, sur les 3 dernières années (156 semaines). Le serveur la publie avec le portefeuille européen.
+     - Hebdomadaire, parce que les deux bourses ferment à 5 h 30 d'écart : la corrélation quotidienne serait sous-estimée.
+     - Limite : ce sont les indices, pas les deux portefeuilles. Des portefeuilles calmes peuvent être un peu moins liés.
+  4. **Rentabilité de l'ensemble** (hypothèse) : a μ_US€ + b μ_EU, avec la rentabilité vue d'euros pour les États-Unis (§ 4.43).
+  5. **Part exposée au dollar** : a × part en actions du portefeuille américain.
+  6. Chaque portefeuille est résumé sur le téléphone quand il est calculé (montant, risque et rentabilité en euros, part en actions,
+     date). La vue d'ensemble n'apparaît que si les deux résumés existent, et elle donne leur date.
+- **Gain de diversification affiché** : σ comparé à a σ_US€ + b σ_EU (ce que serait le risque si les deux marchés montaient et
+  baissaient toujours ensemble).
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
