@@ -47,6 +47,26 @@ function ChampTaux({ p }: { p: Parametres }) {
   );
 }
 
+/** Ce que coûte l'impôt des révisions sur le compte-titres, mesuré par le laboratoire (METHODE § 4.45). */
+function AideFiscaleRevision() {
+  const ex = useData(api.examenFiscal);
+  const d = ex.data?.decision;
+  if (!d || d.ecart_moyen == null) return null;
+  const cas = Object.values(ex.data?.cas ?? {}) as Record<string, { frein_fiscal?: number | null }>[];
+  const frein = (m: string) => {
+    const v = cas.map((c) => c[m]?.frein_fiscal).filter((x): x is number => x != null);
+    return v.length ? v.reduce((a, x) => a + x, 0) / v.length : null;
+  };
+  const f6 = frein("6"), f12 = frein("12");
+  return (
+    <small>Sur le compte-titres, avec la flat tax (backtest depuis {String(ex.data?.debut ?? "").slice(0, 4)}) : l'impôt coûte environ
+      {" "}{pct(f6, 1, false)} par an avec une révision tous les 6 mois, {pct(f12, 1, false)} tous les ans. Après impôt, la révision
+      annuelle fait {pct(d.ecart_moyen, 2)} par an par rapport à la semestrielle (moyenne de 4 cas).
+      {d.annuel_conseille ? <> <b>Pour le compte-titres, la révision annuelle est conseillée.</b></> : null}
+      {" "}Le PEA n'est pas concerné.</small>
+  );
+}
+
 function Champ({ label, aide, k, p, pctAff = true, min, max, pas, decimales = 2 }: {
   label: string; aide: string; k: keyof Parametres; p: Parametres; pctAff?: boolean;
   min: number; max: number; pas: number; decimales?: number;
@@ -239,8 +259,11 @@ export function Settings() {
           </div>
           <small>Le portefeuille conseillé ne change qu'à ces dates (janvier, et juillet si 6 mois). Suivre chaque mois la
             recommandation du jour coûtait environ 180 ordres par an, soit 3 à 5 points de rendement en frais (backtest 2006-2026).</small>
+          <AideFiscaleRevision />
         </div>
         <RappelsRevision rythme={p.rythmeRevision ?? 6} />
+        <Champ p={p} k="flatTax" label="Flat tax sur les plus-values (compte-titres)" min={0} max={60} pas={0.1} decimales={1}
+          aide="Impôt sur les ventes en gain du compte-titres : 31,4 % en 2026 (12,8 % d'impôt sur le revenu + 18,6 % de prélèvements sociaux). Sert à estimer l'impôt d'un rééquilibrage (onglet Positions). Le PEA n'est pas concerné tant que tu ne retires rien." />
       </Card>
 
       <Card title="Quand un indicateur est-il bon ou mauvais ?" repliable ouvert={false}>

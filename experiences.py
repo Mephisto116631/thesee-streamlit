@@ -125,6 +125,9 @@ EXPERIENCES_EXAMEN = {
     # Examen du 06/12/2026 (docs/METHODE.md § 4.44) : protocole écrit avant le code ; mesure, aucune décision
     "examen_suivi": "Suivi réel depuis la révision : l'écart du portefeuille gardé tel quel à l'attendu vu l'indice tombe-t-il "
                     "dans la zone à 90 % ? (1, 3, 6 mois ; sharpe_max, risque_12, risque_15)",
+    # Examen du 06/12/2026 (docs/METHODE.md § 4.45) : protocole écrit avant le code
+    "examen_fiscal": "Compte-titres : rentabilité après flat tax (31,4 %) des révisions tous les mois, 6 mois et 12 mois ; "
+                     "la révision annuelle fait-elle 0,25 point par an de mieux dans les 4 cas ?",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
     "examen_ia_informee": "IA plus informée (+ volatilités 1 jour, 1 semaine, 1 mois, part baissière) contre l'IA actuelle sur l'ordre des titres, placebo (§ 4.24)",
     "examen_har_protege": "HAR relatif protégé en crise (le plus élevé du relatif et de HAR quand v22 > 2 × risque habituel) contre HAR (§ 4.25)",
@@ -690,6 +693,49 @@ def _examen_suivi(ctx: Contexte, nom: str):
     _inserer(ctx.cli, ctx.lot, nom, f"zone tenue {texte} à 1, 3 et 6 mois (attendu 90 %)", c, ic=m.get("63"), n_essais=0)
 
 
+TAUX_FLAT_TAX = 0.314          # 12,8 % d'impôt + 18,6 % de prélèvements sociaux (2026), METHODE § 4.45
+GAIN_ANNUEL_FISCAL = 0.0025    # 0,25 point par an
+
+
+def decision_fiscale(cas: dict) -> dict:
+    """Règle du § 4.45 : la révision annuelle fait-elle au moins 0,25 point par an de mieux après impôt que la semestrielle
+    dans les 4 cas (2 sources × 2 portefeuilles) ?"""
+    ecarts = {}
+    for k, v in cas.items():
+        a, b = (v.get("12") or {}).get("rendement_apres_impot"), (v.get("6") or {}).get("rendement_apres_impot")
+        ecarts[k] = a - b if a is not None and b is not None else None
+    connus = [e for e in ecarts.values() if e is not None]
+    annuel = len(connus) == len(cas) == 4 and all(e >= GAIN_ANNUEL_FISCAL for e in connus)
+    return {"annuel_conseille": annuel, "ecarts_12_moins_6": ecarts,
+            "ecart_moyen": float(np.mean(connus)) if connus else None,
+            "texte": ("révision annuelle conseillée pour le compte-titres" if annuel
+                      else "pas d'écart suffisant dans les 4 cas : seul le coût mesuré est donné")}
+
+
+def _examen_fiscal(ctx: Contexte, nom: str):
+    """METHODE § 4.45 : le compte-titres rejoué avec la flat tax, révision tous les mois, 6 mois, 12 mois. Aucun essai compté."""
+    pfs = {"sharpe_max": None, "risque_15": 0.15}
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut="2006-01-01", base="sp500", variantes=["hist_3a", "hybride"],
+                      secteurs=ctx.secteurs, portefeuilles=pfs, garder_poids=True)
+    px = mh.cours_ajustes(ctx.raw)
+    cas = {}
+    for src in ("hist_3a", "hybride"):
+        for nom_pf in pfs:
+            cas[f"{src}_{nom_pf}"] = {}
+            for m in (1, 6, 12):
+                avant = bt.backtest_reel(res, px, nom_pf, src, revision_mois=m)
+                apres = bt.backtest_reel(res, px, nom_pf, src, revision_mois=m, impot=TAUX_FLAT_TAX)
+                net, ai = avant.get("rendement_net"), apres.get("rendement_apres_impot")
+                cas[f"{src}_{nom_pf}"][str(m)] = {
+                    "rendement_net": net, "rendement_apres_impot": ai,
+                    "frein_fiscal": net - ai if net is not None and ai is not None else None,
+                    "impot_en_route_par_an": apres.get("impot_en_route_par_an"), "impot_final": apres.get("impot_final"),
+                    "ordres_par_an": avant.get("ordres_par_an"), "annees": avant.get("annees")}
+    d = decision_fiscale(cas)
+    c = {"decision": d, "cas": cas, "taux": TAUX_FLAT_TAX, "debut": str(pd.Timestamp(res["date"].min()).date())}
+    _inserer(ctx.cli, ctx.lot, nom, d["texte"], c, ic=d["ecart_moyen"], n_essais=0)
+
+
 def _examen_backtest_reel(ctx: Contexte, nom: str):
     cli, lot, raw, compo, secteurs = ctx.cli, ctx.lot, ctx.raw, ctx.compo, ctx.secteurs
     tous = {**bt.PORTEFEUILLES, **bt.PORTEFEUILLES_RISQUE}
@@ -814,6 +860,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_marge_verif": (_examen_marge_verif, False),
     "examen_change": (_examen_change, False),
     "examen_suivi": (_examen_suivi, False),
+    "examen_fiscal": (_examen_fiscal, False),
     "examen_audit_biais": (_examen_audit_biais, True),
     "examen_har_relatif": (_examen_har_relatif, True),
     "examen_ia_informee": (_examen_ia_informee, True),

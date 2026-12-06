@@ -15,6 +15,7 @@ export interface Parametres extends HypothesesModele {
   confiance: number;      // part des scénarios dans la fourchette affichée (0.8 / 0.9 / 0.95)
   seuilReequilibrage: number; // rééquilibrer si une ligne dépasse ce poids
   rythmeRevision: 6 | 12;     // le portefeuille conseillé n'est révisé que tous les 6 ou 12 mois
+  flatTax: number;            // impôt des plus-values sur le compte-titres (docs/METHODE.md § 4.45)
   // Taux sans risque : suivre celui publié par le serveur (bons du Trésor US à 3 mois, docs/METHODE.md § 2.1),
   // ou garder la valeur saisie par l'utilisateur
   tauxSansRisqueAuto: boolean;
@@ -43,6 +44,7 @@ export const PARAMETRES_DEFAUT: Parametres = {
   confiance: 0.9,
   seuilReequilibrage: 0.25,
   rythmeRevision: 6,
+  flatTax: 0.314,
   sourceVol: "historique",
   tauxSansRisqueAuto: true,
   pocheSansRisque: true,

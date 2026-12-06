@@ -2552,3 +2552,23 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
 - **Passer le calcul en euros n'y change presque rien** (39 % au mieux). La difficulté n'est pas la monnaie : même en dollars, la
   limite n'atteint pas 70 % (§ 25). Avec 12 lignes au plus, le risque réel varie bien plus que prévu.
 - **Dans l'appli** : la bulle « Vu d'euros » donne ce résultat. La « Fiabilité du risque » reste mesurée en dollars, comme éprouvée.
+
+## 40. Résultat de la vérification de la zone du suivi réel (§ 4.44 ; lot du 06/12/2026 13:52 UTC, run n° 47657405587, PR #70)
+
+### 40.1 Part des écarts réels dans la zone habituelle (attendu : 90 %), 257 dates de 2006 à 2026, variante IA + HAR
+| Portefeuille | 1 mois | 3 mois | 6 mois | Demi-largeur médiane de la zone (1 / 3 / 6 mois) |
+|---|---|---|---|---|
+| sharpe_max | 95 % | 95 % | 93 % | 9,0 / 15,5 / 22,0 points |
+| risque_12 | 94 % | 93 % | 91 % | 5,7 / 9,8 / 13,9 points |
+| risque_15 | 95 % | 94 % | 92 % | 5,8 / 10,1 / 14,2 points |
+| **Moyenne** | **95 %** | **94 %** | **92 %** | |
+
+- Hors de la zone, le portefeuille est plus souvent **au-dessus** qu'en dessous (à 6 mois : 7 % au-dessus, 1 % en dessous en
+  moyenne). Une part vient du taux sans risque pris à 0 dans l'examen : pour un bêta inférieur à 1, il abaisse un peu l'attendu.
+
+### 40.2 Lecture
+- **La zone tient, avec un peu de marge** : elle contient un peu plus que les 90 % annoncés. Le risque propre mesuré sur 3 ans
+  surestime légèrement l'écart à venir. L'appli affiche la part mesurée (« 95 % des fois » à 1 mois), sans corriger la zone.
+- **La zone est large** : à 1 mois, un écart de ±6 points avec l'attendu reste habituel pour un portefeuille « limite 12 % ». Quelques
+  semaines d'écart avec l'indice ne disent donc presque rien de la méthode, ce que la carte rappelle.
+- Aucune décision n'était attachée à cet examen (§ 4.44).
