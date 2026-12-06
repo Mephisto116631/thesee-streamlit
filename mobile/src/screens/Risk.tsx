@@ -1,7 +1,7 @@
 import { useCallback, useState } from "preact/hooks";
 import { api, sansSuffixe, type ModelRun } from "../api";
-import { BarreSeuil, textePreuve, Card, ChartBox, cssVar, Details, HelpButton, Loading, OfflineNote, RangeBar, Stat, toneOf, useData, ZoneBadge } from "../components";
-import { corr, dateFr, ilYA, num, pb, pct, signClass } from "../format";
+import { BarreSeuil, textePreuve, Card, ChartBox, cssVar, Details, HelpButton, Info, Loading, OfflineNote, RangeBar, Stat, toneOf, useData, ZoneBadge } from "../components";
+import { corr, dateFr, ilYA, moisAn, num, pb, pct, signClass } from "../format";
 import { Relance } from "./Relance";
 import { isIG } from "./Stock";
 import { mentionSurvivants, periodeTest, useFiabiliteVol } from "../fiabilite";
@@ -14,7 +14,8 @@ export function Risk({ tab, go }: { tab: "credit" | "ia"; go: (h: string) => voi
         <div><h1>{tab === "credit" ? "Le marché est-il nerveux ?" : "Les modèles IA sont-ils fiables ?"}</h1></div>
         <HelpButton keys={tab === "credit" ? ["spread_pct", "z_score", "spread_hy", "spread_ig", "rating_sp"] : ["volatilite_prevue", "har", "ic", "qlike", "force_preuve", "walk_forward", "placebo", "pbo"]}
           intro={tab === "credit"
-            ? <p>Le <b>spread de crédit</b> est le surcoût annuel que paient les entreprises pour emprunter par rapport à l'État américain.
+            ? <p>Le <b>spread de crédit</b> est le surcoût annuel que paient les entreprises pour emprunter par rapport à
+              {lireMarche() === "eu" ? " leur État (zone euro)" : " l'État américain"}.
               Il monte quand les investisseurs ont peur. High Yield = entreprises fragiles (notes BB+ et moins) ; Investment Grade = solides (BBB- et plus).</p>
             : <p>Les modèles classent les titres selon leur performance attendue (rendement) ou leur risque à venir. Chacun est testé
               sur des années qu'il n'a jamais vues ; un résultat n'est jugé fiable que s'il dépasse un seuil qui tient compte du hasard.</p>} />
@@ -29,45 +30,55 @@ export function Risk({ tab, go }: { tab: "credit" | "ia"; go: (h: string) => voi
 }
 
 function Credit({ go }: { go: (h: string) => void }) {
-  const ov = useData(() => api.overview("us"));
+  const eu = lireMarche() === "eu";
+  // Europe (METHODE § 4.50) : High Yield de la zone euro (vue d'ensemble id 2) ; VIX américain ; pas de Z-Score
+  const ov = useData(() => api.overview(eu ? "eu" : "us"));
   const sp = useData(api.spreads);
   const snap = useData(() => api.snapshot("us"));
   const o = ov.data;
 
   const cfg = useCallback(() => {
-    const hy = (sp.data ?? []).filter((p) => p.serie_id === "BAMLH0A0HYM2");
-    const igMap = new Map((sp.data ?? []).filter((p) => p.serie_id === "BAMLC0A0CM").map((p) => [p.date, p.valeur]));
+    // États-Unis : High Yield et Investment Grade ; Europe : High Yield zone euro, avec le High Yield américain en comparaison
+    const [base, autre, nomBase, nomAutre] = eu
+      ? ["BAMLHE00EHYIOAS", "BAMLH0A0HYM2", "High Yield zone euro (%)", "High Yield États-Unis (%)"]
+      : ["BAMLH0A0HYM2", "BAMLC0A0CM", "High Yield (%)", "Investment Grade (%)"];
+    const hy = (sp.data ?? []).filter((p) => p.serie_id === base);
+    const igMap = new Map((sp.data ?? []).filter((p) => p.serie_id === autre).map((p) => [p.date, p.valeur]));
     return {
       type: "line",
       data: {
         labels: hy.map((p) => dateFr(p.date)),
         datasets: [
-          { label: "High Yield (%)", data: hy.map((p) => p.valeur), borderColor: cssVar("--down"), borderWidth: 1.5, pointRadius: 0 },
-          { label: "Investment Grade (%)", data: hy.map((p) => igMap.get(p.date) ?? NaN), borderColor: cssVar("--info"), borderWidth: 1.5, pointRadius: 0 },
+          { label: nomBase, data: hy.map((p) => p.valeur), borderColor: cssVar("--down"), borderWidth: 1.5, pointRadius: 0 },
+          { label: nomAutre, data: hy.map((p) => igMap.get(p.date) ?? NaN), borderColor: cssVar(eu ? "--muted" : "--info"), borderWidth: 1.5, pointRadius: 0 },
         ],
       },
       options: { plugins: { legend: { position: "bottom" } } },
     };
-  }, [sp.data]);
+  }, [sp.data, eu]);
+  const depuis = o?.credit_depuis ? `depuis ${moisAn(o.credit_depuis)}` : "sur la période disponible";
 
   const z = (snap.data ?? []).filter((s) => s.z_score !== null || s.rating_sp).sort((a, b) => (a.z_score ?? 99) - (b.z_score ?? 99));
 
   return (
     <>
       <OfflineNote res={ov.res} />
-      {lireMarche() === "eu" && <p class="note">Données <b>américaines</b> : coût d'emprunt des entreprises américaines, VIX du S&P 500,
-        Z-Score des titres américains. Le VIX sert aussi d'« humeur du marché » en Europe.</p>}
+      {eu && <p class="note">{o && o.hy_spread_bp == null ? <>Crédit de la zone euro indisponible pour l'instant (FRED n'a rien servi). </> : null}
+        Le VIX est <b>américain</b> (la volatilité attendue européenne, le VSTOXX, n'est pas disponible gratuitement). Le Z-Score n'est
+        calculé que pour les titres américains : il n'apparaît pas en Europe.</p>}
       {o && (<>
-        <Card title="Combien coûte d'emprunter pour les entreprises ?">
+        {o.hy_spread_bp != null && <Card title={eu ? "Combien coûte d'emprunter pour les entreprises de la zone euro ?" : "Combien coûte d'emprunter pour les entreprises ?"}>
           <div class="stats">
-            <Stat label="High Yield" value={pb(o.hy_spread_bp)} sub={`fourchette 10 ans ${pb(o.hy_min_10y)} – ${pb(o.hy_max_10y)}`} />
-            <Stat label="Investment Grade" value={pb(o.ig_spread_bp)} sub={`fourchette 10 ans ${pb(o.ig_min_10y)} – ${pb(o.ig_max_10y)}`} />
+            <Stat label={eu ? "High Yield zone euro" : "High Yield"} value={pb(o.hy_spread_bp)} sub={`fourchette ${depuis} ${pb(o.hy_min_10y)} – ${pb(o.hy_max_10y)}`} />
+            {!eu && <Stat label="Investment Grade" value={pb(o.ig_spread_bp)} sub={`fourchette ${depuis} ${pb(o.ig_min_10y)} – ${pb(o.ig_max_10y)}`} />}
           </div>
-          <RangeBar k="spread_pct" v={o.hy_pct_10y} median={50} medianLabel="médiane 10 ans" />
-          <p class="hint">Le curseur place le spread High Yield d'aujourd'hui parmi les 10 dernières années : à {Math.round(o.hy_pct_10y ?? 0)} %,
-            il est plus élevé que {Math.round(o.hy_pct_10y ?? 0)} % des jours. Au-dessus de 75 %, le crédit est tendu ; sous 25 %, il est détendu.</p>
-        </Card>
-        <Card title="Volatilité attendue (VIX)">
+          <RangeBar k="spread_pct" v={o.hy_pct_10y} median={50} medianLabel={`médiane ${depuis}`} />
+          <p class="hint">Le curseur place le spread High Yield d'aujourd'hui parmi tous les jours {depuis} : à {Math.round(o.hy_pct_10y ?? 0)} %,
+            il est plus élevé que {Math.round(o.hy_pct_10y ?? 0)} % des jours. Au-dessus de 75 %, le crédit est tendu ; sous 25 %, il est détendu.
+            <Info>FRED ne fournit qu'environ 3 ans de ces indices ICE BofA. La période s'allonge chaque jour (jusqu'à 10 ans). Sur une
+              période courte et plutôt calme, un spread ordinaire peut paraître élevé.{eu ? " Zone euro : obligations d'entreprises notées spéculatives, en euros, par rapport aux emprunts d'État de la zone euro (ICE BofA Euro High Yield)." : ""}</Info></p>
+        </Card>}
+        <Card title={eu ? "Volatilité attendue (VIX, États-Unis)" : "Volatilité attendue (VIX)"}>
           <RangeBar k="vix" v={o.vix} />
           <p class="hint">Le VIX est la volatilité annuelle que le marché des options anticipe pour le S&P 500 sur le prochain mois
             (« indice de la peur »). Sous 15 % : calme ; au-dessus de 25 % : stress.</p>
@@ -76,7 +87,7 @@ function Credit({ go }: { go: (h: string) => void }) {
       <Card title="Comment le crédit a-t-il évolué sur 3 ans ?" repliable ouvert={false}>
         {sp.loading && !sp.data?.length ? <Loading /> : sp.data?.length ? <ChartBox config={cfg} height={230} label="Spreads de crédit High Yield et Investment Grade sur 3 ans" /> : <p class="hint">Pas de données FRED (clé FRED_API_KEY absente du cron ?).</p>}
       </Card>
-      <Card title="Quelles entreprises sont fragiles ?" repliable ouvert={false}>
+      {!eu && <Card title="Quelles entreprises sont fragiles ?" repliable ouvert={false}>
         {!z.length ? <p class="hint">Aucun Z-Score publié.</p> : (
           <table class="table">
             <thead><tr><th>Titre</th><th>Z-Score</th><th>Note S&P</th></tr></thead>
@@ -91,7 +102,7 @@ function Credit({ go }: { go: (h: string) => void }) {
         )}
         <p class="hint">Le Z-Score d'Altman combine 5 ratios du bilan pour estimer le risque de faillite : au-dessus de 2,99 sain,
           de 1,81 à 2,99 zone grise, sous 1,81 détresse. Peu pertinent pour les banques (JPM, V, MA).</p>
-      </Card>
+      </Card>}
     </>
   );
 }

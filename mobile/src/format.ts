@@ -22,6 +22,12 @@ export function dateFr(iso: string | null | undefined, avecHeure = false): strin
     : { day: "numeric", month: "short", year: "numeric" });
 }
 
+/** « juil. 2023 » : mois et année d'une date ISO (« — » si absente). */
+export function moisAn(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleDateString("fr-FR", { month: "short", year: "numeric" });
+}
+
 export function ilYA(iso: string | null | undefined): string {
   if (!iso) return "jamais";
   const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);

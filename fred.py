@@ -10,6 +10,7 @@ import db
 
 SERIE_HY = "BAMLH0A0HYM2"  # ICE BofA US High Yield Index Option-Adjusted Spread
 SERIE_IG = "BAMLC0A0CM"    # ICE BofA US Corporate Index Option-Adjusted Spread (proxy IG)
+SERIE_HY_EU = "BAMLHE00EHYIOAS"  # ICE BofA Euro High Yield Index Option-Adjusted Spread (METHODE § 4.50)
 SERIE_TAUX_3M = "DGS3MO"   # Bons du Trésor US à 3 mois, marché secondaire (% par an) : taux sans risque
 
 FRED_API_KEY = db._get_secret("FRED_API_KEY")
@@ -90,6 +91,14 @@ def get_spreads_hy_ig() -> dict:
     ig_actuel = df_ig["valeur"].iloc[-1] * 100 if not df_ig.empty else None
 
     return {"hy": df_hy, "ig": df_ig, "hy_actuel": hy_actuel, "ig_actuel": ig_actuel}
+
+
+def spread_europe() -> pd.DataFrame:
+    """High Yield de la zone euro (§ 4.50) : synchronisé comme les séries américaines ; vide sans clé FRED ou si la série
+    est refusée (l'appelant avertit)."""
+    if not FRED_API_KEY:
+        return pd.DataFrame()
+    return sync_credit_spread(SERIE_HY_EU)
 
 
 TAUX_MIN, TAUX_MAX = -0.01, 0.20     # bornes de plausibilité (docs/METHODE.md § 2.1)
