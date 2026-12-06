@@ -2802,3 +2802,51 @@ sorties. L'indice est EXSI.DE et le taux sans risque de 2 %.
 - Momentum : 52,8 % [49,5-56,1] quand il est favorable. Tendance : 52,5 % [49,4-55,6]. Calme : 50,3 % [46,4-54,2].
 - **Aucun signal n'est différent du hasard**, comme aux États-Unis (§ 37). Le faisceau est affiché en Europe avec cette mention.
 
+
+## 43. Volatilité prévue en Europe en service, et re-test mensuel rendu robuste (06/12/2026 ; § 4.49)
+
+### 43.1 Premier passage (synchronisation du 06/12/2026, 17 h UTC, PR #75 et #76)
+- **Conditions du § 4.47 au dernier re-test** :
+  - `risque_volatilite_eu` à 6 mois est probant (t 4,77 > Holm 2,44) ;
+  - `examen_hybride_eu` est « publié » ;
+  - `examen_ia_contre_har_eu` donne « l'IA reste ».
+  - Source publiée : **IA + HAR**.
+- **Publication** :
+  - 237 des 256 titres européens ont une prévision dans `titres_snapshot_eu`. Les autres n'ont pas l'historique nécessaire et
+    gardent la volatilité sur 3 ans.
+  - Médiane prévue : **28,6 %**, contre 24,9 % sur 3 ans pour les mêmes titres. Les niveaux HAR sont plus hauts que l'historique,
+    comme aux États-Unis (biais de +27 % mesuré au § 8), ce qui va dans le sens de la prudence.
+- **Révision du 3 décembre complétée une fois** (amendement du § 4.49) : 235 des 252 titres de l'univers ont reçu la prévision.
+  La révision américaine du 19/11/2026, qui avait déjà la sienne, n'a pas été touchée.
+- **Suivi réel** : 237 prévisions enregistrées au 04/12/2026 dans `suivi_volatilite_eu`. Premier bilan possible le **31/05/2027**
+  (`model_runs` « risque_volatilite_reel_eu », « en attente »).
+- **Dans l'appli** (vérifié sur téléphone simulé, données réelles) :
+  - le choix « Historique 3 ans | Prévision IA + HAR » est actif en Europe ;
+  - avec la limite de risque de 15 %, l'appli vise 9,7 %, et la limite a été tenue 68 % des semestres au backtest européen
+    depuis 2011 (marge la plus prudente des deux laboratoires, § 42) ;
+  - la mention « survivants seulement » apparaît aux trois endroits prévus ;
+  - aux États-Unis, rien n'a changé, sauf la période de test, désormais lue dans l'essai (« 2012-2026 » au lieu du « 2013-2026 »
+    figé, la première date de test étant le 16/10/2012).
+
+### 43.2 Re-test sur la PR #75 : la liste mêlée États-Unis + Europe fonctionne
+Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. Les verdicts sont reproduits.
+
+| Essai | États-Unis | Europe |
+|---|---|---|
+| IA de volatilité à 6 mois | probant (t 7,35 > Holm 2,97) | probant (t 4,77 > Holm 2,44) |
+| Examen de l'hybride | publié | publié |
+| IA contre HAR | l'IA reste (t 6,75 > 2,72) | l'IA reste (t 3,97 > 2,87) |
+
+### 43.3 Incident : le re-test mensuel de décembre perdu sur une panne réseau
+- **Constat** : le re-test programmé (lancé par GitHub le 03/12/2026 à 03 h 47 UTC, run n° 47030335432) a échoué en 3 minutes.
+  - La toute première lecture de la base a dépassé son délai (« The handshake operation timed out »).
+  - Aucun essai n'a tourné, et rien ne relançait avant le mois suivant.
+  - Les verdicts américains sont restés à jour, mais seulement parce que le re-test a été relancé à la main le 4 décembre.
+- **Correction** (`db.avec_relances`) : après une panne réseau passagère, une lecture ou une écriture est relancée jusqu'à 4 fois.
+  - Les attentes sont de 20, 40 puis 80 secondes.
+  - Les autres erreurs remontent tout de suite.
+  - La correction s'applique aux lectures paginées et aux écritures de la synchronisation, à la première lecture du laboratoire
+    et à l'enregistrement de chaque résultat. Un résultat calculé en 30 minutes ne se perd donc plus sur une coupure.
+  - **Limite** : si une écriture a abouti mais que sa réponse s'est perdue, la relance peut enregistrer le même résultat deux fois.
+    C'est sans effet, car le dernier fait foi et les deux sont identiques.
+- **Aucun essai ni verdict n'en dépend** : c'est de l'exploitation, pas de la méthode.

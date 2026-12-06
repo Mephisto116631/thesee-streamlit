@@ -251,7 +251,8 @@ def _ecrire(cli, ligne: dict):
     diag = ligne.get("diagnostics")
     diag = dict(diag) if isinstance(diag, dict) else ({"valeur": diag} if diag is not None else {})
     diag["versions"] = versions_bibliotheques()
-    return cli.table("experiences").insert(_clean({**ligne, "diagnostics": diag})).execute()
+    ligne = _clean({**ligne, "diagnostics": diag})
+    return db.avec_relances(lambda: cli.table("experiences").insert(ligne).execute())   # un résultat calculé ne se perd pas
 
 
 def _inserer(cli, lot: str, nom: str, verdict: str, diag: dict, ic=None, t=None, seuil=None, n_essais=1):
@@ -1189,7 +1190,7 @@ def main(noms: list[str]):
     t0 = time.time()
     cli = db.get_client()
     lot = pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%d %H:%M")
-    deja = cli.table("experiences").select("nom,horizon").execute().data or []
+    deja = db.avec_relances(lambda: cli.table("experiences").select("nom,horizon").execute()).data or []   # § 43
     echecs = []
 
     # Laboratoire européen (§ 4.47) : son propre chargement (titres de la zone euro, EXSI.DE), puis le reste comme avant
