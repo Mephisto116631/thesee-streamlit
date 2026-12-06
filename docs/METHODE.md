@@ -1563,6 +1563,27 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
     Sinon, elle donne seulement le coût mesuré. Le réglage par défaut ne change pas (il vaut pour les deux marchés).
   - Ce n'est pas un test statistique ; pas de famille Holm.
 
+### 4.46 Vue d'ensemble des deux portefeuilles (protocole écrit le 06/12/2026, AVANT le code ; affichage, aucun essai)
+
+- **Constat** : l'utilisateur a deux portefeuilles, États-Unis sur le compte-titres et Europe sur le PEA. L'appli ne montre jamais leur
+  total, la part de chacun ni le risque de l'ensemble.
+- **Règles de construction** (affichage seulement : chaque portefeuille reste calculé seul, sur son compte ; aucune optimisation
+  commune) :
+  1. Montants : l'objectif de chaque marché (a = part des États-Unis, b = part de l'Europe dans le total).
+  2. **Risque de l'ensemble, en euros** : σ² = a² σ²_US€ + b² σ²_EU + 2 a b ρ σ_US€ σ_EU.
+     - σ_US€ : risque du portefeuille américain vu d'euros (§ 4.43) ; σ_EU : risque du portefeuille européen.
+     - Les deux comptent leur poche sans risque.
+  3. **ρ** : corrélation des rentabilités **hebdomadaires** (du vendredi au vendredi) entre SPY en euros et l'indice européen
+     (EXSI.DE), dividendes compris, sur les 3 dernières années (156 semaines). Le serveur la publie avec le portefeuille européen.
+     - Hebdomadaire, parce que les deux bourses ferment à 5 h 30 d'écart : la corrélation quotidienne serait sous-estimée.
+     - Limite : ce sont les indices, pas les deux portefeuilles. Des portefeuilles calmes peuvent être un peu moins liés.
+  4. **Rentabilité de l'ensemble** (hypothèse) : a μ_US€ + b μ_EU, avec la rentabilité vue d'euros pour les États-Unis (§ 4.43).
+  5. **Part exposée au dollar** : a × part en actions du portefeuille américain.
+  6. Chaque portefeuille est résumé sur le téléphone quand il est calculé (montant, risque et rentabilité en euros, part en actions,
+     date). La vue d'ensemble n'apparaît que si les deux résumés existent, et elle donne leur date.
+- **Gain de diversification affiché** : σ comparé à a σ_US€ + b σ_EU (ce que serait le risque si les deux marchés montaient et
+  baissaient toujours ensemble).
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
@@ -2572,3 +2593,50 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
 - **La zone est large** : à 1 mois, un écart de ±6 points avec l'attendu reste habituel pour un portefeuille « limite 12 % ». Quelques
   semaines d'écart avec l'indice ne disent donc presque rien de la méthode, ce que la carte rappelle.
 - Aucune décision n'était attachée à cet examen (§ 4.44).
+
+## 41. Résultat de l'examen fiscal du compte-titres (§ 4.45 ; lot du 06/12/2026 14:21 UTC, run n° 47659355121, PR #71)
+
+### 41.1 Rentabilité annuelle avant et après la flat tax de 31,4 % (composition historique du S&P 500, 2006-2026, 20,4 ans, en dollars)
+| Cas | Révision | Avant impôt | Après impôt (tout vendu à la fin) | Coût de l'impôt | Ordres par an |
+|---|---|---|---|---|---|
+| historique 3 ans, `risque_15` | 1 mois | 7,5 % | 4,0 % | 3,5 points | 170 |
+| | 6 mois | 10,7 % | 7,6 % | 3,1 points | 34 |
+| | 12 mois | 11,0 % | 8,0 % | 3,0 points | 19 |
+| IA + HAR, `risque_15` | 1 mois | 10,5 % | 6,3 % | 4,2 points | 178 |
+| | 6 mois | 13,5 % | 9,4 % | 4,1 points | 34 |
+| | 12 mois | 11,0 % | 8,1 % | 2,9 points | 20 |
+| historique 3 ans, `sharpe_max` | 1 mois | 7,3 % | 3,8 % | 3,4 points | 177 |
+| | 6 mois | 10,4 % | 7,5 % | 2,9 points | 36 |
+| | 12 mois | 13,3 % | 9,7 % | 3,7 points | 23 |
+| IA + HAR, `sharpe_max` | 1 mois | 9,2 % | 5,4 % | 3,8 points | 163 |
+| | 6 mois | 14,9 % | 10,5 % | 4,4 points | 38 |
+| | 12 mois | 14,0 % | 10,1 % | 3,9 points | 26 |
+
+- Coût moyen de l'impôt : **3,7 points par an** (révision mensuelle), **3,6** (6 mois), **3,4** (12 mois). Cela représente environ
+  30 % de la rentabilité avant impôt avec une révision à 6 ou 12 mois, et plus de 40 % avec une révision mensuelle.
+
+### 41.2 Décision (règle du § 4.45)
+- **Écart après impôt, révision annuelle moins semestrielle** :
+  - +0,43 point (historique, `risque_15`) ;
+  - −1,36 (IA + HAR, `risque_15`) ;
+  - +2,17 (historique, `sharpe_max`) ;
+  - −0,32 (IA + HAR, `sharpe_max`).
+  - Moyenne : +0,23 point.
+- La règle demandait au moins +0,25 point **dans les 4 cas** : **non**. Le réglage par défaut (6 mois) ne change pas. L'aide du réglage
+  « Révision du portefeuille conseillé » donne seulement le coût mesuré.
+
+### 41.3 Lecture
+- **L'écart entre 6 et 12 mois vient surtout du marché, pas de l'impôt.** Avant impôt, les deux rythmes diffèrent déjà de −2,5 à
+  +3,0 points, selon les dates où tombent les révisions. Le coût de l'impôt seul n'est que de 0,23 point par an plus bas avec la
+  révision annuelle, en moyenne. Le sens varie d'un cas à l'autre (de −1,1 à +0,8 point).
+- **La révision mensuelle est à éviter sur un compte-titres** : environ 5 fois plus d'ordres, une rentabilité avant impôt plus faible
+  dans les 4 cas, et un impôt qui en prend plus de 40 %.
+- **Repère, par calcul simple (non rejoué)** : un placement gardé 20,4 ans et imposé une seule fois à la fin perdrait environ 1,7 point
+  par an à 10 % de rentabilité (1,9 point à 13 %). Les révisions coûtent donc, sur le compte-titres, environ 1 à 2,5 points d'impôt
+  par an de plus que de tout garder. Ce sont les deux moyens d'y échapper que l'appli propose :
+  - le PEA, où vendre n'est pas imposé tant qu'on ne retire rien ;
+  - le rééquilibrage avec de l'argent neuf (« Sans rien vendre », onglet Positions).
+- **Limites** :
+  - le calcul est en dollars ; en réalité, la plus-value imposée est celle mesurée en euros, change compris ;
+  - l'impôt sur les dividendes est laissé de côté ;
+  - l'impôt est prélevé sur le portefeuille, ce qui ne crée pas de nouvelle plus-value (§ 4.45).

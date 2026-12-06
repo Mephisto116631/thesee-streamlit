@@ -9,7 +9,8 @@ import { BadgeTeste, usePortefeuilleCible } from "./Portfolio";
 import { libelleSource } from "../fiabilite";
 import { EntrainerButton } from "./Relance";
 import { InfoHypotheseRendement, RatiosRisque } from "../ratios";
-import { infoMarche, tauxConversion } from "../marche";
+import { infoMarche, lireMarche, tauxConversion } from "../marche";
+import { combiner, useResumes, type ResumePortefeuille } from "../ensemble";
 
 /** Accueil : trois questions — où en est mon argent, que me conseille l'appli, comment va le marché. */
 export function Home({ go }: { go: (h: string) => void }) {
@@ -36,6 +37,7 @@ export function Home({ go }: { go: (h: string) => void }) {
 
       <MonArgent go={go} />
       <Conseil go={go} />
+      <Ensemble />
       {ov.loading && !o ? <Loading /> : o && <Humeur o={o} go={go} />}
 
       <p class="foot">Les performances passées ne préjugent pas des performances futures. Thésée ne passe aucun ordre à ta place.</p>
@@ -98,6 +100,47 @@ function MonArgent({ go }: { go: (h: string) => void }) {
       {depasse.length
         ? <div class="note warn">À rééquilibrer : {depasse.join(", ")} dépasse {pct(p.seuilReequilibrage, 0, false)} du portefeuille.</div>
         : <p class="hint">Rien à faire : aucune ligne ne dépasse {pct(p.seuilReequilibrage, 0, false)} du portefeuille.</p>}
+    </Card>
+  );
+}
+
+/** Vue d'ensemble des deux portefeuilles, en euros (METHODE § 4.46, UX § 17). */
+function Ensemble() {
+  const { us, eu } = useResumes();
+  if (!us && !eu) return null;
+  if (!us || !eu) {
+    const autre = us ? "Europe" : "USA";
+    return (
+      <Card title="Mes deux portefeuilles">
+        <p class="hint" style={{ marginTop: 0 }}>Ouvre une fois le portefeuille {us ? "Europe" : "États-Unis"} (bouton {autre} en haut)
+          pour voir l'ensemble de ton argent : total, part de chacun et risque de l'ensemble.</p>
+      </Card>
+    );
+  }
+  const x = combiner(us, eu, eu.lien?.correlation);
+  if (!x) return null;
+  const date = (r: ResumePortefeuille) => dateFr(r.date);
+  const autre = lireMarche() === "us" ? eu : us;
+  return (
+    <Card title="Mes deux portefeuilles">
+      <p class="verdict" style={{ marginTop: 0 }}><b>{num(x.total, 0)} €</b> au total : États-Unis {num(us.capital, 0)} € ({pct(x.a, 0, false)}),
+        Europe {num(eu.capital, 0)} € ({pct(x.b, 0, false)}).</p>
+      <div class="stats">
+        <Stat label="Risque de l'ensemble" value={x.volatilite != null ? `${pct(x.volatilite, 0, false)}/an` : "—"} sub="en euros"
+          tone={x.volatilite != null ? toneOf("volatility", x.volatilite) : undefined} />
+        <Stat label="Rentabilité" value={`${pct(x.rendement, 1, false)}/an`} sub="hypothèse, en euros" />
+      </div>
+      {x.volatilite != null && x.rho != null ? (
+        <p class="hint">Les deux marchés ne bougent pas tout à fait ensemble (corrélation {num(x.rho, 2)}) : le risque de l'ensemble est
+          de {pct(x.volatilite, 1, false)} au lieu de {pct(x.volSansDiversification, 1, false)}.
+          <Info>Risque de l'ensemble = √(a² σ²_US + b² σ²_EU + 2 a b ρ σ_US σ_EU), a et b étant les parts de chaque portefeuille, σ leur
+            risque en euros (vu d'euros pour les États-Unis). ρ est la corrélation des rentabilités hebdomadaires du S&P 500 vu d'euros
+            et de l'indice européen sur 3 ans ({eu.lien?.semaines ?? "—"} semaines) : ce sont les indices, pas tes deux portefeuilles.
+            Chaque portefeuille reste calculé seul, sur son compte (compte-titres, PEA).</Info></p>
+      ) : <p class="hint">Le risque de l'ensemble s'affichera après la prochaine mise à jour des données.</p>}
+      <p class="hint">Part exposée au dollar : <b>{pct(x.partDollar, 0, false)}</b> de ton argent.
+        {us.enDollars ? " Les chiffres américains sont en dollars (change pas encore mesuré)." : ""}</p>
+      <p class="hint">Calculé avec tes objectifs des deux marchés ({lireMarche() === "us" ? "Europe" : "États-Unis"} : résumé du {date(autre)}).</p>
     </Card>
   );
 }

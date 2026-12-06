@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import { api } from "../api";
 import { BarreSeuil, Card, ChartBox, cssVar, HelpButton, Info, Loading, OfflineNote, ReglagesButton, Stat, toneOf, useData, Verifier, ChoixMarche } from "../components";
 import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, sousUnivers, variance, type Univers } from "../optim";
@@ -22,6 +22,7 @@ import { etatTitre, reglerTitre, type EtatTitre } from "../titres";
 import { CarteTitre, ChercherParcourir, ChoixTitre, LigneTitre, listeTitres, ResumeReglages } from "./ChoixTitres";
 import type { ComponentChildren } from "preact";
 import { covDollar, vuDEuros, type Change, type VuDEuros } from "../change";
+import { ecrireResume, type LienMarches } from "../ensemble";
 import { bilanSuivi, suiviDeRevision, type BilanSuivi, type Suivi, type SuiviRevision } from "../suivi";
 
 // Objectif propre à chaque marché (montant, horizon, limite, exclus, imposés) : « thesee:objectif:v1 » (États-Unis, clé
@@ -97,17 +98,36 @@ export function usePortefeuilleCible() {
   const lignes = choix?.point.lignes ?? [];
   // Meilleure rentabilité de long terme possible pour le risque du portefeuille choisi (frontière)
   const maxAuRisque = choix ? Math.max(...frontiere.filter((f) => f.volatilite <= choix.point.volatilite + 0.0025).map((f) => f.rendement)) : null;
+  // Portefeuille américain vu d'euros (METHODE § 4.43) : affichage seulement, le calcul reste en dollars
+  const change = (reco.data?.univers_facteurs as { change?: Change | null } | undefined)?.change ?? null;
+  const covDe = useMemo(() => covDollar(reco.data?.univers_facteurs as Parameters<typeof covDollar>[0]), [reco.data?.univers_facteurs]);
+  const vuEur = infoMarche().code === "us" && change && covDe && choix && melange
+    ? vuDEuros(lignes, choix.point.volatilite, choix.point.rendement, change, covDe, params.tauxSansRisque, melange.partActions,
+      params.rendementPoche ?? 0.02)
+    : null;
+  // Résumé de ce marché pour la vue d'ensemble des deux portefeuilles (METHODE § 4.46)
+  const marche = lireMarche();
+  const lien = (uJour as { lien_us?: LienMarches | null } | undefined)?.lien_us ?? null;
+  useEffect(() => {
+    if (!melange || !choix) return;
+    ecrireResume(marche, {
+      capital: e.capital, partActions: melange.partActions, date: new Date().toISOString().slice(0, 10),
+      volatilite: vuEur?.volatilite ?? melange.volatilite, rendement: vuEur?.rendement ?? melange.rendement,
+      ...(marche === "us" && !vuEur ? { enDollars: true } : {}), ...(marche === "eu" ? { lien } : {}),
+    });
+  }, [marche, e.capital, melange?.partActions, melange?.volatilite, melange?.rendement, vuEur?.volatilite, vuEur?.rendement, lien?.correlation]);
   const revisionInfo = { date: revision?.date ?? null, prochaine: prochaineRevision(params.rythmeRevision ?? 6) };
   const margeInfo = { ...infoMarge, source: sourceMarge, depuis: margeRun?.diagnostics?.depuis as string | undefined, connue: Boolean(margeRun) };
   return { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
     revisionInfo, margeInfo, melange, capitalActions, uJour, uRevision, surRevision: Boolean(uRevision) && uBase === uRevision,
+    change, vuEur,
     // Courbe passée : celle du marché affiché seulement (l'Europe n'en a pas tant que son laboratoire n'a rien publié)
     courbesPassees: (lireMarche() === "eu" ? margeEU : margeUS)?.diagnostics?.courbes as CourbesPassees | undefined };
 }
 
 export function Portfolio() {
   const { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
-    revisionInfo, margeInfo, melange, capitalActions, courbesPassees, uJour, uRevision, surRevision } = usePortefeuilleCible();
+    revisionInfo, margeInfo, melange, capitalActions, courbesPassees, uJour, uRevision, surRevision, change, vuEur } = usePortefeuilleCible();
   const poche = melange && melange.partActions < 1 ? melange : null;
   // Scénarios de marché bull / flat / bear par le bêta (METHODE § 4.35)
   const sc = scenariosDe(params);
@@ -130,19 +150,12 @@ export function Portfolio() {
   // Portefeuille le plus calme qu'on puisse composer (début de la frontière)
   const volMin = frontiere.length ? Math.min(...frontiere.map((f) => f.volatilite)) : null;
   const ajuste = e.exclus.length + e.imposes.length;
-  // Portefeuille américain vu d'euros (METHODE § 4.43) : affichage seulement, le calcul reste en dollars
-  const change = (reco.data?.univers_facteurs as { change?: Change | null } | undefined)?.change ?? null;
-  const covDe = useMemo(() => covDollar(reco.data?.univers_facteurs as Parameters<typeof covDollar>[0]), [reco.data?.univers_facteurs]);
   // Suivi réel depuis la révision (METHODE § 4.44) : seulement si le portefeuille est calculé sur la révision
   const suivi = (reco.data?.univers_facteurs as { suivi?: Suivi | null } | undefined)?.suivi ?? null;
   const sRev = surRevision ? suiviDeRevision(suivi, revisionInfo.date) : null;
   const bvRev = sRev && uRevision && lignes.length ? betaEtVariance(uRevision, lignes) : null;
   const bilan = sRev && bvRev && melange ? bilanSuivi(sRev, lignes, bvRev.beta, bvRev.variance, params.tauxSansRisque,
     melange.partActions, params.rendementPoche ?? 0.02, suivi?.couverture) : null;
-  const vuEur = infoMarche().code === "us" && change && covDe && choix && melange
-    ? vuDEuros(lignes, choix.point.volatilite, choix.point.rendement, change, covDe, params.tauxSansRisque, melange.partActions,
-      params.rendementPoche ?? 0.02)
-    : null;
 
   // Tous les titres suivis du marché, pour la recherche et le parcours (docs/UX_2026-12.md § 13)
   const liste = useMemo(() => listeTitres(snap.data ?? undefined, uJour, reco.data?.titres), [snap.data, uJour, reco.data?.titres]);
