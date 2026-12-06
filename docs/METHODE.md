@@ -1687,6 +1687,16 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Appli, en Europe** : la fiabilité de la prévision est lue dans les résultats européens (`risque_volatilite_eu`,
   « risque_volatilite_reel_eu »), et partout la mention « survivants seulement » l'accompagne.
 - **États-Unis** : rien ne change.
+- **Amendement du 06/12/2026, après le premier passage, avant le code qui l'applique** :
+  - **Constat** : la révision européenne du semestre (3 décembre 2026) a été figée avant que la prévision existe. Or le
+    portefeuille s'appuie sur la révision : la prévision publiée le 6 décembre (237 titres, séance du 4) restait donc
+    inutilisable jusqu'à la révision de janvier, et l'appli annonçait à tort « disponible après la prochaine synchronisation ».
+  - **Règle ajoutée, la même pour les deux marchés** : si la révision du semestre en cours n'a **aucune** prévision et qu'une
+    prévision est publiée, elle reçoit **une seule fois** la prévision du passage (univers et titres).
+    - Ensuite, la prévision reste figée jusqu'à la révision suivante, comme le reste de la révision (§ 4.9).
+    - Une révision qui a déjà une prévision n'est jamais modifiée : c'est le cas de la révision américaine du 19/11/2026.
+  - **Effet** : un jour de cours d'écart (prévision du 4 décembre pour une révision du 3). Aucun résultat du laboratoire n'en
+    dépend. C'est un choix de calendrier pour l'appli, pas une preuve.
 
 ---
 
