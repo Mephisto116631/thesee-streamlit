@@ -106,6 +106,7 @@ def publier_europe(macro_raw: pd.DataFrame, univers: pd.DataFrame | None = None)
             date_marche = snap["date"].max()
             publish.enregistrer_revision(reco, date_marche, table=EU.table("revisions_portefeuille"))
             publish.ajouter_suivi(reco, raw, EU.table("revisions_portefeuille"), EU.indice)   # § 4.44
+            publish.ajouter_lien_us(reco, raw)                                                # § 4.46
             db.upsert_rows("portefeuille_recommande", [publish._clean({
                 "id": EU.reco_id, "date": date_marche, **reco,
                 "updated_at": pd.Timestamp.now(tz="UTC").isoformat(),

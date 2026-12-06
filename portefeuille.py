@@ -572,3 +572,27 @@ def suivi_depuis(market_raw: pd.DataFrame, date_revision, indice: str, v: pd.Ser
         a, b = v.asof(d0), v.asof(d1)
         out["change"] = float(b / a - 1) if pd.notna(a) and pd.notna(b) and a > 0 else None
     return out
+
+
+# ------------------------------------------------------------------------------
+# Vue d'ensemble des deux portefeuilles (docs/METHODE.md § 4.46)
+# ------------------------------------------------------------------------------
+SEMAINES_LIEN = 156          # 3 ans de rentabilités hebdomadaires
+
+
+def correlation_marches(indice_us: pd.Series, indice_eu: pd.Series, v: pd.Series, semaines: int = SEMAINES_LIEN) -> dict | None:
+    """Corrélation des rentabilités hebdomadaires (vendredi à vendredi) entre l'indice américain vu d'euros (cours × valeur du
+    dollar en euros) et l'indice européen, sur les `semaines` dernières semaines. Hebdomadaire : les deux bourses ferment à
+    5 h 30 d'écart. Constat : la corrélation quotidienne. None s'il y a moins de 80 % des semaines."""
+    us = indice_us.dropna().sort_index()
+    us_eur = us * aligner_change(v, us.index).reindex(us.index)
+    eu = indice_eu.dropna().sort_index()
+    sem = pd.concat({"us": us_eur.resample("W-FRI").last(), "eu": eu.resample("W-FRI").last()}, axis=1)
+    r = sem.pct_change(fill_method=None).dropna().iloc[-semaines:]
+    if len(r) < 0.8 * semaines:
+        return None
+    jour = pd.concat({"us": us_eur, "eu": eu}, axis=1).pct_change(fill_method=None).dropna()
+    jour = jour[jour.index > r.index[0] - pd.Timedelta(days=7)]
+    return {"correlation": float(r["us"].corr(r["eu"])), "semaines": int(len(r)),
+            "correlation_quotidienne": float(jour["us"].corr(jour["eu"])) if len(jour) > 100 else None,
+            "date": r.index[-1].date().isoformat()}

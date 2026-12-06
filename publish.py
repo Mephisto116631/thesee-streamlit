@@ -200,13 +200,42 @@ def change_long(debut: str = "2003-01-01") -> pd.Series:
     return v
 
 
+_CHANGE_DU_PASSAGE: dict = {}
+
+
 def change_ou_rien() -> pd.Series | None:
-    """change_long(), ou None si Yahoo ne répond pas (ajouter_change réessaie et avertit)."""
+    """change_long(), ou None si Yahoo ne répond pas (ajouter_change réessaie et avertit). Gardé pour le reste du passage
+    (vue d'ensemble, § 4.46)."""
     try:
-        return change_long()
+        _CHANGE_DU_PASSAGE["v"] = change_long()
+        return _CHANGE_DU_PASSAGE["v"]
     except Exception as e:
         print(f"[PUBLISH] Change EUR/USD illisible : {e}")
         return None
+
+
+def ajouter_lien_us(reco: dict, raw_eu: pd.DataFrame) -> None:
+    """Vue d'ensemble des deux portefeuilles (docs/METHODE.md § 4.46) : corrélation hebdomadaire, sur 3 ans, entre SPY vu
+    d'euros et l'indice européen, publiée avec le portefeuille européen. Rien si l'historique américain n'est pas en mémoire."""
+    try:
+        u = reco.get("univers_facteurs")
+        us = dp.historique_long("market_data")
+        if not u or us is None or us.empty:
+            print("[PUBLISH] Lien États-Unis / Europe : historique américain absent de ce passage")
+            return
+        eurusd = _CHANGE_DU_PASSAGE.get("v")
+        if eurusd is None:
+            eurusd = change_long()
+        spy = modele_horizon.cours_ajustes(us, [US.indice])
+        eu = modele_horizon.cours_ajustes(raw_eu, [EU.indice])
+        if US.indice not in spy or EU.indice not in eu:
+            return
+        lien = portefeuille.correlation_marches(spy[US.indice], eu[EU.indice], portefeuille.dollar_en_euros(eurusd))
+        if lien:
+            u["lien_us"] = lien
+            print(f"[PUBLISH] Lien États-Unis / Europe : corrélation hebdomadaire {lien['correlation']:.2f} sur {lien['semaines']} semaines")
+    except Exception as e:
+        avertir(f"Lien États-Unis / Europe non calculé : {e}")
 
 
 def ligne_overview(macro_raw: pd.DataFrame, snapshot: pd.DataFrame, spreads: dict) -> dict:
