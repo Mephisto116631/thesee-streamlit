@@ -2483,3 +2483,38 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
   puis imposé, entre dans le portefeuille « limite 15 % » avec l'étiquette « imposé » ; les autres lignes restent des titres du S&P 500.
   Les poids exacts dépendront des vraies données d'ASML.
 - **Conseil par défaut** inchangé, même univers, même résultat.
+
+## 39. Résultat de l'examen du change (§ 4.43 ; lot du 06/12/2026 13:26 UTC, run n° 47654849839, PR #69)
+
+### 39.1 Part des semestres où la limite a tenu, risque réel mesuré en euros (2006-2026, marge apprise, révision tous les 6 mois)
+| Source | Limite | Référence (tout en dollars) | A : limite en dollars, jugée en euros | B : marge apprise en euros | C : tout en euros |
+|---|---|---|---|---|---|
+| historique 3 ans | 10 % | 27 % | 11 % | 11 % | 11 % |
+| historique 3 ans | 15 % | 68 % | 46 % | 59 % | 60 % |
+| historique 3 ans | 20 % | 70 % | 62 % | 65 % | **71 %** |
+| IA + HAR | 10 % | 5 % | 0 % | 0 % | 0 % |
+| IA + HAR | 15 % | 46 % | 24 % | 24 % | 26 % |
+| IA + HAR | 20 % | 65 % | 62 % | 62 % | 63 % |
+| **Moyenne des 6 cas** | | **47 %** | **34 %** | **37 %** | **39 %** |
+
+- La colonne « Référence » redonne les chiffres du § 25 (68 % pour l'historique à 15 %), ce qui contrôle le calcul.
+- C compte 35 semestres au lieu de 37 : les révisions dont le change manque sur plus de 10 % des 3 ans précédents sont
+  sautées (règle du § 4.43).
+
+### 39.2 Constats (2006-2026, ne décident de rien)
+- **Volatilité du S&P 500** : 19,2 %/an en dollars, **20,9 %/an vu d'euros**. Le change seul : 11,1 %/an.
+- **Corrélation du S&P 500 et du dollar (en euros)** : −0,13 en quotidien, −0,25 en hebdomadaire. Le dollar monte un peu quand la
+  bourse baisse, mais pas assez pour compenser sa propre volatilité.
+- **Crises (S&P 500)** : 2008 −56 % en dollars, −51 % vu d'euros ; 2011 −19 % / −10 % ; 2015-2016 −14 % / −16 % ; fin 2018
+  −20 % / −18 % ; 2020 −34 % / −33 % ; 2022 −25 % / **−12 %**. Le dollar a amorti 5 crises sur 6 (à peine en 2020), nettement en 2011 et 2022.
+
+### 39.3 Décision (règles du § 4.43)
+- **R1** non : A n'atteint 70 % dans aucun cas. **R2** non : C n'atteint 70 % qu'une fois (historique, 20 %). **R3** non.
+- **R4 : rien ne change.** La limite, la prévision et la marge restent en dollars ; `marge_risque_eur` n'est pas créée.
+
+### 39.4 Lecture
+- **Pour un investisseur en euros, la limite tient moins souvent** : 34 % des semestres en moyenne contre 47 % mesurée en dollars. Le
+  change ajoute sa propre volatilité, et ne l'amortit qu'en partie pendant les crises.
+- **Passer le calcul en euros n'y change presque rien** (39 % au mieux). La difficulté n'est pas la monnaie : même en dollars, la
+  limite n'atteint pas 70 % (§ 25). Avec 12 lignes au plus, le risque réel varie bien plus que prévu.
+- **Dans l'appli** : la bulle « Vu d'euros » donne ce résultat. La « Fiabilité du risque » reste mesurée en dollars, comme éprouvée.
