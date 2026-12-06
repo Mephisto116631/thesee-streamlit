@@ -3,12 +3,17 @@
 //    c'est ce qui s'est passé, avec des poids fixes pendant la chute. Titre absent à l'époque : bêta × chute du marché.
 // 2. Risque du mois à venir : volatilité prévue à 22 jours de bourse par HAR-X (HAR + VIX), publiée par le serveur
 //    seulement si sa confirmation sur des titres jamais utilisés (S&P MidCap 400) est réussie.
+import { enEuros } from "./change";
 import { covariance, type Univers } from "./optim";
 import { zStudent5 } from "./strategy";
 
 export interface Crise { nom: string; debut: string; fin: string; marche: number; retour_jours: number | null }
-export interface Chocs { crises: Crise[]; rendements: (number | null)[][] }
-export interface CriseRejouee extends Crise { portefeuille: number; partEstimee: number }
+// change : variation du dollar en euros pendant chaque crise (portefeuille américain, METHODE § 4.43)
+export interface Chocs { crises: Crise[]; rendements: (number | null)[][]; change?: (number | null)[] | null }
+export interface CriseRejouee extends Crise {
+  portefeuille: number; partEstimee: number;
+  portefeuilleEur: number | null; marcheEur: number | null;   // vu d'euros (null : change inconnu ou marché en euros)
+}
 export interface LignePoids { symbol: string; poids: number }
 
 /** Perte de chaque crise pour le portefeuille (poids fixes), la plus forte chute du marché d'abord. */
@@ -24,7 +29,8 @@ export function rejouerCrises(chocs: Chocs | null | undefined, symbols: string[]
       if (reel != null && Number.isFinite(reel)) r += l.poids * reel;
       else { r += l.poids * (i != null ? beta[i] : 1) * c.marche; estime += l.poids; }
     }
-    return { ...c, portefeuille: r / total, partEstimee: estime / total };
+    const p = r / total, f = chocs.change?.[k];
+    return { ...c, portefeuille: p, partEstimee: estime / total, portefeuilleEur: enEuros(p, f), marcheEur: enEuros(c.marche, f) };
   }).sort((a, b) => (a.debut < b.debut ? -1 : a.debut > b.debut ? 1 : 0));   // ordre chronologique (demande de l'utilisateur)
 }
 
