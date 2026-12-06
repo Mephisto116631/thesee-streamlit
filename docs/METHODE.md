@@ -1706,7 +1706,14 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - La base garde tout ce qu'elle reçoit. La fenêtre réelle est donc de 3,4 ans aujourd'hui ; elle s'allonge d'elle-même et le
     calcul la coupe à 10 ans.
   - L'appli écrivait pourtant « fourchette 10 ans » et « parmi les 10 dernières années ». C'est faux.
+  - **Plus grave**, vu en préparant le code : les statistiques ne lisaient que les **260 dernières lignes** de la base, soit un
+    an (`db.fetch_credit_spreads`, limite par défaut).
+    - Au 06/12/2026, le spread High Yield de 348 pb était placé à **96,5 %**, sur une fourchette de 260 à 377 pb depuis le
+      08/12/2025.
+    - Sur toute la période disponible, il est à **80,7 %**, sur une fourchette de 259 à 461 pb depuis le 24/07/2023.
+    - « Tendu » dans les deux cas, mais le rang sur un an exagère et saute d'un mois à l'autre.
 - **Correction, États-Unis** :
+  - Les statistiques (rang, minimum, médiane, maximum) portent sur **tout l'historique gardé en base**, coupé à 10 ans.
   - `market_overview.credit_depuis` donne la première date de la fenêtre réellement utilisée.
   - L'appli écrit « depuis juil. 2023 » partout où elle écrivait « 10 ans ».
   - Les seuils (tendu au-dessus de 75 %, détendu sous 25 %) restent les mêmes, mais ils se lisent par rapport à cette période. La
