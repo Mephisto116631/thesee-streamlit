@@ -13,6 +13,7 @@ import sys
 import time
 from dataclasses import dataclass
 
+import numpy as np
 import pandas as pd
 import yfinance as yf
 
@@ -28,6 +29,7 @@ import examen_risque as ex
 import audit_modeles as am
 import monte_carlo_verif as mcv
 import faisceau as fa
+import portefeuille as pf
 import universe
 from publish import _clean
 
@@ -117,6 +119,9 @@ EXPERIENCES_EXAMEN = {
     "examen_marge": "Marge de sécurité apprise sur le passé ; rythmes de révision mensuel, semestriel, annuel avec frais ; fourchette avec l'hybride",
     "examen_audit_biais": "Audit des biais (§ 4.21) : calibration et classement par secteur, taille, bêta, volatilité, année ; alertes fixées à l'avance ; biais du survivant",
     "examen_marge_verif": "Vérification de la marge (§ 4.30) : actuelle, sur les seuls survivants, sans les pics aberrants",
+    # Examen du 06/12/2026 (docs/METHODE.md § 4.43) : protocole écrit avant le code
+    "examen_change": "Portefeuille américain vu d'euros : la limite de risque en dollars tient-elle en euros ? (A, B, C ; "
+                     "règles R1 à R4) ; S&P 500 et crises en dollars et en euros",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
     "examen_ia_informee": "IA plus informée (+ volatilités 1 jour, 1 semaine, 1 mois, part baissière) contre l'IA actuelle sur l'ordre des titres, placebo (§ 4.24)",
     "examen_har_protege": "HAR relatif protégé en crise (le plus élevé du relatif et de HAR quand v22 > 2 × risque habituel) contre HAR (§ 4.25)",
@@ -127,6 +132,14 @@ EXPERIENCES_EXAMEN = {
                        "et intervalle, état du jour de chaque titre ; constat affiché, jamais utilisé pour choisir (§ 4.38)",
 }
 DEBUT_EXAMEN = "1998-01-01"
+
+
+def _eurusd(debut: str) -> pd.Series:
+    """Clôture quotidienne EUR/USD (`EURUSD=X`, Yahoo ; premier cours fin 2003), METHODE § 4.43."""
+    v = yf.download(pf.SYMBOLE_CHANGE, start=debut, progress=False, auto_adjust=False)["Close"]
+    v = v.iloc[:, 0] if isinstance(v, pd.DataFrame) else v
+    v.index = pd.to_datetime(v.index).tz_localize(None)
+    return v.dropna()
 
 
 def _vix(debut: str) -> pd.Series:
@@ -588,6 +601,79 @@ def _examen_marge_verif(ctx: Contexte, nom: str):
     _inserer(ctx.cli, ctx.lot, nom, v, c, ic=d["ecart"], n_essais=0)
 
 
+VARIANTES_CHANGE = {          # (prévision, apprentissage de la marge, évaluation) — METHODE § 4.43
+    "reference": ("usd", "usd", "usd"),
+    "A": ("usd", "usd", "eur"),
+    "B": ("usd", "eur", "eur"),
+    "C": ("eur", "eur", "eur"),
+}
+SEUIL_CHANGE = 0.70           # règle 3 de la marge (§ 7.4) : au moins 70 % des semestres
+
+
+def decision_change(parts: dict, seuil: float = SEUIL_CHANGE) -> dict:
+    """Règles R1 à R4 du § 4.43. parts[source][limite][variante] = part des semestres où le risque réel en euros
+    reste sous la limite. « C au moins aussi bien que B » : moyenne des parts sur les 6 cas (3 limites × 2 sources)."""
+    cas = [(src, lim) for src in parts for lim in parts[src]]
+
+    def tient(k):
+        return bool(cas) and all((parts[src][lim].get(k) or 0.0) >= seuil for src, lim in cas)
+
+    def moyenne(k):
+        return float(np.mean([parts[src][lim].get(k) or 0.0 for src, lim in cas])) if cas else 0.0
+    moy = {k: moyenne(k) for k in ("A", "B", "C")}
+    if tient("A"):
+        return {"regle": "R1", "texte": "la limite en dollars protège aussi en euros : le calcul ne change pas", "moyennes": moy}
+    if tient("C") and moy["C"] >= moy["B"]:
+        return {"regle": "R2", "texte": "la limite passe en euros (prévision et marge en euros)", "moyennes": moy}
+    if tient("B"):
+        return {"regle": "R3", "texte": "marge apprise en euros, sur la prévision en dollars", "moyennes": moy}
+    return {"regle": "R4", "texte": "aucune variante ne tient : rien ne change, constat écrit", "moyennes": moy}
+
+
+def constats_change(raw: pd.DataFrame, v: pd.Series, debut: str = "2006-01-01") -> dict:
+    """Constats du § 4.43 (ne décident de rien) : S&P 500 en dollars et en euros, corrélation avec le dollar, crises."""
+    px = mh.cours_ajustes(raw, [mh.INDICE])[mh.INDICE].dropna()
+    px = px[px.index >= pd.Timestamp(debut)]
+    vv = pf.aligner_change(v, px.index)
+    r_usd, f = px.pct_change(), vv.pct_change()
+    r_eur = (px * vv).pct_change()
+    hebdo = pd.DataFrame({"r": px, "v": vv}).resample("W-FRI").last().pct_change()
+    ch = pf.chocs_historiques(raw[raw["symbol"] == mh.INDICE], [mh.INDICE], indice=mh.INDICE) or {"crises": []}
+    fx = pf.change_crises(ch, v)
+    crises = [{"nom": c["nom"], "debut": c["debut"], "fin": c["fin"], "usd": c["marche"],
+               "dollar_en_euros": x, "eur": (1 + c["marche"]) * (1 + x) - 1 if x is not None else None}
+              for c, x in zip(ch["crises"], fx)]
+    return {"depuis": str(px.index[0].date()),
+            "vol_usd": float(r_usd.std() * np.sqrt(252)), "vol_eur": float(r_eur.std() * np.sqrt(252)),
+            "vol_change": float(f.std() * np.sqrt(252)),
+            "correlation_quotidienne": float(r_usd.corr(f)), "correlation_hebdomadaire": float(hebdo["r"].corr(hebdo["v"])),
+            "crises": crises}
+
+
+def _examen_change(ctx: Contexte, nom: str):
+    """METHODE § 4.43 : la limite de « Je limite le risque » (prévue et apprise en dollars) tient-elle quand le risque réel
+    est mesuré en euros ? Même backtest que la marge (§ 7.4). N'écrit aucune marge publiée."""
+    tous = {**bt.PORTEFEUILLES, **bt.PORTEFEUILLES_RISQUE}
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut="2006-01-01", base="sp500",
+                      variantes=["hist_3a", "hybride"], secteurs=ctx.secteurs, portefeuilles=tous,
+                      garder_poids=True, garder_frontieres=True)
+    px = mh.cours_ajustes(ctx.raw)
+    v = pf.dollar_en_euros(_eurusd("2003-01-01"))
+    va = pf.aligner_change(v, px.index)
+    detail, parts = {}, {}
+    for src in ("hist_3a", "hybride"):
+        detail[src], parts[src] = {}, {}
+        for lim in (10, 15, 20):
+            detail[src][str(lim)] = {k: bt.marge_change(res, px, va, lim / 100, src, prevision=p, apprentissage=a, evaluation=e)
+                                     for k, (p, a, e) in VARIANTES_CHANGE.items()}
+            parts[src][str(lim)] = {k: r["part_respectee_avec_marge"] for k, r in detail[src][str(lim)].items()}
+    d = decision_change(parts)
+    c = {"decision": d, "parts": parts, "detail": detail, "constats": constats_change(ctx.raw, v),
+         "debut": str(pd.Timestamp(res["date"].min()).date())}
+    print(f"[LABO] {nom} : {d['regle']} — {d['texte']} ; moyennes {d['moyennes']}")
+    _inserer(ctx.cli, ctx.lot, nom, f"{d['regle']} : {d['texte']}", c, ic=d["moyennes"].get("A"), n_essais=0)
+
+
 def _examen_backtest_reel(ctx: Contexte, nom: str):
     cli, lot, raw, compo, secteurs = ctx.cli, ctx.lot, ctx.raw, ctx.compo, ctx.secteurs
     tous = {**bt.PORTEFEUILLES, **bt.PORTEFEUILLES_RISQUE}
@@ -710,6 +796,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_asymetrie": (_examen_asymetrie, False),
     "examen_marge": (_examen_marge, False),
     "examen_marge_verif": (_examen_marge_verif, False),
+    "examen_change": (_examen_change, False),
     "examen_audit_biais": (_examen_audit_biais, True),
     "examen_har_relatif": (_examen_har_relatif, True),
     "examen_ia_informee": (_examen_ia_informee, True),

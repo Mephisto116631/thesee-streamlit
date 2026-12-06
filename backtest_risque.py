@@ -375,6 +375,76 @@ def marge_walk_forward(res: pd.DataFrame, px: pd.DataFrame, limite: float, varia
             "rapport_reel_prevu_median": float(np.median(rapports)) if rapports else None}
 
 
+def points_en_euros(pts: list[dict], ret_usd: pd.DataFrame, f: pd.Series, d) -> list[dict] | None:
+    """Risque prévu vu d'euros de chaque point de la frontière (METHODE § 4.43) : σ²_$ + 2 Σ w_i c_i + σ_f², avec σ_f et
+    c_i mesurés sur les 3 ans précédant la révision d. None si le change manque sur plus de 10 % de ces jours."""
+    passe = ret_usd[ret_usd.index <= d].iloc[-pf.JOURS_ESTIMATION:]
+    ff = f.reindex(passe.index)
+    ok = ff.notna()
+    if len(passe) < 250 or ok.mean() < 0.9:
+        return None
+    X, ff = passe[ok].fillna(0.0), ff[ok]
+    var_f = float(ff.var() * 252)
+    cols = sorted({c for pt in pts for c in pt["poids"]} & set(X.columns))
+    c = (X[cols] - X[cols].mean()).mul(ff - ff.mean(), axis=0).sum() / max(len(ff) - 1, 1) * 252
+    out = []
+    for pt in pts:
+        w = pd.Series(pt["poids"]).reindex(cols).fillna(0.0)
+        v2 = pt["volatilite"] ** 2 + 2 * float(w @ c) + var_f
+        out.append({**pt, "volatilite": float(np.sqrt(max(v2, 1e-12)))})
+    return out
+
+
+def marge_change(res: pd.DataFrame, px: pd.DataFrame, v: pd.Series, limite: float, variante: str = "hybride",
+                 base: str = "sp500", revision_mois: int = 6, prevision: str = "usd", apprentissage: str = "usd",
+                 evaluation: str = "eur", q: float = 0.70, min_hist: int = 4) -> dict:
+    """Marge de « Je limite le risque » quand le risque réel est mesuré en euros (METHODE § 4.43), même règle que
+    marge_walk_forward (§ 4.9, règle 3). px : cours ajustés en dollars ; v : valeur d'un dollar en euros aux dates de px.
+    prevision : risque prévu en dollars ou vu d'euros ; apprentissage : risque réel qui apprend la marge ;
+    evaluation : risque réel comparé à la limite. (usd, usd, usd) redonne marge_walk_forward."""
+    fr = res.attrs.get("frontieres", {})
+    dates = sorted(d for (d, b, var) in fr if b == base and var == variante)
+    revs = dates_revision(dates, revision_mois)
+    v = v.reindex(px.index)
+    ret = {"usd": px.pct_change(), "eur": px.mul(v, axis=0).pct_change()}
+    f = v.pct_change()
+    rapports, avec, ms, n_sans_change = [], [], [], 0
+    for k, d in enumerate(revs):
+        fin = revs[k + 1] if k + 1 < len(revs) else None
+        cand, pts = fr[(d, base, variante)]
+        if prevision == "eur":
+            pts = points_en_euros(pts, ret["usd"], f, d)
+            if pts is None:
+                n_sans_change += 1
+                continue
+        m = 1.0 / float(np.quantile(rapports, q)) if len(rapports) >= min_hist else 1.0
+        m = float(np.clip(m, 0.5, 1.5))
+
+        def periode(dev):
+            r = ret[dev]
+            return r[(r.index > d) & ((r.index <= fin) if fin is not None else True)]
+
+        if len(periode("usd")) < 60:
+            continue
+
+        def reel(pt, dev):
+            p = periode(dev)
+            w = pd.Series(pt["poids"])
+            cols = w.index.intersection(p.columns)
+            return float((p[cols].fillna(0.0) @ w[cols]).std() * np.sqrt(252))
+        pt_m, pt_0 = _choisir(pts, limite * m), _choisir(pts, limite)
+        if len(rapports) >= min_hist:
+            avec.append(reel(pt_m, evaluation) <= limite)
+            ms.append(m)
+        rapports.append(reel(pt_0, apprentissage) / pt_0["volatilite"] if pt_0["volatilite"] > 0 else 1.0)
+    m_actuelle = float(np.clip(1.0 / np.quantile(rapports, q), 0.5, 1.5)) if len(rapports) >= min_hist else 1.0
+    return {"limite": limite, "prevision": prevision, "apprentissage": apprentissage, "evaluation": evaluation,
+            "part_respectee_avec_marge": float(np.mean(avec)) if avec else None, "n_semestres": len(avec),
+            "marge_actuelle": m_actuelle, "marge_moyenne": float(np.mean(ms)) if ms else None,
+            "rapport_reel_prevu_median": float(np.median(rapports)) if rapports else None,
+            "revisions_sans_change": n_sans_change}
+
+
 def couverture_fourchette(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str = "sharpe_max", variante: str = "ia",
                           base: str = "sp500", z: float = 1.6449) -> dict:
     """La fourchette à 1 an de l'appli (log-normale, 5 % / 95 %) contient-elle bien 90 % des résultats ?

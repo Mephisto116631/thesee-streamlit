@@ -468,3 +468,69 @@ def chocs_historiques(market_raw: pd.DataFrame, symboles: list[str], indice: str
     if not crises:
         return None
     return {"crises": crises, "rendements": [list(ligne) for ligne in zip(*colonnes)]}
+
+
+# ------------------------------------------------------------------------------
+# Le portefeuille américain vu d'euros (docs/METHODE.md § 4.43, protocole écrit avant le code)
+# ------------------------------------------------------------------------------
+SYMBOLE_CHANGE = "EURUSD=X"
+JOURS_CHANGE_MAX = 5          # jours sans cotation du change comblés par le dernier cours, au plus
+
+
+def dollar_en_euros(eurusd: pd.Series) -> pd.Series:
+    """Valeur d'un dollar en euros (1 / EURUSD), par date, sans doublon ni valeur nulle."""
+    s = pd.to_numeric(pd.Series(eurusd), errors="coerce").dropna()
+    s = s[s > 0]
+    s.index = pd.to_datetime(s.index)
+    s = s[~s.index.duplicated(keep="last")].sort_index()
+    return 1.0 / s
+
+
+def aligner_change(v: pd.Series, index) -> pd.Series:
+    """Change aux dates des cours : dernier cours connu, sur JOURS_CHANGE_MAX jours au plus."""
+    index = pd.DatetimeIndex(index)
+    return v.reindex(v.index.union(index)).sort_index().ffill(limit=JOURS_CHANGE_MAX).reindex(index)
+
+
+def _cov_change(R: pd.DataFrame, v: pd.Series) -> tuple[list, float, int] | None:
+    """(c_i = cov(r_i, f) annualisée par titre, σ_f annuelle, nombre de jours) sur les jours de R."""
+    f = aligner_change(v, R.index).pct_change()
+    ok = f.notna()
+    if len(R) < 2 or ok.mean() < 0.9:
+        return None
+    X, ff = R[ok], f[ok]
+    Xc = X - X.mean()
+    fc = (ff - ff.mean()).values
+    cov = (Xc.mul(fc, axis=0).sum() / max(len(ff) - 1, 1) * JOURS)
+    return [float(x) if np.isfinite(x) else 0.0 for x in cov.values], float(ff.std() * np.sqrt(JOURS)), int(ok.sum())
+
+
+def mesures_change(market_raw: pd.DataFrame, symboles: list[str], v: pd.Series, hors: list[str] | None = None,
+                   jours: int = JOURS_ESTIMATION) -> dict | None:
+    """Ce qu'ajoute le change pour un investisseur en euros (§ 4.43) : σ_f et c_i sur les 3 ans du calcul.
+    Risque vu d'euros d'un portefeuille w : σ²_$ + 2 Σ w_i c_i + σ_f² (calculé par l'appli)."""
+    R = _matrice_rendements(market_raw, symboles, jours).reindex(columns=symboles)
+    if R.empty:
+        return None
+    res = _cov_change(R, v)
+    if res is None:
+        return None
+    cov, vol, n = res
+    out = {"symbole": SYMBOLE_CHANGE, "vol": vol, "cov": cov, "jours": n,
+           "eurusd": float(1.0 / v.iloc[-1]), "date": v.index[-1].date().isoformat()}
+    if hors:
+        Rh = _matrice_rendements(market_raw, hors, jours).reindex(columns=hors)
+        rh = _cov_change(Rh, v) if not Rh.empty else None
+        out["cov_hors"] = rh[0] if rh else [0.0] * len(hors)
+    return out
+
+
+def change_crises(chocs: dict | None, v: pd.Series) -> list:
+    """Variation de la valeur du dollar en euros entre le sommet et le creux de chaque crise rejouée (None si inconnue).
+    Perte en euros = (1 + perte en dollars)(1 + f) − 1 (calculée par l'appli)."""
+    out = []
+    for c in (chocs or {}).get("crises", []):
+        a, b = v.asof(pd.Timestamp(c["debut"])), v.asof(pd.Timestamp(c["fin"]))
+        out.append(float(b / a - 1) if pd.notna(a) and pd.notna(b) and a > 0 else None)
+    return out
+

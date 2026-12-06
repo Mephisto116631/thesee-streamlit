@@ -69,14 +69,22 @@ export function FaceAuxChocs({ u, lignes, capital }: { u: UniversJour | undefine
             <tbody>{crises.map((c) => (
               <tr>
                 <td><b>{c.nom}</b><br /><small class="muted">{dateFr(c.debut)} → {dateFr(c.fin)} · {duree(c.retour_jours)}</small></td>
-                <td class="nowrap"><b class="down">{pct(c.portefeuille, 0)}</b><br /><small>{num(capital * c.portefeuille, 0)} €</small>
+                <td class="nowrap"><b class="down">{pct(c.portefeuille, 0)}</b><br />
+                  {c.portefeuilleEur != null
+                    ? <small>vu d'euros {pct(c.portefeuilleEur, 0)}<br />{num(capital * c.portefeuilleEur, 0)} €</small>
+                    : <small>{num(capital * c.portefeuille, 0)} €</small>}
                   {c.partEstimee > 0.005 && <><br /><small class="muted">dont {pct(c.partEstimee, 0, false)} estimé</small></>}</td>
-                <td class="nowrap">{pct(c.marche, 0)}</td>
+                <td class="nowrap">{pct(c.marche, 0)}{c.marcheEur != null && <><br /><small class="muted">vu d'euros {pct(c.marcheEur, 0)}</small></>}</td>
               </tr>
             ))}</tbody>
           </table>
-          {pire && <p class="hint">Pire cas rejoué : <b>{pct(pire.portefeuille, 0)}</b> en {pire.nom.slice(0, 4)}, soit {num(-capital * pire.portefeuille, 0)} € de
-            moins sur {num(capital, 0)} €. Le marché est {duree(pire.retour_jours)}.
+          {crises.some((c) => c.portefeuilleEur != null) && <p class="hint">Vu d'euros : avec la variation du dollar entre le sommet et le
+            creux de chaque crise (quand il monte, il amortit la chute).</p>}
+          {pire && <p class="hint">Pire cas rejoué : <b>{pct(pire.portefeuille, 0)}</b> en {pire.nom.slice(0, 4)}
+            {pire.portefeuilleEur != null
+              ? <> en dollars, <b>{pct(pire.portefeuilleEur, 0)}</b> vu d'euros, soit {num(-capital * pire.portefeuilleEur, 0)} € de moins</>
+              : <>, soit {num(-capital * pire.portefeuille, 0)} € de moins</>}
+            {" "}sur {num(capital, 0)} €. Le marché est {duree(pire.retour_jours)}.
             <Info>Ce n'est pas une prévision : c'est ce qui s'est passé, rejoué avec les poids d'aujourd'hui, sans vendre pendant la chute.
             « Estimé » : titre absent à l'époque, remplacé par son bêta × la chute du marché. Seuls les titres d'aujourd'hui sont rejoués
             (les faillites de l'époque n'y sont pas) et les dividendes ne sont pas comptés.</Info></p>}

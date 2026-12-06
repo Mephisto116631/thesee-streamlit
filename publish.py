@@ -20,6 +20,7 @@ import fred
 import modele_horizon
 import modele_risque
 import portefeuille
+from marches import EU
 import universe
 
 
@@ -186,6 +187,14 @@ def taux_eurusd() -> float | None:
 def vix_long(debut: str = "1998-01-01") -> pd.Series:
     """Clôtures du VIX depuis `debut` (Yahoo), index de dates sans fuseau : entrée du risque du mois à venir."""
     v = dp.yf.download("^VIX", start=debut, progress=False, auto_adjust=False)["Close"]
+    v = (v.iloc[:, 0] if isinstance(v, pd.DataFrame) else v).dropna()
+    v.index = pd.to_datetime(v.index).tz_localize(None)
+    return v
+
+
+def change_long(debut: str = "2003-01-01") -> pd.Series:
+    """Clôtures EUR/USD depuis `debut` (Yahoo `EURUSD=X`) : le portefeuille américain vu d'euros (METHODE § 4.43)."""
+    v = dp.yf.download(portefeuille.SYMBOLE_CHANGE, start=debut, progress=False, auto_adjust=False)["Close"]
     v = (v.iloc[:, 0] if isinstance(v, pd.DataFrame) else v).dropna()
     v.index = pd.to_datetime(v.index).tz_localize(None)
     return v
@@ -576,6 +585,33 @@ def ajouter_stress_test(reco: dict, raw_horizon: pd.DataFrame) -> None:
         avertir(f"Stress test non calculé : {e}")
 
 
+def ajouter_change(reco: dict, raw: pd.DataFrame, eurusd: pd.Series | None = None) -> None:
+    """Le portefeuille américain vu d'euros (METHODE § 4.43) : volatilité du change, covariance de chaque titre avec le
+    dollar, taux sans risque euro (€STR) et variation du dollar pendant chaque crise rejouée. Mesures seulement :
+    le choix du portefeuille ne change pas."""
+    try:
+        u = reco.get("univers_facteurs") or {}
+        if not u.get("symbols"):
+            return
+        v = portefeuille.dollar_en_euros(change_long() if eurusd is None else eurusd)
+        hors = (u.get("hors_sp500") or {}).get("symbols") or []
+        m = portefeuille.mesures_change(raw, u["symbols"], v, hors)
+        if not m:
+            avertir("Change EUR/USD : historique insuffisant, portefeuille non mesuré en euros")
+            return
+        try:
+            lu = fred.taux_sans_risque(EU.serie_taux)
+        except Exception:
+            lu = None
+        m["taux_eur"], m["taux_eur_date"] = lu if lu else (EU.taux_repli, None)
+        if u.get("chocs"):
+            u["chocs"]["change"] = portefeuille.change_crises(u["chocs"], v)
+        u["change"] = m
+        print(f"[PUBLISH] Change : volatilité EUR/USD {m['vol']:.1%}/an sur {m['jours']} jours, taux euro {m['taux_eur']:.2%}")
+    except Exception as e:
+        avertir(f"Change EUR/USD non mesuré : {e}")
+
+
 def ajouter_risque_mois(reco: dict, raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.DataFrame, composition) -> None:
     """Risque du mois à venir (docs/METHODE.md §§ 4.16-4.18) : publié seulement si la dernière confirmation
     du laboratoire est réussie et si HAR-X ne fait pas pire que HAR en conditions réelles."""
@@ -628,6 +664,7 @@ def publier_portefeuille(raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.
             return 0
         ajouter_vol_publiee(reco, vol_publiee)
         ajouter_stress_test(reco, raw_horizon)
+        ajouter_change(reco, raw)
         ajouter_risque_mois(reco, raw, raw_horizon, snap, composition)
         enregistrer_revision(reco, snap["date"].max())
         db.upsert_rows("portefeuille_recommande", [_clean({

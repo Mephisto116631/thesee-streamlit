@@ -21,6 +21,7 @@ import { cleMarche, infoMarche, lireMarche, tauxConversion } from "../marche";
 import { etatTitre, reglerTitre, type EtatTitre } from "../titres";
 import { CarteTitre, ChercherParcourir, ChoixTitre, LigneTitre, listeTitres, ResumeReglages } from "./ChoixTitres";
 import type { ComponentChildren } from "preact";
+import { covDollar, vuDEuros, type Change, type VuDEuros } from "../change";
 
 // Objectif propre à chaque marché (montant, horizon, limite, exclus, imposés) : « thesee:objectif:v1 » (États-Unis, clé
 // d'avant) et « thesee:objectif:v1:eu » (Europe). Les autres réglages sont communs : c'est la même méthode.
@@ -128,6 +129,13 @@ export function Portfolio() {
   // Portefeuille le plus calme qu'on puisse composer (début de la frontière)
   const volMin = frontiere.length ? Math.min(...frontiere.map((f) => f.volatilite)) : null;
   const ajuste = e.exclus.length + e.imposes.length;
+  // Portefeuille américain vu d'euros (METHODE § 4.43) : affichage seulement, le calcul reste en dollars
+  const change = (reco.data?.univers_facteurs as { change?: Change | null } | undefined)?.change ?? null;
+  const covDe = useMemo(() => covDollar(reco.data?.univers_facteurs as Parameters<typeof covDollar>[0]), [reco.data?.univers_facteurs]);
+  const vuEur = infoMarche().code === "us" && change && covDe && choix && melange
+    ? vuDEuros(lignes, choix.point.volatilite, choix.point.rendement, change, covDe, params.tauxSansRisque, melange.partActions,
+      params.rendementPoche ?? 0.02)
+    : null;
 
   // Tous les titres suivis du marché, pour la recherche et le parcours (docs/UX_2026-12.md § 13)
   const liste = useMemo(() => listeTitres(snap.data ?? undefined, uJour, reco.data?.titres), [snap.data, uJour, reco.data?.titres]);
@@ -252,6 +260,8 @@ export function Portfolio() {
                 sub={<>sur {num(e.capital, 0)} € (1 fois sur {Math.round(2 / (1 - params.confiance))})</>} />}
             </div>
             <JaugeRisque vol={melange.volatilite} source={volIA ? nomPrev : "historique 3 ans"} teste={volIA} />
+            {vuEur && change && <LigneVuDEuros v={vuEur} ch={change} volDollars={melange.volatilite} rendDollars={melange.rendement}
+              tauxUsd={params.tauxSansRisque} />}
             {courbesPf && (
               <>
                 <h3 class="h3">Si le marché monte, stagne ou baisse ({h.label})</h3>
@@ -402,6 +412,28 @@ export function ChoixSourceVol({ volIA, dispo, fiab, libelleIA }: {
       </div>
       <small class="muted">{fiab.source === "hybride" ? "Prévision sur 6 mois : ordre des titres par l'IA, niveau par HAR" : fiab.source === "har" ? "Prévision HAR sur 6 mois" : "Prévision de l'IA sur 6 mois"} <BadgeTeste />{!dispo && " · disponible après la prochaine synchronisation"}</small>
     </div>
+  );
+}
+
+/** « Vu d'euros (ton compte) » : risque et rentabilité avec l'effet du dollar (METHODE § 4.43, UX § 14). */
+function LigneVuDEuros({ v, ch, volDollars, rendDollars, tauxUsd }: {
+  v: VuDEuros; ch: Change; volDollars: number; rendDollars: number; tauxUsd: number;
+}) {
+  return (
+    <p class="hint vu-euros">Vu d'euros (ton compte) : risque <b>≈ {pct(v.volatilite, 0, false)}</b>/an, rentabilité
+      {" "}<b>≈ {pct(v.rendement, 1, false)}/an</b> (hypothèse).
+      <Info>
+        <p style={{ marginTop: 0 }}>Tu achètes des titres en dollars avec des euros : ce que tu gagnes ou perds dépend aussi du dollar.
+          Sur 3 ans, le dollar a varié d'environ <b>{pct(ch.vol, 0, false)} par an</b> face à l'euro
+          {v.effetCov < 0 ? <>, et il a eu tendance à monter quand ces titres baissaient : cela amortit les chutes vues d'euros</> : null}.</p>
+        <p><b>Risque</b> : {pct(volDollars, 1, false)} en dollars, <b>{pct(v.volatilite, 1, false)} vu d'euros</b>.</p>
+        <p><b>Rentabilité</b> : {pct(rendDollars, 1, false)} en dollars, <b>{pct(v.rendement, 1, false)} vu d'euros</b>. On suppose que le
+          change ne rapporte rien en moyenne au-delà de l'écart des taux ({pct(tauxUsd, 1, false)} aux États-Unis contre
+          {" "}{pct(ch.taux_eur, 1, false)} en euros{ch.taux_eur_date ? "" : ", valeur de repli"}) : c'est ce qu'obtiendrait un placement
+          couvert contre le change. Si le dollar restait stable en moyenne, ce serait {pct(v.rendementChangeStable, 1, false)}.</p>
+        <p>Le choix du portefeuille et la limite « Je limite le risque » restent mesurés en dollars, tels qu'éprouvés. Un examen du
+          laboratoire dira s'il faut les passer en euros (méthode, § 4.43).</p>
+      </Info></p>
   );
 }
 
