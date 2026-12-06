@@ -16,6 +16,21 @@ const series = (): { k: keyof CourbesPassees; nom: string; couleur: string; poin
 ];
 
 export function CourbePassee({ c }: { c: CourbesPassees | null | undefined }) {
+  // Europe : pas de courbe (METHODE § 4.47, écart décidé après le résultat ; § 42.3) : rejouée sur les seuls survivants, elle
+  // surestimerait fortement la méthode
+  if (lireMarche() === "eu") return <CourbeEurope />;
+  return <CourbeEtats c={c} />;
+}
+
+function CourbeEurope() {
+  return (
+    <p class="hint">Pas de courbe « ce qu'aurait donné la méthode » pour l'Europe. Le laboratoire européen ne connaît que les sociétés
+      présentes aujourd'hui dans les indices, souvent parce qu'elles ont monté : rejouée sur elles, la méthode paraîtrait bien meilleure
+      qu'elle ne l'aurait été. Les marges de prudence, elles, sont mesurées, et l'appli garde la plus prudente des deux continents.</p>
+  );
+}
+
+function CourbeEtats({ c }: { c: CourbesPassees | null | undefined }) {
   const ref = c?.sharpe_max ?? c?.risque_15;
   const cfg = useCallback(() => {
     const dates = ref!.courbe.dates;
