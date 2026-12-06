@@ -1529,6 +1529,40 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   acheter un autre jour que la révision (ses vrais gains sont dans l'onglet Positions) ; sur quelques semaines, l'écart avec l'indice
   vient surtout du hasard.
 
+### 4.45 L'impôt des révisions sur le compte-titres, et rééquilibrer avec de l'argent neuf (protocole écrit le 06/12/2026, AVANT le code)
+
+- **Constat** : le portefeuille américain se tient sur un compte-titres. Chaque vente en plus-value y est imposée l'année même : flat
+  tax de **31,4 %** en 2026 (12,8 % d'impôt sur le revenu + 18,6 % de prélèvements sociaux, LFSS 2026 ; 30 % avant). Le rythme des
+  révisions (§ 4.9) a été choisi avec les frais d'ordres, **sans l'impôt**. Le PEA (Europe) n'est pas concerné : vendre et racheter à
+  l'intérieur n'est pas imposé tant qu'on ne retire rien.
+- **Règles de construction dans l'appli** (onglet Positions, carte « Pour revenir au portefeuille conseillé », compte-titres) :
+  1. Plus-value d'une vente = montant vendu × (1 − prix de revient de la ligne / valeur de la ligne). Le prix de revient est le prix
+     moyen pondéré d'achat, frais d'achat compris (règle française du PMP pour des titres identiques).
+  2. Impôt estimé des ventes proposées = taux × (plus-values − moins-values de ces ventes), et 0 si le total est négatif.
+     - Ce n'est qu'une estimation : les autres ventes de l'année, les moins-values reportables (10 ans) et l'option pour le barème
+       progressif ne sont pas connues de l'appli, et l'appli le dit.
+  3. Le taux est un réglage (31,4 % par défaut).
+  4. **Sans rien vendre** : montant d'argent neuf nécessaire pour revenir exactement à la cible, sans vente :
+     N* = max_i (V_i / w_i) − V_cible, sur les titres de la cible (V_i : valeur actuelle de la ligne, w_i : poids cible, V_cible :
+     valeur des lignes de la cible). Les titres hors de la cible sont gardés tels quels.
+  5. Avec un montant A choisi par l'utilisateur, les achats comblent les manques D_i = max(0, w_i (V_cible + A) − V_i).
+     - Si A ne suffit pas, chaque manque est réduit dans la même proportion.
+     - S'il reste de l'argent, il est réparti selon les poids cibles.
+     - L'appli donne l'impôt évité et l'écart restant à la cible (le plus grand écart de poids).
+  6. Europe (PEA) : à la place de l'impôt, une phrase dit que vendre dans le PEA ne déclenche pas d'impôt tant qu'on ne retire rien.
+- **Examen `examen_fiscal`** (laboratoire ; même backtest que § 4.36 : composition historique du S&P 500 depuis 2006, sources
+  historique 3 ans et IA + HAR, portefeuilles `sharpe_max` et `risque_15`, frais d'ordres compris) :
+  - le compte-titres est rejoué avec l'impôt : prix de revient par ligne (PMP) ; ventes nettes de l'année imposées au 31 décembre ;
+    moins-values reportées sur les années suivantes ; tout est vendu à la fin et la plus-value restante imposée ;
+  - approximations, écrites d'avance : l'impôt est prélevé sur le portefeuille (toutes les lignes réduites dans la même proportion,
+    sans nouvelle plus-value) ; l'impôt sur les dividendes, le même quel que soit le rythme, est laissé de côté ;
+  - mesures, pour les révisions tous les mois, tous les 6 mois et tous les 12 mois : rentabilité annuelle avant impôt, après impôt
+    (tout vendu à la fin), impôt payé en cours de route par an ;
+  - **règle de décision** : si la révision annuelle fait au moins **0,25 point par an** de mieux après impôt que la semestrielle dans
+    les 4 cas (2 sources × 2 portefeuilles), l'aide du réglage « Révision du portefeuille conseillé » le dit pour le compte-titres.
+    Sinon, elle donne seulement le coût mesuré. Le réglage par défaut ne change pas (il vaut pour les deux marchés).
+  - Ce n'est pas un test statistique ; pas de famille Holm.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
