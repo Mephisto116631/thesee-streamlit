@@ -1663,6 +1663,31 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **États-Unis** : rien ne change (18 %, S&P 500 sur longue période).
 - La valeur est lue une fois par jour avec le portefeuille, puis gardée sur le téléphone par marché.
 
+### 4.49 Volatilité prévue en Europe : mise en place (protocole écrit le 06/12/2026, AVANT le code ; applique la règle du § 4.47)
+
+- **Déclencheur** : le premier lot européen (§ 42) réunit les trois conditions du § 4.47 :
+  - `risque_volatilite_eu` à 6 mois est probant ;
+  - l'hybride est retenu ;
+  - l'IA reste.
+- **Publication, à chaque passage** :
+  - **Source** : lue dans les derniers résultats européens, comme aux États-Unis.
+    - Elle est « IA + HAR » seulement si les trois conditions tiennent **au dernier re-test**.
+    - Sinon, rien n'est publié : l'appli revient à l'historique sur 3 ans. Il n'y a pas de HAR seul en Europe (§ 4.47).
+  - **Calcul** : le même que pour les États-Unis (`predire_volatilite`, niveaux HAR), sur les cours européens depuis 2005.
+    - L'indice EXSI.DE remplace SPY pendant le calcul, puis SPY est remis.
+    - Il n'y a pas de composition : tous les titres européens du jour font foi.
+    - Les ETF ne sont pas classés par l'IA.
+  - **Où** : `titres_snapshot_eu.vol_ia` et `univers_facteurs.vol_ia` du portefeuille européen. L'appli utilise alors la marge de la
+    source « IA + HAR », toujours la plus prudente des deux continents.
+- **Bilan en conditions réelles** : comme aux États-Unis, la prévision est enregistrée une fois par semaine. La table est
+  `suivi_volatilite_eu`, nouvelle, au même format que `suivi_volatilite`. Les prévisions sont jugées 6 mois plus tard
+  (`model_runs` « risque_volatilite_reel_eu »).
+- **Re-test mensuel** : `risque_volatilite_eu`, `examen_hybride_eu` et `examen_ia_contre_har_eu` rejoignent les essais lancés chaque
+  mois et sur chaque PR qui touche le modèle. Les autres examens européens (marge, faisceau) se relancent à la main.
+- **Appli, en Europe** : la fiabilité de la prévision est lue dans les résultats européens (`risque_volatilite_eu`,
+  « risque_volatilite_reel_eu »), et partout la mention « survivants seulement » l'accompagne.
+- **États-Unis** : rien ne change.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
