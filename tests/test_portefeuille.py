@@ -120,6 +120,16 @@ def test_candidats_tout_le_sp500_sans_etf_ni_detresse():
     assert c == [f"T{i:02d}" for i in range(27)]     # ni ETF, ni Nasdaq seul, ni détresse ; pas de limite à 40
 
 
+def test_z_score_ignore_pour_le_secteur_financier():
+    """§ 4.42 : une banque saine a mécaniquement un Z-Score bas (JPMorgan : 0,62) ; le filtre ne s'applique qu'hors finance."""
+    raw, snap = _marche(n_titres=12, jours=800)
+    snap["indice"], snap["is_etf"] = "S&P 500", False
+    snap["secteur"] = ["Financials", "Industrials"] + ["Utilities"] * 10
+    snap["z_score"] = [0.62, 0.62] + [None] * 10
+    c = pf.candidats(raw, snap)
+    assert "T00" in c and "T01" not in c and len(c) == 11
+
+
 def test_chocs_historiques_trouve_sommet_creux_et_retour():
     import portefeuille as pf
     jours = pd.bdate_range("2019-06-03", "2021-06-30")

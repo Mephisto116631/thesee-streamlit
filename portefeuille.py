@@ -241,6 +241,20 @@ def optimiser(mu: np.ndarray, B: np.ndarray, D: np.ndarray, colonnes, cible, rf:
     return _nettoyer(pd.Series(p["w"], index=[colonnes[i] for i in p["idx"]]))
 
 
+SEUIL_Z_SCORE = 1.81                      # Altman : en dessous, zone de détresse
+SECTEURS_SANS_Z_SCORE = {"Financials"}    # Z-Score non adapté aux banques et assureurs (METHODE § 4.42)
+
+
+def hors_detresse(ok: pd.DataFrame) -> pd.DataFrame:
+    """Retire les titres dont le Z-Score est sous 1,81, sauf ceux du secteur financier, où ce score n'a pas de sens
+    (un bilan fait de dettes par nature, § 4.42). Titres sans Z-Score : gardés."""
+    if "z_score" not in ok:
+        return ok
+    z = pd.to_numeric(ok["z_score"], errors="coerce")
+    financier = ok["secteur"].isin(SECTEURS_SANS_Z_SCORE) if "secteur" in ok else pd.Series(False, index=ok.index)
+    return ok[~((z < SEUIL_Z_SCORE) & ~financier)]
+
+
 def candidats(market_raw: pd.DataFrame, snapshot: pd.DataFrame, tous: bool = False,
               filtre_indice: str | None = "S&P 500") -> list[str]:
     """Tous les membres actuels du S&P 500 (hors ETF) avec 3 ans d'historique, hors détresse.
@@ -252,8 +266,7 @@ def candidats(market_raw: pd.DataFrame, snapshot: pd.DataFrame, tous: bool = Fal
         ok = ok[ok["indice"] == filtre_indice]
     if "is_etf" in ok and not tous:
         ok = ok[~ok["is_etf"].fillna(False).astype(bool)]
-    if "z_score" in ok:
-        ok = ok[~(ok["z_score"].astype(float) < 1.81)]
+    ok = hors_detresse(ok)
     px = (market_raw[market_raw["symbol"].isin(ok["symbol"])]
           .pivot_table(index="date", columns="symbol", values="close").sort_index())
     px = px.iloc[-(JOURS_ESTIMATION + 1):]
