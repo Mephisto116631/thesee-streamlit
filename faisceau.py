@@ -20,6 +20,8 @@ SIGNAUX = {
     "rentabilite": ("fd_rentabilite", "haut", "Rentable"),
     "calme": ("vol_3m", "bas", "Calme (volatilité 3 mois)"),
 }
+# Europe (METHODE § 4.47) : pas de comptes SEC, donc les seuls signaux de cours
+SIGNAUX_COURS = ("momentum", "tendance", "calme")
 
 
 def etat(rang: float | None, sens: str) -> str:
@@ -56,19 +58,22 @@ def stats_signal(data: pd.DataFrame, caract: str, sens: str, pas_jours: int = mh
     return out
 
 
-def mesurer(data: pd.DataFrame) -> dict:
-    return {nom: {"libelle": lib, "caracteristique": c, "sens": s, **stats_signal(data, c, s)} for nom, (c, s, lib) in SIGNAUX.items()}
+def mesurer(data: pd.DataFrame, noms=None) -> dict:
+    """Statistiques de chaque signal (`noms` : sous-ensemble de SIGNAUX, dans cet ordre ; défaut : tous)."""
+    return {nom: {"libelle": lib, "caracteristique": c, "sens": s, **stats_signal(data, c, s)}
+            for nom, (c, s, lib) in SIGNAUX.items() if noms is None or nom in noms}
 
 
 CODES = {"favorable": "F", "defavorable": "D", "neutre": "N"}
 
 
-def etats_du_jour(aujourdhui: pd.DataFrame) -> dict:
+def etats_du_jour(aujourdhui: pd.DataFrame, noms=None) -> dict:
     """{symbole: « FNDNF »} : un caractère par signal, dans l'ordre de SIGNAUX (F favorable, D défavorable, N neutre).
-    Forme compacte : l'appli lit ces états pour les ~500 titres à chaque chargement."""
+    `noms` : sous-ensemble de SIGNAUX (Europe : signaux de cours). Forme compacte : l'appli lit ces états pour tous les titres."""
+    sig = [v for k, v in SIGNAUX.items() if noms is None or k in noms]
     out = {}
     for _, l in aujourdhui.iterrows():
-        out[l["symbol"]] = "".join(CODES[etat(l.get(c), s)] for c, s, _ in SIGNAUX.values())
+        out[l["symbol"]] = "".join(CODES[etat(l.get(c), s)] for c, s, _ in sig)
     return out
 
 

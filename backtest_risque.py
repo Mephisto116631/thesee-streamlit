@@ -87,7 +87,9 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
              debut: str = "2013-01-01", pas_semaines: int = 4, base: str | list[str] = "momentum40",
              variantes: list[str] | None = None, secteurs: dict | None = None,
              portefeuilles: dict | None = None, garder_poids: bool = False,
-             garder_frontieres: bool = False) -> pd.DataFrame:
+             garder_frontieres: bool = False, rf: float | None = None) -> pd.DataFrame:
+    """`rf` : taux sans risque du CAPM et du ratio de Sharpe (défaut : celui des États-Unis ; Europe : 2 %, METHODE § 4.47)."""
+    rf = pf.RF if rf is None else rf
     variantes = variantes or VARIANTES
     portefeuilles = portefeuilles or PORTEFEUILLES
     bases = [base] if isinstance(base, str) else list(base)   # plusieurs bases : IA entraînée une seule fois
@@ -132,7 +134,7 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
             if len(cand) < 10:
                 continue
             R = passe[cand]
-            mu, cov_hist = pf.estimations(R, marche.reindex(R.index))
+            mu, cov_hist = pf.estimations(R, marche.reindex(R.index), rf=rf)
             sd_hist = np.sqrt(np.diag(cov_hist))
             corr = cov_hist / np.outer(sd_hist, sd_hist)
             vols = {
@@ -149,7 +151,7 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
             for variante in variantes:
                 sd = vols[variante]()
                 B, D = pf.facteurs(corr * np.outer(sd, sd))
-                pts = pf.frontiere_lambdas(B, D, mu)
+                pts = pf.frontiere_lambdas(B, D, mu, rf=rf)
                 if not pts:
                     continue
                 if garder_frontieres:

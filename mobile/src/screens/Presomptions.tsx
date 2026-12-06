@@ -5,6 +5,7 @@ import { api } from "../api";
 import { Card, Info, useData } from "../components";
 import { pct } from "../format";
 import { HORIZONS_GAIN, probaGain } from "../scenarios";
+import { infoMarche } from "../marche";
 
 const libelleDuree = (t: number) => (t < 1 ? "6 mois" : t === 1 ? "1 an" : `${t} ans`);
 
@@ -54,10 +55,13 @@ interface StatSignal { taux: number; ic_bas: number; ic_haut: number; n_eff: num
 interface Signal { libelle: string; favorable?: StatSignal; defavorable?: StatSignal }
 const NOMS_ETAT: Record<string, [string, string]> = { F: ["Favorable", "up"], D: ["Défavorable", "down"], N: ["Neutre", "muted"] };
 
+/** Faisceau du marché affiché : « faisceau_signaux », « faisceau_signaux_eu » en Europe (METHODE § 4.47, signaux de cours). */
+const kindFaisceau = () => `faisceau_signaux${infoMarche().suffixe}`;
+
 /** Résumé « 3 favorables, 1 défavorable » d'un titre, ou null si le faisceau n'est pas publié. */
 export function useFaisceau(symbol: string) {
   const runs = useData(api.models);
-  const run = runs.data?.find((r) => r.kind === "faisceau_signaux");
+  const run = runs.data?.find((r) => r.kind === kindFaisceau());
   const d = run?.diagnostics as { signaux: Record<string, Signal>; ordre: string[]; etats: Record<string, string>; depuis?: string; date?: string } | undefined;
   const code = d?.etats?.[symbol];
   return d && code ? { d, code } : null;
@@ -77,7 +81,7 @@ export function resumeFaisceau(code: string): string {
 export function ResumeFaisceauLigne({ symbol }: { symbol: string }) {
   const r = useFaisceau(symbol);
   return r ? <p class="hint">Indicateurs : <b>{resumeFaisceau(r.code)}</b>
-    {aucunSignalUtile(r.d.signaux) ? " ; aucun n'a battu le hasard depuis 2006" : ""}, détail dans la fiche.</p> : null;
+    {aucunSignalUtile(r.d.signaux) ? ` ; aucun n'a battu le hasard depuis ${r.d.depuis?.slice(0, 4) ?? "2006"}` : ""}, détail dans la fiche.</p> : null;
 }
 
 export function CarteFaisceau({ symbol }: { symbol: string }) {
@@ -113,8 +117,10 @@ export function CarteFaisceau({ symbol }: { symbol: string }) {
         })}
       </ul>
       <p class="hint"><b>Signal faible : ne pas s'y fier seul.</b> Le hasard ferait 50 %. Ces signaux n'entrent pas dans le choix du portefeuille.
-        <Info>Chaque semaine depuis {d.depuis?.slice(0, 4) ?? "2006"}, les titres du S&P 500 de la date (anciens membres compris) sont classés sur
-          chaque signal ; « favorable » = tiers le plus favorable. On compte la part des cas où le titre a fait mieux que la médiane du S&P 500 sur
+        <Info>Chaque semaine depuis {d.depuis?.slice(0, 4) ?? "2006"}, {infoMarche().suffixe
+          ? "les grandes valeurs de la zone euro d'aujourd'hui (survivants seulement, signaux de cours seulement : pas de comptes publiés)"
+          : "les titres du S&P 500 de la date (anciens membres compris)"} sont classés sur
+          chaque signal ; « favorable » = tiers le plus favorable. On compte la part des cas où le titre a fait mieux que la médiane de ces titres sur
           les 6 mois suivants (dividendes compris). L'intervalle (95 %) tient compte des périodes qui se chevauchent. Comme les avis d'analystes :
           un signal qui existe, pas une prévision fiable. Mesure refaite chaque mois par le laboratoire.</Info></p>
     </Card>
@@ -131,7 +137,7 @@ const PASTILLES: Record<string, [string, string, string]> = {
 
 export function EncartFaisceau({ symbols }: { symbols: string[] }) {
   const runs = useData(api.models);
-  const run = runs.data?.find((r) => r.kind === "faisceau_signaux");
+  const run = runs.data?.find((r) => r.kind === kindFaisceau());
   const d = run?.diagnostics as { signaux: Record<string, Signal>; ordre: string[]; etats: Record<string, string>; depuis?: string } | undefined;
   if (!d) return null;
   const lignes = symbols.filter((sy) => d.etats[sy]);

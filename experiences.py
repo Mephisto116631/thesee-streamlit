@@ -11,6 +11,7 @@
 import os
 import sys
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import numpy as np
@@ -31,6 +32,7 @@ import monte_carlo_verif as mcv
 import faisceau as fa
 import portefeuille as pf
 import universe
+from marches import EU
 from publish import _clean
 
 # nom -> (mode de cible, facteurs retirés, description[, fondamentaux SEC])
@@ -139,6 +141,33 @@ EXPERIENCES_EXAMEN = {
 }
 DEBUT_EXAMEN = "1998-01-01"
 
+# Laboratoire européen (docs/METHODE.md §§ 4.40, 4.47) : mêmes examens, même code, survivants seulement, indice EXSI.DE, rf 2 %
+EXPERIENCES_RISQUE_EU = {
+    "risque_volatilite_eu": ("volatilite", "Europe : IA de risque, volatilité future comparée à la volatilité passée (survivants seulement)"),
+}
+EXPERIENCES_EUROPE = {
+    "examen_marge_eu": "Europe : marge de « Je limite le risque » apprise sur le backtest de la zone euro depuis 2011 "
+                       "(survivants seulement ; l'appli prend la plus prudente des marges européenne et américaine)",
+    "examen_hybride_eu": "Europe : hybride (ordre de l'IA, niveau HAR) contre HAR et la volatilité 3 mois, mêmes règles (survivants seulement)",
+    "examen_ia_contre_har_eu": "Europe : l'IA bat-elle HAR sur l'ordre des titres ? Backtest hybride contre HAR seul depuis 2011 (survivants seulement)",
+    "examen_faisceau_eu": "Europe : faisceau des 3 signaux de cours (momentum, tendance, calme), constat affiché, jamais utilisé pour choisir",
+    **{k: v[1] for k, v in EXPERIENCES_RISQUE_EU.items()},
+}
+DEBUT_EUROPE = "2005-01-01"              # cours chargés ; l'indice EXSI.DE commence le 2 janvier 2008
+DEBUT_BACKTEST_EUROPE = "2011-01-03"     # 3 ans d'estimation complets avec l'indice (§ 4.47)
+
+
+@contextmanager
+def indice_marche(symbole: str):
+    """Indice de marché du passage (bêta des caractéristiques, CAPM du backtest, courbe de comparaison). Remis à la fin, même en
+    cas d'erreur : le passage européen ne doit jamais laisser EXSI.DE à la place de SPY (§ 4.47)."""
+    avant = mh.INDICE
+    mh.INDICE = symbole
+    try:
+        yield
+    finally:
+        mh.INDICE = avant
+
 
 def _eurusd(debut: str) -> pd.Series:
     """Clôture quotidienne EUR/USD (`EURUSD=X`, Yahoo ; premier cours fin 2003), METHODE § 4.43."""
@@ -236,8 +265,10 @@ def _ecrire(cli, ligne: dict):
 
 
 def _inserer(cli, lot: str, nom: str, verdict: str, diag: dict, ic=None, t=None, seuil=None, n_essais=1):
+    if nom in EXPERIENCES_EUROPE:
+        diag = {**diag, "survivants_seulement": True}        # § 4.40 : chaque résultat européen le dit
     _ecrire(cli, {
-        "lot": lot, "nom": nom, "horizon": "6m", "description": EXPERIENCES_EXAMEN[nom],
+        "lot": lot, "nom": nom, "horizon": "6m", "description": EXPERIENCES_EXAMEN.get(nom) or EXPERIENCES_EUROPE[nom],
         "ic": ic, "t_stat": t, "seuil_t_global": seuil, "n_essais": n_essais, "verdict": verdict, "diagnostics": diag,
     })
     print(f"[LABO] {nom} -> {verdict} : {diag if len(str(diag)) < 1500 else str(diag)[:1500] + '…'}")
@@ -257,6 +288,9 @@ class Contexte:
     t: pd.DataFrame | None = None      # walk-forward commun (IA et références), calculé si un examen en a besoin
     symboles: list[str] | None = None  # titres actuels + anciens membres du S&P 500 (METHODE § 4.22)
     splits: pd.DataFrame | None = None # divisions d'actions (comptes SEC)
+    suffixe: str = ""                  # "_eu" pour le laboratoire européen (kinds de model_runs)
+    debut_backtest: str = "2006-01-01"
+    rf: float | None = None            # taux sans risque du backtest (None : celui des États-Unis)
 
 
 def _examen_references(ctx: Contexte, nom: str):
@@ -329,8 +363,8 @@ def _examen_ia_contre_har(ctx: Contexte, nom: str):
     cli, lot, raw, compo, secteurs, t = ctx.cli, ctx.lot, ctx.raw, ctx.compo, ctx.secteurs, ctx.t
     c = ex.ia_contre_har(t)
     tous = {"sharpe_max": None, "risque_15": 0.15}
-    res = bt.backtest(raw, ctx.symboles, compo, debut="2006-01-01", base="sp500",
-                      variantes=["hybride", "har"], secteurs=secteurs, portefeuilles=tous, garder_poids=True)
+    res = bt.backtest(raw, ctx.symboles, compo, debut=ctx.debut_backtest, base="sp500",
+                      variantes=["hybride", "har"], secteurs=secteurs, portefeuilles=tous, garder_poids=True, rf=ctx.rf)
     px = mh.cours_ajustes(raw)   # rentabilités réalisées, dividendes compris (§ 4.28)
     c["backtest"] = {f"{pf_}_{v}": bt.backtest_reel(res, px, pf_, v, revision_mois=6)
                      for pf_ in tous for v in ["hybride", "har"]}
@@ -489,22 +523,27 @@ def _examen_monte_carlo(ctx: Contexte, nom: str):
 
 
 def _examen_faisceau(ctx: Contexte, nom: str):
-    """§ 4.38 : faisceau de signaux mesuré sur 2006-2026 et état du jour de chaque titre actuel, publiés pour la fiche titre."""
+    """§ 4.38 : faisceau de signaux mesuré depuis 2006 et état du jour de chaque titre actuel, publiés pour la fiche titre.
+    Europe (§ 4.47) : les 3 signaux de cours seulement (pas de comptes SEC), kind « faisceau_signaux_eu »."""
     actuels = ctx.snap["symbol"].tolist()
+    europe = bool(ctx.suffixe)
     faits = None
-    try:
-        faits = fsec.telecharger([s for s in ctx.symboles if s != mh.INDICE])
-    except Exception as e:
-        print(f"[LABO][WARN] SEC indisponible pour le faisceau (valorisation et rentabilité neutres) : {e}")
+    if not europe:
+        try:
+            faits = fsec.telecharger([s for s in ctx.symboles if s != mh.INDICE])
+        except Exception as e:
+            print(f"[LABO][WARN] SEC indisponible pour le faisceau (valorisation et rentabilité neutres) : {e}")
+    noms = fa.SIGNAUX_COURS if europe else None
     data, auj = fa.preparer(ctx.raw, ctx.symboles, ctx.compo, ctx.secteurs, faits, ctx.splits, actuels, ex.COUVERTURE_MIN)
     data = data[data["date"] >= pd.Timestamp("2006-01-01")]
-    stats = fa.mesurer(data)
-    etats = fa.etats_du_jour(auj)
+    stats = fa.mesurer(data, noms)
+    etats = fa.etats_du_jour(auj, noms)
     n_dif = sum(1 for v in stats.values() if (v.get("favorable") or {}).get("different_du_hasard"))
-    diag = {"signaux": stats, "ordre": list(fa.SIGNAUX), "depuis": str(pd.Timestamp(data["date"].min()).date()),
-            "date": str(pd.Timestamp(auj["date"].max()).date()) if len(auj) else None, "sec": faits is not None, "n_titres": len(etats)}
+    diag = {"signaux": stats, "ordre": list(noms or fa.SIGNAUX), "depuis": str(pd.Timestamp(data["date"].min()).date()),
+            "date": str(pd.Timestamp(auj["date"].max()).date()) if len(auj) else None, "sec": faits is not None, "n_titres": len(etats),
+            "survivants_seulement": europe}
     ctx.cli.table("model_runs").upsert(_clean({
-        "kind": "faisceau_signaux", "trained_at": pd.Timestamp.now(tz="UTC").isoformat(),
+        "kind": "faisceau_signaux" + ctx.suffixe, "trained_at": pd.Timestamp.now(tz="UTC").isoformat(),
         "verdict": f"{n_dif} signal(aux) sur {len(stats)} différent(s) du hasard", "diagnostics": {**diag, "etats": etats},
     }), on_conflict="kind").execute()
     _inserer(ctx.cli, ctx.lot, nom, f"{n_dif} signal(aux) sur {len(stats)} différent(s) du hasard", diag, n_essais=0)
@@ -514,12 +553,13 @@ def _examen_faisceau(ctx: Contexte, nom: str):
               f"{f.get('ic_haut', float('nan')):.3f}] sur {f.get('n_eff')} périodes indépendantes")
 
 
-def calculer_marges(raw: pd.DataFrame, symboles, compo, secteurs) -> tuple[dict, bool]:
+def calculer_marges(raw: pd.DataFrame, symboles, compo, secteurs, debut: str = "2006-01-01",
+                    rf: float | None = None) -> tuple[dict, bool]:
     """Marges de « Je limite le risque » apprises sur le backtest (§ 7.4) : (diagnostics, règle 3 tenue)."""
     tous = {**bt.PORTEFEUILLES, **bt.PORTEFEUILLES_RISQUE}
-    res = bt.backtest(raw, symboles, compo, debut="2006-01-01", base="sp500",
+    res = bt.backtest(raw, symboles, compo, debut=debut, base="sp500",
                       variantes=["hist_3a", "hybride"], secteurs=secteurs, portefeuilles=tous,
-                      garder_poids=True, garder_frontieres=True)
+                      garder_poids=True, garder_frontieres=True, rf=rf)
     px = mh.cours_ajustes(raw)   # rentabilités réalisées, dividendes compris (§ 4.28)
     c = {"marges": {}, "rythmes": {}, "couverture": {}, "marges_par_source": {}}
     for lim in [0.10, 0.12, 0.15, 0.18]:
@@ -551,16 +591,17 @@ def calculer_marges(raw: pd.DataFrame, symboles, compo, secteurs) -> tuple[dict,
 
 def _examen_marge(ctx: Contexte, nom: str):
     cli, lot = ctx.cli, ctx.lot
-    c, ok = calculer_marges(ctx.raw, ctx.symboles, ctx.compo, ctx.secteurs)
+    c, ok = calculer_marges(ctx.raw, ctx.symboles, ctx.compo, ctx.secteurs, ctx.debut_backtest, ctx.rf)
     parts = c.pop("_parts")
     m15 = c["marges"]["15"]
-    # Publication de la marge pour l'appli (lue dans model_runs, kind « marge_risque »)
+    # Publication de la marge pour l'appli (lue dans model_runs, kind « marge_risque », « marge_risque_eu » en Europe)
     cli.table("model_runs").upsert(_clean({
-        "kind": "marge_risque", "trained_at": pd.Timestamp.now(tz="UTC").isoformat(),
+        "kind": "marge_risque" + ctx.suffixe, "trained_at": pd.Timestamp.now(tz="UTC").isoformat(),
         "verdict": "respectée" if ok else "insuffisante",
         "diagnostics": {"marge": m15["marge_actuelle"], "marges": c["marges"], "marges_par_source": c["marges_par_source"],
                         "part_respectee": m15["part_respectee_avec_marge"], "depuis": c["debut"],
-                        "courbes": c.get("courbes")},   # « Ce qu'aurait donné la méthode » (METHODE § 4.36)
+                        "courbes": c.get("courbes"),    # « Ce qu'aurait donné la méthode » (METHODE § 4.36)
+                        "survivants_seulement": bool(ctx.suffixe)},
     }), on_conflict="kind").execute()
     v = (f"limite tenue {min(parts):.0%} des semestres au moins" if parts else "non calculable")
     _inserer(cli, lot, nom, v, c, ic=m15["marge_actuelle"])
@@ -869,6 +910,14 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_backtest_reel": (_examen_backtest_reel, False),
 }
 
+# Laboratoire européen (§ 4.47) : les mêmes fonctions, avec le contexte européen (suffixe, début du backtest, rf)
+EXAMENS_EUROPE = {
+    "examen_marge_eu": (_examen_marge, False),
+    "examen_hybride_eu": (_examen_hybride, True),
+    "examen_ia_contre_har_eu": (_examen_ia_contre_har, True),
+    "examen_faisceau_eu": (_examen_faisceau, False),
+}
+
 
 def symboles_examen(actuels, composition: pd.DataFrame | None) -> list[str]:
     """Titres de l'univers actuel et tous ceux ayant appartenu au S&P 500 (METHODE § 4.22)."""
@@ -908,6 +957,67 @@ def lancer_examen(cli, lot: str, noms: list[str]) -> list[str]:
         except Exception as e:
             print(f"[LABO][ERREUR] {nom} : {type(e).__name__} : {e}")
             echecs.append(nom)
+    return echecs
+
+
+def lancer_europe(cli, lot: str, noms: list[str], deja: list[dict]) -> list[str]:
+    """Laboratoire européen (docs/METHODE.md §§ 4.40, 4.47) : mêmes examens et mêmes règles, sur les titres de la zone euro
+    (survivants seulement : aucune composition historique), indice EXSI.DE, taux sans risque 2 %. Retourne les essais en échec."""
+    echecs = []
+    snap = pd.DataFrame(cli.table(EU.table("titres_snapshot")).select("symbol,secteur").execute().data)
+    secteurs = dict(zip(snap["symbol"], snap["secteur"]))
+    titres = sorted(set(snap["symbol"]) - {EU.indice})
+    with indice_marche(EU.indice):
+        raw, splits = charger_cours(sorted(set(titres) | {EU.indice}), debut=DEBUT_EUROPE)
+        data, ret = ex.preparer(raw, titres, None, secteurs, couverture_min=ex.COUVERTURE_MIN)
+        print(f"[LABO][EUROPE] {data['symbol'].nunique()} titres (survivants seulement), {data['date'].nunique()} dates "
+              f"depuis {pd.Timestamp(data['date'].min()).date()}, indice {mh.INDICE}")
+        ctx = Contexte(cli=cli, lot=lot, snap=snap, secteurs=secteurs, raw=raw, compo=None, data=data, ret=ret, symboles=titres,
+                       splits=splits, suffixe=EU.suffixe, debut_backtest=DEBUT_BACKTEST_EUROPE, rf=EU.taux_repli)
+        besoin_t = [n for n in noms if n in EXAMENS_EUROPE and EXAMENS_EUROPE[n][1]]
+        if besoin_t:
+            try:
+                ctx.t = ex.walk_forward(data, ret)
+                print(f"[LABO][EUROPE] test de {pd.Timestamp(ctx.t['date'].min()).date()} à {pd.Timestamp(ctx.t['date'].max()).date()}")
+            except Exception as e:
+                print(f"[LABO][ERREUR] walk-forward européen : {type(e).__name__} : {e}")
+                echecs += besoin_t
+        for nom in noms:
+            fonction, besoin = EXAMENS_EUROPE.get(nom, (None, False))
+            if fonction is None or (besoin and ctx.t is None):
+                continue
+            try:
+                fonction(ctx, nom)
+            except Exception as e:
+                print(f"[LABO][ERREUR] {nom} : {type(e).__name__} : {e}")
+                echecs.append(nom)
+        # Famille « risque Europe » : ses seuls essais, jugés par Holm entre eux (§§ 4.32, 4.47)
+        risque = [n for n in noms if n in EXPERIENCES_RISQUE_EU]
+        attente = []
+        for nom in risque:
+            genre, description = EXPERIENCES_RISQUE_EU[nom]
+            for h in HORIZONS_TEST:
+                try:
+                    d = mr.entrainer_risque(raw, titres, h, genre, None, couverture_min=ex.COUVERTURE_MIN)
+                except Exception as e:
+                    print(f"[LABO][ERREUR] {nom} {h} : {type(e).__name__} : {e}")
+                    echecs.append(f"{nom} {h}")
+                    continue
+                if not d:
+                    continue
+                d["survivants_seulement"] = True
+                attente.append({
+                    "cle": (nom, h), "t": d["t_stat"], "n_eff": d["n_effectif"],
+                    "ligne": {"lot": lot, "nom": nom, "horizon": h, "description": description,
+                              "ic": d["ic_moyen"], "t_stat": d["t_stat"], "diagnostics": d},
+                    "juger": lambda hm, d=d: verdict_risque(d.get("gain"), d.get("n_effectif"), hm["significatif"]),
+                })
+                print(f"[LABO][EUROPE] {nom} {h} IC {d['ic_moyen']:.3f} vs référence {d['ic_base']:.3f} "
+                      f"(gain {d['gain']:+.3f}, t {d['t_stat']:.2f})")
+        if attente:
+            tous = ({(r["nom"], r["horizon"]) for r in deja if r["nom"] in EXPERIENCES_RISQUE_EU}
+                    | {(n, h) for n in risque for h in HORIZONS_TEST})
+            juger_famille(cli, attente, EXPERIENCES_RISQUE_EU, len(tous))
     return echecs
 
 
@@ -1091,6 +1201,12 @@ def main(noms: list[str]):
     lot = pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%d %H:%M")
     deja = cli.table("experiences").select("nom,horizon").execute().data or []
     echecs = []
+
+    # Laboratoire européen (§ 4.47) : son propre chargement (titres de la zone euro, EXSI.DE), puis le reste comme avant
+    europe = [n for n in noms if n in EXPERIENCES_EUROPE]
+    if europe:
+        echecs += lancer_europe(cli, lot, europe, deja)
+        noms = [n for n in noms if n not in EXPERIENCES_EUROPE]
 
     # Régime de marché : séries de marché seules (S&P 500, VIX, FRED), pas besoin des 500 titres
     regime = [n for n in noms if n in EXPERIENCES_REGIME]
@@ -1286,7 +1402,7 @@ def choisir_experiences(choix: str) -> list[str]:
     """Essais à lancer : liste explicite, ou tous les essais connus hors modèles en sommeil (CNN, régime)."""
     connues = (list(EXPERIENCES) + list(EXPERIENCES_RISQUE) + list(EXPERIENCES_PORTEFEUILLE)
                + list(EXPERIENCES_REGIME) + list(EXPERIENCES_CNN) + list(EXPERIENCES_EXAMEN) + list(EXPERIENCES_AUDIT)
-               + list(EXPERIENCES_CONFIRMATION))
+               + list(EXPERIENCES_CONFIRMATION) + list(EXPERIENCES_EUROPE))
     choix = (choix or "").strip()
     hors_defaut = EN_SOMMEIL | set(EXPERIENCES_CONFIRMATION)      # § 4.31 : la confirmation se lance en la nommant
     noms = [n for n in connues if n not in hors_defaut] if choix in ("", "toutes") else [n.strip() for n in choix.split(",")]
