@@ -93,6 +93,9 @@ def publier_europe(macro_raw: pd.DataFrame, univers: pd.DataFrame | None = None)
     snap = construire_snapshot(raw[raw["symbol"] != EU.indice_crises], univers)
     if snap.empty:
         raise RuntimeError("instantané européen vide")
+    if publiee := publish.date_recule(snap["date"].max(), EU.reco_id):
+        publish.avertir_recul(snap["date"].max(), publiee, "Europe")
+        return {"snapshot": 0, "secteurs": 0, "portefeuille": 0, "date_reculee": publiee}
     med = publish.construire_medianes(snap)
     publish.publier_tables_de_base(snap, med, ligne_overview(snap, dernier_vix(macro_raw)), suffixe=EU.suffixe)
 

@@ -37,6 +37,28 @@ def avertir(msg: str) -> None:
     AVERTISSEMENTS.append(str(msg)[:300])
 
 
+def date_recule(date_nouvelle, reco_id: int) -> str | None:
+    """Garde-fou § 4.41 : date déjà publiée (market_overview, ligne du marché) si la dernière séance reçue est plus
+    ancienne, sinon None. Date publiée illisible (table vide, réseau) : None, la publication n'est jamais bloquée."""
+    if date_nouvelle is None or pd.isna(date_nouvelle):
+        return None
+    try:
+        d = (db.get_client().table("market_overview").select("date").eq("id", reco_id).limit(1).execute().data or [])
+        publiee = d[0].get("date") if d else None
+        if not publiee:
+            return None
+        publiee = pd.Timestamp(publiee).normalize()
+    except Exception as e:
+        print(f"[PUBLISH] Date publiée illisible ({e}) : publication normale.")
+        return None
+    return str(publiee.date()) if pd.Timestamp(date_nouvelle).normalize() < publiee else None
+
+
+def avertir_recul(date_nouvelle, publiee: str, marche: str) -> None:
+    avertir(f"{marche} : données reçues au {pd.Timestamp(date_nouvelle).date()}, plus anciennes que celles publiées au "
+            f"{publiee} : rien n'est remplacé (§ 4.41)")
+
+
 def dernier_essai(nom: str, colonnes: str, horizon: str | None = None) -> list[dict]:
     """Dernier essai enregistré du laboratoire (table `experiences`) pour `nom` : [] s'il n'y en a pas.
     Tri par identifiant (ordre d'insertion), le même pour toutes les lectures du laboratoire."""
@@ -391,6 +413,10 @@ def publier(data: dict, univers_df: pd.DataFrame, spreads: dict) -> dict:
     AVERTISSEMENTS.clear()
     raw = data["market_data_raw"]
     snap = construire_snapshot(data, univers_df)
+    if not snap.empty and (publiee := date_recule(snap["date"].max(), 1)):
+        avertir_recul(snap["date"].max(), publiee, "États-Unis")
+        return {"snapshot": 0, "secteurs": 0, "portefeuille": 0, "scores_horizon": 0, "date_reculee": publiee,
+                "avertissements": list(AVERTISSEMENTS)}
     med = construire_medianes(snap) if not snap.empty else pd.DataFrame()
     publier_tables_de_base(snap, med, ligne_overview(data["macro_data_raw"], snap, spreads))
 

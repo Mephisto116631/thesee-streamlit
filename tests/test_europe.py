@@ -176,16 +176,16 @@ def test_publier_europe_n_ecrit_que_les_tables_europeennes(monkeypatch, base_sim
     assert ecrites == {"titres_snapshot_eu", "sector_medians_eu", "market_overview", "revisions_portefeuille_eu",
                        "portefeuille_recommande"}
     lues = {t for k, t, _ in base_simulee if k == "lecture"}
-    assert lues <= {"titres_snapshot_eu", "revisions_portefeuille_eu"}
+    assert lues <= {"titres_snapshot_eu", "revisions_portefeuille_eu", "market_overview"}   # market_overview : garde-fou § 4.41
     for k, t, recs in base_simulee:
-        if t in ("market_overview", "portefeuille_recommande"):
+        if k == "ecriture" and t in ("market_overview", "portefeuille_recommande"):
             assert [r["id"] for r in recs] == [2]
-    snap = next(r for k, t, r in base_simulee if t == "titres_snapshot_eu")
+    snap = next(r for k, t, r in base_simulee if k == "ecriture" and t == "titres_snapshot_eu")
     assert EU.indice_crises not in {r["symbol"] for r in snap}
     assert {r["pays"] for r in snap if not r["is_etf"]} == {"France"}
-    ov = next(r for k, t, r in base_simulee if t == "market_overview")[0]
+    ov = next(r for k, t, r in base_simulee if k == "ecriture" and t == "market_overview")[0]
     assert ov["vix"] == 25.0 and ov["eurusd"] == 1.0 and ov.get("hy_spread_bp") is None   # cours en euros : aucun change
-    reco = next(r for k, t, r in base_simulee if t == "portefeuille_recommande")[0]
+    reco = next(r for k, t, r in base_simulee if k == "ecriture" and t == "portefeuille_recommande")[0]
     u = reco["univers_facteurs"]
     assert u["taux_sans_risque"] == 0.02 and u["taux_sans_risque_date"] is None      # repli €STR
     assert u["marche"]["code"] == "eu" and u["marche"]["survivants_seulement"] is True

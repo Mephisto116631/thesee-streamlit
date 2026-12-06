@@ -40,7 +40,7 @@ Tous les essais sont enregistrés dans la table Supabase `experiences` (onglet A
 | Rendement attendu | 90 % CAPM + 10 % historique 3 ans | Paramètres (part d'historique) ; `POIDS_HISTORIQUE` | Aucun modèle ne prévoit le rendement (§ 3) : hypothèse de long terme, pas une prévision |
 | Covariance | Ledoit-Wolf sur 3 ans de cours quotidiens | `JOURS_ESTIMATION` | Plus stable qu'1 an ; Ledoit-Wolf rétrécit vers une cible pour limiter l'erreur d'estimation |
 | Forme de la covariance | 20 facteurs (composantes principales) + risque propre ; variance de chaque titre exacte | `N_FACTEURS` | 500 titres : 150 Ko au lieu de 3 Mo, calcul instantané sur le téléphone (§ 4.6) |
-| Candidats du portefeuille | Tous les titres du S&P 500 avec 3 ans d'historique, hors Z-Score < 1,81 | `portefeuille.candidats()` | Pas de pari non prouvé (§ 4.6) |
+| Candidats du portefeuille | Tous les titres du S&P 500 avec 3 ans d'historique, hors Z-Score < 1,81 (sauf secteur financier, § 4.42) | `portefeuille.candidats()` | Pas de pari non prouvé (§ 4.6) |
 | Contraintes | 20 % max par ligne, ≤ 12 lignes, ≥ 3 % par ligne | Paramètres ; `POIDS_MAX`, `N_MAX_LIGNES`, `POIDS_MIN` | Lisibilité et frais pour un petit capital |
 | Optimiseur | FISTA (gradient projeté accéléré), 400 itérations, grille de 18 compromis λ | `optim.ts` et `portefeuille.py` (identiques) | Même résultat sur le serveur et le téléphone |
 | Volatilité de chaque titre | 3 ans d'historique, ou prévision **hybride** sur 6 mois : ordre des titres par l'IA, niveau par HAR (si ses tests sont probants) | Portefeuille › « Risque mesuré avec » | Meilleure méthode en ordre et en niveau (§ 7) |
@@ -1404,6 +1404,42 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - Sur la première liste, le seuil écartait 18 titres (BEL 20, ISEQ 20, PSI). Aucun ne venait du CAC 40 ni du DAX, dont le
     titre le moins échangé dépasse 15 M€ par jour.
   - Aucune règle équivalente aux États-Unis : le S&P 500 exige déjà une forte liquidité.
+
+### 4.41 La date des données publiées ne recule jamais (protocole écrit le 06/12/2026, AVANT le code ; règle de construction, aucun essai)
+
+- **Constat** : le 5 décembre 2026, le passage de 01 h 14 UTC a reçu de Yahoo des cours qui s'arrêtaient au 3 décembre, alors
+  que la base contenait déjà la séance du 4. L'instantané, la vue d'ensemble et le portefeuille publiés ont reculé d'un jour.
+  Ce qui s'est passé : Yahoo sert parfois, juste après la clôture ou la nuit, une version plus ancienne de ses données. Le passage
+  recalcule tout à partir de ce qu'il vient de recevoir, sans relire les cours déjà en base.
+- **Règle** : avant de publier ce qui dérive des cours, on compare la dernière séance reçue à la date déjà publiée
+  (`market_overview.date` de la ligne du marché : 1 États-Unis, 2 Europe).
+  - **Si elle est antérieure**, rien n'est remplacé : instantané, médianes, vue d'ensemble, valorisation, modèles, volatilité,
+    portefeuille, révision, suivis. L'appli garde les chiffres de la veille, qui sont les plus récents.
+  - Un avertissement est donné (« données reçues au 3 décembre, plus anciennes que celles publiées au 4 : rien n'est
+    remplacé »), donc le passage est marqué « partiel ». Le passage suivant reprend normalement.
+  - **Si elle est égale ou postérieure**, la publication est normale (c'est le cas de tous les passages ordinaires).
+  - Si la date publiée ne peut pas être lue (table vide, erreur réseau), on publie normalement : la règle ne doit jamais
+    bloquer une première publication.
+- **Ce qui n'est pas concerné** : l'écriture des cours eux-mêmes (`market_data`). Elle se fait ligne par ligne, par symbole et date,
+  et n'efface donc jamais la séance plus récente déjà en base.
+- **Chaque marché est jugé à part** : un recul côté États-Unis n'empêche pas l'Europe de publier, et inversement.
+
+### 4.42 Le filtre Z-Score ne s'applique pas au secteur financier (protocole écrit le 06/12/2026, AVANT le code ; règle de construction, aucun essai)
+
+- **Constat** : en préparant la recherche de titres (UX § 13), JPMorgan Chase est apparu hors du calcul alors qu'il a tout son
+  historique. Seule cause : son Z-Score d'Altman vaut 0,62, sous le seuil de 1,81 qui écarte les titres « en détresse ».
+- **Pourquoi c'est une erreur** : le Z-Score d'Altman a été construit sur des entreprises industrielles. Ses ratios (fonds de
+  roulement, chiffre d'affaires sur actif, fonds propres sur dettes) n'ont pas de sens pour une banque ou un assureur, dont le
+  bilan est fait de dettes par nature. Altman lui-même exclut les sociétés financières de son échantillon. Une grande banque
+  saine obtient donc mécaniquement un score « en détresse ».
+- **Biais** : sur les 12 titres qui ont un Z-Score publié aujourd'hui, seul JPMorgan est sous le seuil. Le filtre n'écartait
+  donc pas un risque, mais un titre au hasard de la disponibilité des comptes.
+- **Règle** : le filtre Z-Score ne s'applique plus aux titres du secteur **Financials** (GICS). Il reste en place pour les
+  autres secteurs, sans changement de seuil.
+- **Effet attendu** : JPMorgan revient parmi les candidats (environ 492 titres au lieu de 491). Le conseil peut ou non le
+  retenir, selon la même optimisation. Aucune autre règle ne change, et la règle n'a pas d'effet en Europe (pas de Z-Score).
+- **Fiche d'un titre** : le Z-Score d'une société financière reste affiché tel quel, avec la mention qu'il n'est pas adapté aux
+  banques et assureurs.
 
 ---
 
