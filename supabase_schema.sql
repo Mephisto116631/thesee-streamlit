@@ -480,3 +480,13 @@ do $$ begin
         alter table positions add constraint positions_compte_valide check (compte in ('cto', 'pea'));
     end if;
 end $$;
+
+-- ==============================================================================
+-- V18 — Suivi en conditions réelles de la volatilité prévue en Europe (docs/METHODE.md § 4.49) : même format que
+-- suivi_volatilite ; prévisions enregistrées une fois par semaine, jugées 6 mois plus tard (model_runs
+-- « risque_volatilite_reel_eu »).
+-- ==============================================================================
+create table if not exists suivi_volatilite_eu (like suivi_volatilite including all);
+alter table suivi_volatilite_eu enable row level security;
+drop policy if exists "lecture publique" on suivi_volatilite_eu;
+create policy "lecture publique" on suivi_volatilite_eu for select to anon, authenticated using (true);

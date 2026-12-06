@@ -101,3 +101,26 @@ describe("repère de risque et filtre d'indice (METHODE § 4.48, UX § 18)", () 
     expect(M.libelleIndice("S&P 500")).toBe("S&P 500");
   });
 });
+
+// Volatilité prévue en Europe (docs/METHODE.md § 4.49) : période de test lue dans l'essai, mention « survivants » en Europe seulement
+describe("fiabilité de la prévision selon le marché", async () => {
+  const Fi = await import("./fiabilite");
+  beforeEach(() => stock.clear());
+
+  it("période de test : de la première date de test à la date de l'essai", () => {
+    expect(Fi.periodeTest({ debut: "2015-02-11", date: "2026-12-06T15:02:23Z" })).toBe("2015-2026");
+    expect(Fi.periodeTest({ debut: null, date: "2026-12-06" })).toBeNull();
+    expect(Fi.lireFiabilite({ verdict: "probant", debut: "2012-10-16", cree_le: "2026-12-02" } as any, null).debut).toBe("2012-10-16");
+  });
+
+  it("mention « survivants seulement » en Europe, rien aux États-Unis", () => {
+    expect(Fi.mentionSurvivants()).toBeNull();
+    M.choisirMarche("eu");
+    expect(Fi.mentionSurvivants()).toMatch(/survivants seulement/);
+  });
+
+  it("cache de la fiabilité propre à chaque marché", () => {
+    expect(M.cleMarche("fiabilite-vol", "us")).toBe("fiabilite-vol");
+    expect(M.cleMarche("fiabilite-vol", "eu")).not.toBe("fiabilite-vol");
+  });
+});

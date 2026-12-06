@@ -5,7 +5,7 @@ import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, s
 import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
 import { choisirMarge, seuilRentabilite, choisirPoint, choisirPointRisque, HORIZON_DEFAUT, HORIZONS, melangePoche, planAchat, projection } from "../strategy";
-import { libelleSource, univers as universFiable, useFiabiliteVol, type FiabiliteVol } from "../fiabilite";
+import { libelleSource, mentionSurvivants, univers as universFiable, useFiabiliteVol, type FiabiliteVol } from "../fiabilite";
 import { choisirRevision, prochaineRevision } from "../revision";
 import { MonteCarlo } from "./MonteCarlo";
 import { PlanAchat } from "./PlanAchat";
@@ -362,7 +362,7 @@ export function Portfolio() {
             ) : <p class="hint" style={{ marginTop: 0 }}>Par le passé, une limite de risque a souvent été dépassée : le risque réel varie plus que prévu.</p>)}
             <CourbePassee c={courbesPassees} />
             <ChoixSourceVol volIA={volIA} dispo={Boolean(u?.vol_ia?.length)} fiab={fiab} />
-            {fiab.probant && <BacktestVol />}
+            {fiab.probant && lireMarche() === "us" && <BacktestVol />}
           </Card>
 
           <Card title={`Détail des ${lignes.length} titres`} repliable ouvert={false} id="titres" rail="Titres">
@@ -438,6 +438,7 @@ export function ChoixSourceVol({ volIA, dispo, fiab, libelleIA }: {
         <button class={volIA ? "on" : ""} disabled={!dispo} onClick={() => ecrireParametres({ sourceVol: "ia" })}>{libelleIA ?? `Prévision ${libelleSource(fiab.source)}`}</button>
       </div>
       <small class="muted">{fiab.source === "hybride" ? "Prévision sur 6 mois : ordre des titres par l'IA, niveau par HAR" : fiab.source === "har" ? "Prévision HAR sur 6 mois" : "Prévision de l'IA sur 6 mois"} <BadgeTeste />{!dispo && " · disponible après la prochaine synchronisation"}</small>
+      {mentionSurvivants() && <small class="muted" style={{ display: "block" }}>Europe : prévision {mentionSurvivants()}.</small>}
     </div>
   );
 }

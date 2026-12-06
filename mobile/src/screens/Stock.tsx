@@ -3,7 +3,7 @@ import { api, getFavoris, lirePositions, type Position, type SectorMedian, type 
 import { Card, ChartBox, cssVar, HelpButton, Loading, RangeBar, Stat, useData, Verifier } from "../components";
 import { dateFr, num, pct, prix, signClass } from "../format";
 import { BadgeTeste, usePortefeuilleCible } from "./Portfolio";
-import { libelleSource, useFiabiliteVol } from "../fiabilite";
+import { libelleSource, mentionSurvivants, periodeTest, useFiabiliteVol } from "../fiabilite";
 import { coursVC, enPerte, per } from "../valorisation";
 import { betaEtVarianceTitre, courbesScenarios, scenariosDe } from "../scenarios";
 import { CourbesScenarios } from "./Scenarios";
@@ -116,7 +116,7 @@ export function Stock({ symbol, go }: { symbol: string; go: (h: string) => void 
             tone={s.volatility == null ? "" : volIA < s.volatility ? "good" : "bad"} />}
         </div>
         <p class="hint">La volatilité dit de combien le cours s'écarte en général sur un an.
-          {fiab.probant ? " L'IA de risque prévoit mieux le risque à venir que la simple volatilité passée (testée sur 2013-2026, re-testée chaque mois)."
+          {fiab.probant ? ` L'IA de risque prévoit mieux le risque à venir que la simple volatilité passée (testée sur ${periodeTest(fiab) ?? "plusieurs années"}, re-testée chaque mois)${mentionSurvivants() ? ` ; ${mentionSurvivants()}` : ""}.`
             : fiab.connu ? " La prévision de l'IA n'est pas affichée : son dernier test n'est pas probant." : ""}</p>
         <Verifier href="#/risque/ia" label="Voir comment l'IA de risque est testée" />
       </Card>

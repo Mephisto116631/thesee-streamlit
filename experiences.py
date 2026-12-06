@@ -11,7 +11,6 @@
 import os
 import sys
 import time
-from contextlib import contextmanager
 from dataclasses import dataclass
 
 import numpy as np
@@ -157,16 +156,7 @@ DEBUT_EUROPE = "2005-01-01"              # cours chargés ; l'indice EXSI.DE com
 DEBUT_BACKTEST_EUROPE = "2011-01-03"     # 3 ans d'estimation complets avec l'indice (§ 4.47)
 
 
-@contextmanager
-def indice_marche(symbole: str):
-    """Indice de marché du passage (bêta des caractéristiques, CAPM du backtest, courbe de comparaison). Remis à la fin, même en
-    cas d'erreur : le passage européen ne doit jamais laisser EXSI.DE à la place de SPY (§ 4.47)."""
-    avant = mh.INDICE
-    mh.INDICE = symbole
-    try:
-        yield
-    finally:
-        mh.INDICE = avant
+indice_marche = mh.indice_marche   # partagé avec publish_europe (§ 4.49)
 
 
 def _eurusd(debut: str) -> pd.Series:

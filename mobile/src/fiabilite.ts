@@ -5,10 +5,12 @@
 import { api, type ModelRun } from "./api";
 import type { Univers } from "./optim";
 import { useData } from "./components";
+import { lireMarche } from "./marche";
 
 export interface LaboVol {
   verdict: string | null; t_stat: number | null; seuil_t_global: number | null; cree_le: string | null;
   ic: number | null; ic_base: number | null; gain: number | null; part: number | null;
+  debut?: string | null;   // première date de test (diagnostics.debut_test)
 }
 export interface BilanReel {
   verdict?: string; n_dates: number; premier_bilan?: string; premiere_prevision?: string;
@@ -20,10 +22,24 @@ export interface FiabiliteVol {
   ic: number | null; icBase: number | null; gain: number | null; part: number | null;
   reel: BilanReel | null; prochainTest: Date; connu: boolean;
   source: "ia" | "hybride" | "har";   // méthode publiée (docs/METHODE.md § 4.9)
+  debut: string | null;               // première date de test du laboratoire
 }
 
 /** Nom court de la méthode qui prévoit le risque. */
 export const libelleSource = (s: FiabiliteVol["source"]) => (s === "hybride" ? "IA + HAR" : s === "har" ? "HAR" : "IA");
+
+/** Période de test du laboratoire (« 2012-2026 ») : de la première date de test à la date de l'essai ; null si inconnue. */
+export function periodeTest(f: Pick<FiabiliteVol, "debut" | "date">): string | null {
+  const a = f.debut?.slice(0, 4), b = f.date?.slice(0, 4);
+  return a && b ? `${a}-${b}` : null;
+}
+
+/** Europe (METHODE § 4.49) : mention qui accompagne partout la prévision européenne ; null aux États-Unis. */
+export function mentionSurvivants(): string | null {
+  return lireMarche() === "eu"
+    ? "testée sur les grandes valeurs de la zone euro d'aujourd'hui (survivants seulement : les titres sortis de la cote manquent, ce qui peut flatter le test)"
+    : null;
+}
 
 /** Re-test automatique : le 2 de chaque mois (workflow experiences.yml). */
 export function prochainReTest(maintenant = new Date()): Date {
@@ -43,7 +59,7 @@ export function lireFiabilite(labo: LaboVol | null | undefined, run: ModelRun | 
     t: labo?.t_stat ?? null, seuil: labo?.seuil_t_global ?? null, date: labo?.cree_le ?? null,
     ic: labo?.ic ?? null, icBase: labo?.ic_base ?? null, gain: labo?.gain ?? null, part: labo?.part ?? null,
     reel, prochainTest: prochainReTest(maintenant), connu: Boolean(labo),
-    source,
+    source, debut: labo?.debut ?? null,
   };
 }
 
