@@ -1405,6 +1405,25 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
     titre le moins échangé dépasse 15 M€ par jour.
   - Aucune règle équivalente aux États-Unis : le S&P 500 exige déjà une forte liquidité.
 
+### 4.41 La date des données publiées ne recule jamais (protocole écrit le 06/12/2026, AVANT le code ; règle de construction, aucun essai)
+
+- **Constat** : le 5 décembre 2026, le passage de 01 h 14 UTC a reçu de Yahoo des cours qui s'arrêtaient au 3 décembre, alors
+  que la base contenait déjà la séance du 4. L'instantané, la vue d'ensemble et le portefeuille publiés ont reculé d'un jour.
+  Ce qui s'est passé : Yahoo sert parfois, juste après la clôture ou la nuit, une version plus ancienne de ses données. Le passage
+  recalcule tout à partir de ce qu'il vient de recevoir, sans relire les cours déjà en base.
+- **Règle** : avant de publier ce qui dérive des cours, on compare la dernière séance reçue à la date déjà publiée
+  (`market_overview.date` de la ligne du marché : 1 États-Unis, 2 Europe).
+  - **Si elle est antérieure**, rien n'est remplacé : instantané, médianes, vue d'ensemble, valorisation, modèles, volatilité,
+    portefeuille, révision, suivis. L'appli garde les chiffres de la veille, qui sont les plus récents.
+  - Un avertissement est donné (« données reçues au 3 décembre, plus anciennes que celles publiées au 4 : rien n'est
+    remplacé »), donc le passage est marqué « partiel ». Le passage suivant reprend normalement.
+  - **Si elle est égale ou postérieure**, la publication est normale (c'est le cas de tous les passages ordinaires).
+  - Si la date publiée ne peut pas être lue (table vide, erreur réseau), on publie normalement : la règle ne doit jamais
+    bloquer une première publication.
+- **Ce qui n'est pas concerné** : l'écriture des cours eux-mêmes (`market_data`). Elle se fait ligne par ligne, par symbole et date,
+  et n'efface donc jamais la séance plus récente déjà en base.
+- **Chaque marché est jugé à part** : un recul côté États-Unis n'empêche pas l'Europe de publier, et inversement.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
