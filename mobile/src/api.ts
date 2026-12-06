@@ -124,6 +124,12 @@ async function selectAll<T>(build: (from: number, to: number) => PromiseLike<{ d
 
 // Données propres au marché choisi (bouton USA | Europe, marche.ts) : tables suffixées « _eu » et ligne id 2 pour l'Europe,
 // clés de cache à part. Les données des États-Unis gardent leurs tables et leurs clés d'avant.
+/** Essais du marché affiché : les noms européens finissent par « _eu » (experiences.py, § 4.47). */
+export function duMarche<T extends { nom: string }>(lignes: T[], m: Marche = lireMarche()): T[] {
+  return lignes.filter((r) => r.nom.endsWith("_eu") === (m === "eu"));
+}
+export const sansSuffixe = (nom: string) => nom.replace(/_eu$/, "");
+
 export const api = {
   // m : marché lu (par défaut celui du bouton) ; l'onglet Analyse (crédit, Z-Score) lit toujours les États-Unis
   snapshot: (m: Marche = lireMarche()) => cached<Snapshot[]>(cleMarche("snapshot", m),
@@ -144,12 +150,14 @@ export const api = {
     return (data ?? []) as ModelRun[];
   }, []),
 
-  experiences: () => cached<Experience[]>("experiences", async () => {
-    const { data, error } = await sb!.from("experiences")
+  /** Dernier résultat de chaque essai × horizon du marché affiché (vue derniers_essais, METHODE § 44) : une fenêtre des N
+   *  dernières lignes perdait les essais faits une seule fois. Europe : essais « …_eu » ; États-Unis : les autres. */
+  experiences: () => cached<Experience[]>(cleMarche("experiences"), async () => {
+    const { data, error } = await sb!.from("derniers_essais")
       .select("id,lot,nom,horizon,description,ic,t_stat,seuil_t_global,n_essais,verdict,regimes:diagnostics->regimes,ic_base:diagnostics->ic_base,cree_le")
-      .order("id", { ascending: false }).limit(60);
+      .order("id", { ascending: false });
     if (error) throw new Error(error.message);
-    return (data ?? []) as Experience[];
+    return duMarche((data ?? []) as Experience[]);
   }, []),
 
   /** Révisions figées du portefeuille (1 à 2 fois par an), les plus récentes d'abord. */
@@ -161,12 +169,16 @@ export const api = {
   }, []),
 
   /** Examen approfondi de l'IA de volatilité : dernier résultat de chaque essai « examen_* ». */
-  examen: () => cached<{ nom: string; verdict: string; diagnostics: any; cree_le: string }[]>("examen", async () => {
-    const { data, error } = await sb!.from("experiences").select("nom,verdict,diagnostics,cree_le")
-      .like("nom", "examen_%").order("id", { ascending: false }).limit(40);
+  /** Dernier résultat de chaque examen du marché affiché (vue derniers_essais, METHODE § 44). Noms sans le suffixe
+   *  européen : « examen_hybride » désigne l'examen du marché affiché. */
+  examen: () => cached<{ nom: string; verdict: string; diagnostics: any; cree_le: string }[]>(cleMarche("examen"), async () => {
+    const { data, error } = await sb!.from("derniers_essais").select("id,nom,verdict,diagnostics,cree_le")
+      .like("nom", "examen%").order("id", { ascending: false });
     if (error) throw new Error(error.message);
     const vus = new Set<string>();
-    return (data ?? []).filter((r: any) => (vus.has(r.nom) ? false : (vus.add(r.nom), true)));
+    return duMarche((data ?? []) as { nom: string; verdict: string; diagnostics: any; cree_le: string }[])
+      .map((r) => ({ ...r, nom: sansSuffixe(r.nom) }))
+      .filter((r) => (vus.has(r.nom) ? false : (vus.add(r.nom), true)));
   }, []),
 
   /** Dernier examen de l'impôt des révisions sur le compte-titres (docs/METHODE.md § 4.45). */
