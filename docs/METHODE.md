@@ -1483,11 +1483,14 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Règles de décision** (écrites avant l'examen) :
   - **R1** : si A tient au moins 70 % des semestres pour chaque limite et chaque source, la limite en dollars protège aussi en
     euros. Le calcul ne change pas.
-  - **R2** : sinon, si C tient au moins 70 % partout et fait au moins aussi bien que B, la limite passe en euros. La prévision
+  - **R2** : sinon, si C tient au moins 70 % partout et fait au moins aussi bien que B (moyenne des parts sur les 6 cas :
+    3 limites × 2 sources), la limite passe en euros. La prévision
     et la marge sont alors en euros (publiées sous `marge_risque_eur`), et les chiffres principaux passent en euros.
   - **R3** : sinon, si B tient au moins 70 % partout, la marge est apprise en euros, sur la prévision en dollars.
   - **R4** : sinon, rien ne change, et le constat est écrit.
   - Ce n'est pas un test statistique : la règle de construction est vérifiée comme au § 7.4. Pas de famille Holm.
+  - Précision ajoutée le même jour, avant tout lancement de l'examen : « aussi bien » se juge sur cette moyenne ; une révision
+    dont le change manque sur plus de 10 % des 3 ans précédents est sautée pour la variante C (comptée dans le résultat).
 - **Europe** : non concerné, les cours sont déjà en euros.
 
 ---
