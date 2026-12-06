@@ -1584,6 +1584,59 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Gain de diversification affiché** : σ comparé à a σ_US€ + b σ_EU (ce que serait le risque si les deux marchés montaient et
   baissaient toujours ensemble).
 
+### 4.47 Laboratoire européen : mise en œuvre (protocole écrit le 06/12/2026, AVANT le code ; précise le § 4.40)
+
+- **But** : faire passer au portefeuille européen les mêmes examens que l'américain, avec le même code et les mêmes règles
+  de décision. Ce sont : la marge de « Je limite le risque », l'IA de volatilité, l'hybride, l'IA contre HAR et le faisceau.
+  Rien ne change pour les États-Unis.
+- **Données** :
+  - Titres : ceux de `titres_snapshot_eu` (univers européen du jour), plus l'indice EXSI.DE.
+  - Cours Yahoo depuis le 1er janvier 2005, chargés par le laboratoire comme aux États-Unis.
+  - **Aucune composition historique** : tous les titres sont réputés membres à toute date. Ce sont donc les survivants seulement
+    (§ 4.40), et chaque résultat le dit (`survivants_seulement: true`).
+  - Couverture minimale des cours : la même qu'aux États-Unis (`COUVERTURE_MIN`). Secteurs : ceux de `titres_snapshot_eu`.
+- **Indice de marché** : EXSI.DE remplace SPY pendant le passage européen. Il sert au bêta des caractéristiques, au CAPM du
+  backtest et à la courbe de comparaison. SPY est remis à la fin du passage, même en cas d'erreur.
+- **Taux sans risque du backtest** : 2,0 %, le taux fixe du laboratoire européen (§ 4.40). Le taux américain (4,35 %) reste celui des
+  États-Unis. Il faut pour cela un paramètre `rf` au backtest, dont la valeur par défaut est inchangée.
+- **Période** :
+  - Le premier cours d'EXSI.DE date du 2 janvier 2008. Avant, le bêta d'un titre ne peut pas être mesuré.
+  - Les backtests (marge, IA contre HAR) commencent donc au **3 janvier 2011**, après 3 ans d'estimation complets avec l'indice.
+  - Les examens de l'IA (hybride, IA contre HAR, `risque_volatilite_eu`) découpent le temps comme aux États-Unis : le premier tiers
+    des dates sert seulement à apprendre, et le test vient ensuite, fenêtre par fenêtre.
+  - La période est plus courte qu'aux États-Unis : il y a moins de périodes indépendantes, donc moins de chances de prouver un gain.
+    C'est voulu : la preuve doit venir des données européennes.
+- **Examens** (noms suffixés `_eu`, même code) :
+  1. `examen_marge_eu` : marges apprises sur le backtest européen, pour chaque source et chaque limite. Le résultat est publié dans
+     `model_runs` (kind `marge_risque_eu`), au même format que l'américain. Il contient la courbe « Ce qu'aurait donné la méthode »,
+     comparée à EXSI.DE.
+     - **Règle de publication** : l'appli prend, pour la limite choisie, la plus prudente de la marge européenne et de la marge
+       américaine (§ 4.40). C'est déjà ce que fait l'appli.
+  2. `risque_volatilite_eu` (6 mois et 1 an) : la même IA de volatilité, comparée à la volatilité passée.
+     - Ses deux essais forment la famille « risque Europe », jugée par Holm entre eux seulement (§ 4.32).
+     - Même verdict qu'aux États-Unis.
+  3. `examen_hybride_eu` : l'hybride (ordre de l'IA, niveau HAR) contre HAR et contre la volatilité 3 mois. Mêmes règles et mêmes
+     seuils qu'aux États-Unis : 4ᵉ essai de sa famille, ce qui est plus exigeant que nécessaire en Europe.
+  4. `examen_ia_contre_har_eu` : l'IA bat-elle HAR sur l'ordre des titres ? Mêmes règles, seuil corrigé pour 5 essais. Il est complété
+     par le backtest hybride contre HAR seul (frais, révision tous les 6 mois, depuis 2011).
+  5. `examen_faisceau_eu` : seulement les 3 signaux de cours (momentum, tendance, calme), car il n'y a pas de comptes SEC.
+     - Publié dans `model_runs` (kind `faisceau_signaux_eu`) et affiché pour les titres européens comme aux États-Unis.
+     - C'est un constat, jamais utilisé pour choisir.
+- **Volatilité prévue en Europe (règle fixée maintenant ; mise en place par une PR suivante, seulement si elle s'applique)** :
+  - **Hybride publiée** si trois conditions sont remplies :
+    - le dernier `risque_volatilite_eu` à 6 mois est « probant » ;
+    - `examen_hybride_eu` décide « hybride » ;
+    - `examen_ia_contre_har_eu` garde l'IA.
+  - **Sinon**, la covariance historique sur 3 ans reste, comme aujourd'hui. On ne publie pas HAR seul en Europe : sa supériorité
+    sur la volatilité passée n'y a pas été examinée.
+  - Si l'hybride est publiée, l'appli prend la marge de la source « hybride », toujours la plus prudente des deux continents. Le
+    re-test mensuel européen est alors ajouté au workflow du laboratoire.
+- **Ce qui n'est pas fait** :
+  - le risque du mois à venir (HAR-X), faute du VSTOXX (§ 4.40) ;
+  - l'examen de calibration, celui des crises et les références (EWMA, GARCH) en Europe.
+- **Limite principale** : l'examen ne voit que les survivants. Aux États-Unis, ce biais rendait la marge trop optimiste (§ 25). La
+  règle « la plus prudente des deux marges » y répond pour la marge. Pour l'IA, la règle n'est que la prudence des seuils.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
