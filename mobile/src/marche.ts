@@ -76,3 +76,42 @@ export const EURUSD_SECOURS = 1.08;
 export function tauxConversion(eurusd: number | null | undefined, m: Marche = lireMarche()): number {
   return m === "eu" ? 1 : eurusd ?? EURUSD_SECOURS;
 }
+
+// ---------------------------------------------------------------------------
+// Repère de risque du marché (docs/METHODE.md § 4.48) : 18 % pour le S&P 500 ; en Europe, la volatilité d'EXSI.DE
+// mesurée par le serveur sur tout son historique, gardée sur le téléphone. Sans valeur publiée : l'ancien repère.
+// ---------------------------------------------------------------------------
+export const VOL_REPERE_US = 0.18;
+const KEY_REPERE = "thesee:repere:v1";
+
+export interface Repere { vol: number; nom: string; depuis: string | null }
+
+/** Garde le repère publié avec le portefeuille européen (valeur entre 5 % et 60 %, sinon ignorée). */
+export function definirRepere(vol: number | null | undefined, depuis: string | null | undefined, m: Marche = lireMarche()) {
+  if (m !== "eu" || vol == null || !Number.isFinite(vol) || vol < 0.05 || vol > 0.6) return;
+  try { localStorage.setItem(cleMarche(KEY_REPERE, m), JSON.stringify({ vol, depuis: depuis ?? null })); } catch { /* ignore */ }
+}
+
+/** Repère du marché affiché : nom court et volatilité annuelle. */
+export function repereMarche(m: Marche = lireMarche()): Repere {
+  if (m === "eu") {
+    try {
+      const r = JSON.parse(localStorage.getItem(cleMarche(KEY_REPERE, m)) ?? "null");
+      if (r && Number.isFinite(r.vol)) return { vol: r.vol, nom: "indice zone euro", depuis: r.depuis ?? null };
+    } catch { /* ignore */ }
+  }
+  return { vol: VOL_REPERE_US, nom: "S&P 500", depuis: null };
+}
+
+/** Pays de chaque indice européen (filtre du Marché). */
+export const PAYS_INDICE: Record<string, string> = {
+  "CAC 40": "France", DAX: "Allemagne", "FTSE MIB": "Italie", "IBEX 35": "Espagne", AEX: "Pays-Bas", "BEL 20": "Belgique",
+  PSI: "Portugal", ATX: "Autriche", "OMX Helsinki 25": "Finlande", "ISEQ 20": "Irlande",
+};
+
+/** Indices d'un titre : « CAC 40 · DAX » appartient aux deux. */
+export const indicesDe = (indice: string | null | undefined): string[] =>
+  (indice ?? "").split("·").map((x) => x.trim()).filter(Boolean);
+
+/** Libellé d'un indice dans le filtre : « CAC 40 (France) » en Europe. */
+export const libelleIndice = (indice: string): string => (PAYS_INDICE[indice] ? `${indice} (${PAYS_INDICE[indice]})` : indice);

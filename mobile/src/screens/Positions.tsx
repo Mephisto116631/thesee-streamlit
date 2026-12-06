@@ -157,6 +157,7 @@ function MesPositions({ email, cible }: { email: string; cible: { symbol: string
           ? <>Valeur au dernier cours de clôture, en euros. Positions de ton PEA seulement (les titres américains sont sous USA).</>
           : <>Valeur au dernier cours de clôture (dollars convertis au taux du jour, 1 € = {num(fx, 4)} $). Positions de ton compte-titres
             seulement (les titres européens du PEA sont sous Europe).</>}</p>
+        {lireMarche() === "eu" && lignes.length > 0 && <NoteAnciennesVersions />}
       </Card>
 
       {cible.length > 0 && total > 0 && (
@@ -290,3 +291,17 @@ function LigneAchat({ x, onChange }: { x: Position; onChange: () => void }) {
     </li>
   );
 }
+
+/** Les versions d'avant le bouton « USA | Europe » ne connaissent pas le PEA (docs/UX_2026-12.md § 18). Fermée, elle le reste. */
+const CLE_NOTE_VERSIONS = "thesee:note:anciennes-versions-pea";
+function NoteAnciennesVersions() {
+  const [fermee, setFermee] = useState(() => { try { return localStorage.getItem(CLE_NOTE_VERSIONS) === "1"; } catch { return false; } });
+  if (fermee) return null;
+  return (
+    <div class="note warn">Une ancienne version de l'appli (d'avant le bouton USA | Europe) mélangerait ces positions PEA avec celles du
+      compte-titres, et proposerait de les vendre. Mets à jour l'appli sur tes autres téléphones.{" "}
+      <button class="link" onClick={() => { try { localStorage.setItem(CLE_NOTE_VERSIONS, "1"); } catch { /* ignore */ } setFermee(true); }}>
+        Compris</button></div>
+  );
+}
+

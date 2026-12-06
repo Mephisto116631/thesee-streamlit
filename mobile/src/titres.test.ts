@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chercherTitres, etatTitre, filtrerTrier, normaliser, RAISON_DETRESSE, RAISON_HISTORIQUE, raisonHorsCalcul, reglerTitre, secteursDe, type TitreListe } from "./titres";
+import { chercherTitres, etatTitre, filtrerTrier, motRisque, normaliser, RAISON_DETRESSE, RAISON_HISTORIQUE, raisonHorsCalcul, reglerTitre, secteursDe, type TitreListe } from "./titres";
 
 // Chercher, parcourir, inclure ou exclure un titre depuis « Ce que j'achète » (docs/UX_2026-12.md § 13)
 const T = (symbol: string, nom: string, secteur: string | null, risque: number | null, chg1a: number | null, dansCalcul = true): TitreListe =>
@@ -67,5 +67,19 @@ describe("titre hors du calcul", () => {
     expect(raisonHorsCalcul(0.6, "Financials")).toBe(RAISON_HISTORIQUE);   // Z-Score non adapté aux banques
     expect(raisonHorsCalcul(null, "Industrials")).toBe(RAISON_HISTORIQUE);
     expect(raisonHorsCalcul(2.5, "Industrials")).toBe(RAISON_HISTORIQUE);
+  });
+});
+
+describe("mot sur le risque d'un titre (METHODE § 4.48)", () => {
+  it("États-Unis inchangé : seuils 14,4 % et 22,5 %", () => {
+    expect(motRisque(0.14)).toBe("calme");
+    expect(motRisque(0.145)).toBe("comme le marché");
+    expect(motRisque(0.225)).toBe("comme le marché");
+    expect(motRisque(0.23)).toBe("agité");
+  });
+  it("Europe : à l'échelle du repère (0,8 et 1,25 fois)", () => {
+    expect(motRisque(0.16, 0.21)).toBe("calme");             // sous 16,8 %
+    expect(motRisque(0.26, 0.21)).toBe("comme le marché");   // jusqu'à 26,25 %
+    expect(motRisque(0.40, 0.21)).toBe("très agité");        // niveaux fixes au-delà
   });
 });

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "preact/hooks";
 import { api, getFavoris, type Snapshot } from "../api";
-import { infoMarche } from "../marche";
+import { indicesDe, infoMarche, libelleIndice } from "../marche";
 import { Chip, HelpButton, Loading, OfflineNote, useData, ChoixMarche } from "../components";
 import { num, pct, prix, signClass } from "../format";
 import { zoneIndex } from "../ranges";
@@ -35,14 +35,15 @@ export function Market({ go }: { go: (h: string) => void }) {
   // Extrêmes de risque calculés sur tout l'univers (pas seulement le filtre) : un même titre garde sa couleur
   const bornesRisque = useMemo(() => quintilesExtremes(rows.map((r) => r.vol_ia ?? r.volatility)), [rows]);
   const secteurs = useMemo(() => ["Tous", ...Array.from(new Set(rows.map((r) => r.secteur).filter(Boolean))).sort()], [rows]);
-  const indices = useMemo(() => ["Tous", ...Array.from(new Set(rows.map((r) => r.indice).filter(Boolean))).sort()], [rows]);
+  // Un titre de deux indices (« CAC 40 · DAX ») figure dans chacun (docs/UX_2026-12.md § 18)
+  const indices = useMemo(() => ["Tous", ...Array.from(new Set(rows.flatMap((r) => indicesDe(r.indice)))).sort()], [rows]);
 
   const filtered = useMemo(() => {
     const qq = q.trim().toUpperCase();
     let out = rows.filter((r) =>
       (!qq || r.symbol.includes(qq) || (r.nom ?? "").toUpperCase().includes(qq)) &&
       (secteur === "Tous" || r.secteur === secteur) &&
-      (indice === "Tous" || r.indice === indice) &&
+      (indice === "Tous" || indicesDe(r.indice).includes(indice)) &&
       (!favOnly || favoris.includes(r.symbol)));
     const val = (r: Snapshot) => (triEff === "vol_ia_calme" ? -(r.vol_ia ?? Infinity)
       : triEff === "per" ? -(per(r) ?? Infinity) : ((r as any)[triEff] as number | null) ?? -Infinity);
@@ -77,7 +78,7 @@ export function Market({ go }: { go: (h: string) => void }) {
             {secteurs.map((s) => <option value={s}>{s === "Tous" ? "Tous secteurs" : s}</option>)}
           </select>
           <select value={indice} onChange={(e) => setIndice((e.target as HTMLSelectElement).value)} aria-label="Indice">
-            {indices.map((s) => <option value={s}>{s === "Tous" ? "Tous indices" : s}</option>)}
+            {indices.map((s) => <option value={s}>{s === "Tous" ? "Tous indices" : libelleIndice(s)}</option>)}
           </select>
         </div>
         <div class="chips" role="group" aria-label="Trier par">

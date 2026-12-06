@@ -5,7 +5,7 @@ import type { ComponentChildren } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import { Info } from "../components";
 import { num, pct } from "../format";
-import { lireMarche } from "../marche";
+import { lireMarche, repereMarche } from "../marche";
 import { rendementsAttendus, variance, type Univers } from "../optim";
 import { betaEtVarianceTitre, courbesScenarios, type Scenarios } from "../scenarios";
 import type { Parametres } from "../settings";
@@ -97,7 +97,7 @@ export function CarteTitre({ symbol, montant, ligneMoyenne, u, params, annees, l
     <>
       {ligneMoyenne && bv && <p class="hint" style={{ marginTop: 0 }}>Pour <b>{num(montant, 0)} €</b>, le montant d'une ligne moyenne de ton
         portefeuille. Le conseil n'a pas choisi ce titre.</p>}
-      {bv ? <CourbesScenarios c={courbesScenarios(montant, bv.beta, bv.variance, params.tauxSansRisque, annees, sc)} sc={sc}
+      {bv ? <CourbesScenarios c={courbesScenarios(montant, bv.beta, bv.variance, params.tauxSansRisque, annees, sc, 1, 0, repereMarche().vol)} sc={sc}
         montant={montant} hauteur={160} label={`${symbol} : scénarios bull, flat et bear sur ${label}`} />
         : <p class="hint">{raison ?? RAISON_HISTORIQUE} Scénarios indisponibles.</p>}
       {u && i >= 0 && (() => {
@@ -116,14 +116,14 @@ export function CarteTitre({ symbol, montant, ligneMoyenne, u, params, annees, l
 export function texteRisque(vol: number | null | undefined, court = false) {
   if (vol == null) return null;
   const v = pct(vol, 0, false).replace(" ", " ");
-  return court ? <>{v}/an</> : <>risque {v}/an <span class="nowrap">({motRisque(vol)})</span></>;
+  return court ? <>{v}/an</> : <>risque {v}/an <span class="nowrap">({motRisque(vol, repereMarche().vol)})</span></>;
 }
 
 /** Aide sur le risque (ancienne carte « Ajuster les titres »). */
 export function InfoRisque() {
   return (
-    <Info>« Risque » = volatilité annuelle : de combien le cours s'écarte en général sur un an (2 années sur 3). Le S&P 500 est à
-      environ 18 %. À 80 %, le cours peut facilement doubler ou perdre la moitié en un an ; au-delà de 100 %, encore plus.
+    <Info>« Risque » = volatilité annuelle : de combien le cours s'écarte en général sur un an (2 années sur 3). {lireMarche() === "eu"
+      ? `L'indice de la zone euro est à environ ${pct(repereMarche().vol, 0, false)}` : "Le S&P 500 est à environ 18 %"}. À 80 %, le cours peut facilement doubler ou perdre la moitié en un an ; au-delà de 100 %, encore plus.
       Un titre très agité peut quand même être retenu : mélangé à d'autres qui ne bougent pas en même temps, il pèse moins sur le risque
       du portefeuille qu'on ne le croit. « Inclure » garde un titre quel que soit le calcul (au moins 3 % du portefeuille) ; « Exclure »
       l'écarte. Le portefeuille est recalculé avec la même méthode et tes réglages.</Info>
