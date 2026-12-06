@@ -9,6 +9,8 @@ import { betaEtVarianceTitre, courbesScenarios, scenariosDe } from "../scenarios
 import { CourbesScenarios } from "./Scenarios";
 import { CarteFaisceau, ProbaGainBarres } from "./Presomptions";
 import { rendementsAttendus } from "../optim";
+import { etatTitre, raisonHorsCalcul, reglerTitre } from "../titres";
+import { ChoixTitre } from "./ChoixTitres";
 
 const FONDA = ["roe", "margin", "ev_ebitda", "debt_eq"] as const;
 
@@ -89,7 +91,7 @@ export function Stock({ symbol, go }: { symbol: string; go: (h: string) => void 
         <span class="muted">clôture du {dateFr(s.date)}</span>
       </div>
 
-      <DansMonPortefeuille symbol={symbol} />
+      <DansMonPortefeuille symbol={symbol} etf={s.is_etf} zScore={s.z_score} secteur={s.secteur} />
 
       <Card title="Comment évolue son cours ?">
         {pts.length ? <ChartBox config={chartCfg} label={`Cours de ${symbol} sur un an`} /> : <Loading />}
@@ -144,6 +146,8 @@ export function Stock({ symbol, go }: { symbol: string; go: (h: string) => void 
       {!s.is_etf && (s.z_score !== null || s.rating_sp) && (
         <Card title="Est-il solide financièrement ?" repliable ouvert={false}>
           {s.z_score !== null && <RangeBar k="z_score" v={s.z_score} />}
+          {s.z_score !== null && s.secteur === "Financials" && <p class="hint">Le Z-Score n'est pas adapté aux banques et assureurs (leur bilan est
+            fait de dettes par nature) : il n'écarte pas ce titre du calcul (METHODE § 4.42).</p>}
           {s.rating_sp && <p>Note S&P : <b>{s.rating_sp}</b> {isIG(s.rating_sp) ? <span class="badge good">Investment Grade</span> : <span class="badge bad">High Yield</span>}</p>}
         </Card>
       )}
@@ -209,19 +213,23 @@ export function isIG(r: string) {
 }
 
 /** Ce titre dans mon portefeuille conseillé et dans mes positions : tout au même endroit. */
-function DansMonPortefeuille({ symbol }: { symbol: string }) {
-  const { e, lignes } = usePortefeuilleCible();
+function DansMonPortefeuille({ symbol, etf, zScore, secteur }: { symbol: string; etf: boolean; zScore: number | null; secteur: string | null }) {
+  const { e, maj, lignes, uJour } = usePortefeuilleCible();
   const [mes, setMes] = useState<Position[] | null>(null);
   useEffect(() => { utilisateurCourant().then((u) => { if (u) lirePositions().then((p) => setMes(p.filter((x) => x.symbol === symbol))).catch(() => {}); }); }, [symbol]);
   const conseil = lignes.find((l) => l.symbol === symbol);
   const qte = (mes ?? []).reduce((a, x) => a + x.quantite, 0);
-  if (!conseil && !qte) return null;
+  // Choix Inclure / Exclure (docs/UX_2026-12.md § 13) ; un ETF n'a ce choix que s'il est dans le calcul (§ 4.39)
+  const dansCalcul = uJour ? uJour.symbols.includes(symbol) : !etf;
+  if (etf && !dansCalcul && !conseil && !qte) return null;
   return (
-    <Card title="Dans mon portefeuille" class="tint-accent">
+    <Card title="Dans mon portefeuille" class={conseil || qte ? "tint-accent" : ""}>
       <div class="stats">
         <Stat label="Part conseillée" value={conseil ? pct(conseil.poids, 1, false) : "0 %"} sub={conseil ? `${num(conseil.poids * e.capital, 2)} € sur ${num(e.capital, 0)} €` : "pas retenu"} />
         {qte > 0 && <Stat label="Je possède" value={num(qte, 4)} sub="actions" />}
       </div>
+      {(!etf || dansCalcul) && <ChoixTitre symbol={symbol} etat={etatTitre(symbol, e)} regler={(v) => maj(reglerTitre(e, symbol, v))}
+        dansCalcul={dansCalcul} raison={raisonHorsCalcul(zScore, secteur)} />}
       <Verifier href="#/portefeuille" label="Voir le portefeuille" />
     </Card>
   );
