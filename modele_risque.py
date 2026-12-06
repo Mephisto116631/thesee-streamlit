@@ -202,10 +202,11 @@ JOURS_SUIVI = 126            # 6 mois de bourse : délai avant de pouvoir juger 
 NOM_LABO = "risque_volatilite"
 
 
-def verdict_labo(lignes: list[dict]) -> dict:
+def verdict_labo(lignes: list[dict], nom: str = NOM_LABO) -> dict:
     """Dernier verdict du laboratoire pour l'IA de volatilité à 6 mois (le plus récent fait foi).
-    `lignes` : lignes de la table `experiences`. Sans essai : non probant (prudence)."""
-    l6 = [r for r in lignes or [] if r.get("nom") == NOM_LABO and r.get("horizon") == "6m"]
+    `lignes` : lignes de la table `experiences` ; `nom` : « risque_volatilite » ou « risque_volatilite_eu » (§ 4.49).
+    Sans essai : non probant (prudence)."""
+    l6 = [r for r in lignes or [] if r.get("nom") == nom and r.get("horizon") == "6m"]
     if not l6:
         return {"probant": False, "verdict": "jamais testé"}
     r = max(l6, key=lambda r: str(r.get("cree_le") or ""))

@@ -320,29 +320,31 @@ def _cours(raw: pd.DataFrame) -> pd.DataFrame:
     return px.sort_index()
 
 
-def suivre_volatilite(vol_ia: pd.Series, raw: pd.DataFrame, date_marche, fiabilite: dict) -> dict:
-    """Enregistre la prévision une fois par semaine (table suivi_volatilite), puis compare les
-    prévisions vieilles de 6 mois à la volatilité réellement observée. Résultat -> model_runs."""
+def suivre_volatilite(vol_ia: pd.Series, raw: pd.DataFrame, date_marche, fiabilite: dict, suffixe: str = "") -> dict:
+    """Enregistre la prévision une fois par semaine (table suivi_volatilite, ou suivi_volatilite_eu en Europe, § 4.49),
+    puis compare les prévisions vieilles de 6 mois à la volatilité réellement observée. Résultat -> model_runs
+    (« risque_volatilite_reel » + suffixe)."""
+    table = "suivi_volatilite" + suffixe
     cli = db.get_client()
     px = _cours(raw)
     date_marche = pd.Timestamp(date_marche)
-    derniere = cli.table("suivi_volatilite").select("date").order("date", desc=True).limit(1).execute().data
+    derniere = cli.table(table).select("date").order("date", desc=True).limit(1).execute().data
     if vol_ia is not None and not vol_ia.dropna().empty and (
             not derniere or (date_marche - pd.Timestamp(derniere[0]["date"])).days >= 7):
         vol_3m = px.pct_change().iloc[-63:].std() * np.sqrt(252)
         lignes = [{"date": str(date_marche.date()), "symbol": s, "vol_prevue": float(v),
                    "vol_3m": float(vol_3m[s]) if s in vol_3m and pd.notna(vol_3m[s]) else None}
                   for s, v in vol_ia.dropna().items()]
-        db.upsert_rows("suivi_volatilite", lignes, on_conflict="date,symbol")
+        db.upsert_rows(table, lignes, on_conflict="date,symbol")
         print(f"[PUBLISH] Suivi réel : {len(lignes)} prévisions enregistrées au {date_marche.date()}")
     # Seules les prévisions de plus de ~6 mois peuvent être jugées : inutile de lire les autres
-    premiere = cli.table("suivi_volatilite").select("date").order("date").limit(1).execute().data
+    premiere = cli.table(table).select("date").order("date").limit(1).execute().data
     limite = str((date_marche - pd.Timedelta(days=170)).date())
-    suivi = pd.DataFrame(db._select_all(lambda: cli.table("suivi_volatilite").select("date,symbol,vol_prevue,vol_3m")
+    suivi = pd.DataFrame(db._select_all(lambda: cli.table(table).select("date,symbol,vol_prevue,vol_3m")
                                         .lte("date", limite).order("date").order("symbol")))
     bilan = modele_risque.bilan_reel(suivi, px, premiere[0]["date"] if premiere else None)
     db.upsert_rows("model_runs", [_clean({
-        "kind": "risque_volatilite_reel",
+        "kind": "risque_volatilite_reel" + suffixe,
         "trained_at": pd.Timestamp.now(tz="UTC").isoformat(),
         "verdict": bilan.get("verdict", "en attente"),
         "diagnostics": {"labo": fiabilite, "reel": bilan, "vol_ia_publiee": bool(fiabilite.get("probant"))},
@@ -545,20 +547,41 @@ def publier_modeles_horizon(raw_horizon: pd.DataFrame, snap: pd.DataFrame, compo
     return n_scores
 
 
-def source_volatilite() -> dict:
+def source_volatilite(suffixe: str = "") -> dict:
     """Fiabilité et source de la prévision de volatilité, d'après les derniers essais du laboratoire.
     Source (docs/METHODE.md § 4.9) : « examen_hybride » décide entre l'hybride (ordre de l'IA, niveaux HAR)
-    et HAR seul ; sans examen, l'IA seule. Règle 6 : si l'IA ne bat pas HAR sur l'ordre des titres, HAR seul."""
-    lab = dernier_essai(modele_risque.NOM_LABO, "nom,horizon,verdict,t_stat,seuil_t_global,diagnostics,cree_le", "6m")
-    fiab = modele_risque.verdict_labo(lab)
-    ex_h = dernier_essai("examen_hybride", "diagnostics->decision,cree_le")
+    et HAR seul ; sans examen, l'IA seule. Règle 6 : si l'IA ne bat pas HAR sur l'ordre des titres, HAR seul.
+    Europe (`suffixe` "_eu", § 4.49) : « IA + HAR » seulement si les trois conditions du § 4.47 tiennent au dernier
+    re-test (IA probante à 6 mois, hybride retenu, l'IA reste) ; sinon rien n'est publié (pas de HAR seul en Europe)."""
+    nom = modele_risque.NOM_LABO + suffixe
+    lab = dernier_essai(nom, "nom,horizon,verdict,t_stat,seuil_t_global,diagnostics,cree_le", "6m")
+    fiab = modele_risque.verdict_labo(lab, nom)
+    ex_h = dernier_essai("examen_hybride" + suffixe, "diagnostics->decision,cree_le")
+    ex_r = dernier_essai("examen_ia_contre_har" + suffixe, "diagnostics->decision")
+    if suffixe:
+        return conditions_europe(fiab, ex_h[0].get("decision") if ex_h else None, ex_r[0].get("decision") if ex_r else None)
     decision = (ex_h[0].get("decision") if ex_h else None) or "ia"
-    ex_r = dernier_essai("examen_ia_contre_har", "diagnostics->decision")
     if ex_r and ex_r[0].get("decision") == "har":
         decision = "har"
     fiab["source"] = {"hybride": "hybride", "har": "har"}.get(decision, "ia")
     if fiab["source"] == "har":
         fiab["probant"] = True       # HAR : méthode de référence retenue par l'examen, sans dépendre de l'IA
+    return fiab
+
+
+def conditions_europe(fiab: dict, decision_hybride: str | None, decision_ia_har: str | None) -> dict:
+    """§ 4.49 : source « hybride » en Europe ; publiée seulement si l'IA est probante, l'hybride retenu (« hybride ») et
+    l'IA gardée par l'examen IA contre HAR (décision connue et différente de « har »). Un examen jamais lancé ne compte
+    pas comme réussi."""
+    fiab["source"] = "hybride"
+    manque = [texte for ok, texte in (
+        (fiab.get("probant"), "IA non probante à 6 mois"),
+        (decision_hybride == "hybride", "hybride non retenu"),
+        (decision_ia_har not in (None, "har"), "l'IA ne reste pas face à HAR"),
+    ) if not ok]
+    fiab["probant"] = not manque
+    if manque:
+        fiab["raison"] = " ; ".join(manque)
     return fiab
 
 

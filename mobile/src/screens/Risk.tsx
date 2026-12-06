@@ -4,7 +4,7 @@ import { BarreSeuil, textePreuve, Card, ChartBox, cssVar, Details, HelpButton, L
 import { corr, dateFr, ilYA, num, pb, pct, signClass } from "../format";
 import { Relance } from "./Relance";
 import { isIG } from "./Stock";
-import { useFiabiliteVol } from "../fiabilite";
+import { mentionSurvivants, periodeTest, useFiabiliteVol } from "../fiabilite";
 
 export function Risk({ tab, go }: { tab: "credit" | "ia"; go: (h: string) => void }) {
   return (
@@ -135,6 +135,8 @@ function FiabiliteRisque() {
         <span class={`badge ${f.probant ? "good" : "bad"}`}>{f.probant ? "Probant" : f.connu ? "Non probant" : "Pas encore testé"}</span>{" "}
         {f.probant ? "La volatilité prévue sur 6 mois est affichée dans l'appli et peut servir au portefeuille."
           : "La volatilité prévue n'est affichée nulle part : l'appli utilise la volatilité des 3 dernières années."}</p>
+      {mentionSurvivants() && <p class="hint">Europe : essais européens (indice iShares EURO STOXX), prévision {mentionSurvivants()}.
+        Les autres cartes de cet onglet restent celles des États-Unis.</p>}
       {f.connu && (
         <>
           <h3 class="h3">Dernier test ({dateFr(f.date)})</h3>
@@ -144,7 +146,7 @@ function FiabiliteRisque() {
             <Stat label="IA meilleure" value={pct(f.part, 0, false)} sub="des dates testées" />
           </div>
           <BarreSeuil t={f.t} seuil={f.seuil} />
-          <p class="hint">Test sur 2013-2026, sur des années que le modèle n'a jamais vues. L'IC (Information Coefficient) mesure, de 0 à 100 %,
+          <p class="hint">Test sur {periodeTest(f) ?? "plusieurs années"}, sur des années que le modèle n'a jamais vues. L'IC (Information Coefficient) mesure, de 0 à 100 %,
             si les titres prévus agités l'ont vraiment été. L'IA doit battre nettement la référence : sa force de preuve est
             de <b>{textePreuve(f.t, f.seuil)} du seuil</b> (100 % = probant ; seuil relevé pour chaque essai fait, afin que le hasard ne passe pas).
             <small class="muted"> t = {num(f.t, 1)}, seuil {num(f.seuil, 1)}.</small></p>

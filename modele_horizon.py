@@ -32,6 +32,7 @@
 #     Limite restante : Yahoo n'a plus les cours des titres disparus (faillites,
 #     rachats), ils manquent encore — les résultats restent un peu optimistes.
 # ==============================================================================
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -103,6 +104,18 @@ def cours_ajustes(market_raw: pd.DataFrame, symboles=None) -> pd.DataFrame:
     ajuste[sans] = proche[sans]
     return ajuste
 
+
+@contextmanager
+def indice_marche(symbole: str):
+    """Indice de marché du passage (bêta des caractéristiques, CAPM du backtest, courbe de comparaison). Remis à la fin, même en
+    cas d'erreur : le passage européen ne doit jamais laisser EXSI.DE à la place de SPY (§ 4.47, § 4.49)."""
+    global INDICE
+    avant = INDICE
+    INDICE = symbole
+    try:
+        yield
+    finally:
+        INDICE = avant
 
 def caracteristiques(market_raw: pd.DataFrame, symboles: list[str],
                      secteurs: dict[str, str] | None = None, derniere_date: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:

@@ -13,6 +13,8 @@ import pandas as pd
 import data_pipeline as dp
 import db
 import marches
+import modele_horizon as mh
+import modele_risque
 import portefeuille
 import publish
 from marches import EU
@@ -84,6 +86,34 @@ def calculer_portefeuille(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: pd.Da
     return reco
 
 
+def publier_volatilite_europe(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: pd.DataFrame) -> pd.Series | None:
+    """Volatilité prévue à 6 mois en Europe (docs/METHODE.md § 4.49) : calcul identique aux États-Unis (ordre de l'IA,
+    niveaux HAR), cours européens depuis 2005, indice EXSI.DE pendant le calcul, sans composition (tous les titres du jour
+    font foi), l'ETF jamais classé par l'IA. Calculée et suivie à chaque passage ; publiée dans `titres_snapshot_eu`
+    seulement si les trois conditions tiennent au dernier re-test. Retourne la prévision publiée (None sinon)."""
+    vol_publiee = None
+    try:
+        fiab = publish.source_volatilite(EU.suffixe)
+        with mh.indice_marche(EU.indice):
+            vol = modele_risque.predire_volatilite(raw_long, snap["symbol"].tolist(), None, niveaux="har",
+                                                   exclus={EU.indice})
+        vol_publiee = publish.filtrer_vol_ia(vol, fiab)
+        table = EU.table("titres_snapshot")
+        if vol_publiee is None:
+            db.get_client().table(table).update({"vol_ia": None}).not_.is_("vol_ia", "null").execute()
+            print(f"[EUROPE] Volatilité prévue NON publiée : {fiab.get('raison') or fiab.get('verdict')}")
+        else:
+            db.upsert_rows(table, [{"symbol": s, "vol_ia": float(v)} for s, v in vol_publiee.items()], on_conflict="symbol")
+            print(f"[EUROPE] Volatilité prévue (IA + HAR) : {len(vol_publiee)} titres "
+                  f"(test t {fiab.get('t_stat') or 0:.1f} > seuil {fiab.get('seuil') or 0:.1f})")
+        bilan = publish.suivre_volatilite(vol, raw, snap["date"].max(), fiab, suffixe=EU.suffixe)
+        print(f"[EUROPE] Bilan réel : {bilan.get('verdict', 'en attente')} "
+              f"({bilan.get('n_dates', 0)} dates jugées, premier bilan {bilan.get('premier_bilan')})")
+    except Exception as e:
+        publish.avertir(f"Europe : volatilité prévue non calculée : {e}")
+    return vol_publiee
+
+
 def publier_europe(macro_raw: pd.DataFrame, univers: pd.DataFrame | None = None) -> dict:
     """Cours, instantané, médianes, vue d'ensemble (id 2) et portefeuille (id 2) de la zone euro.
     Retourne un résumé ; lève une exception si les tables de base ne peuvent pas être écrites (l'appelant avertit)."""
@@ -105,11 +135,13 @@ def publier_europe(macro_raw: pd.DataFrame, univers: pd.DataFrame | None = None)
     med = publish.construire_medianes(snap)
     publish.publier_tables_de_base(snap, med, ligne_overview(snap, dernier_vix(macro_raw)), suffixe=EU.suffixe)
 
+    vol_publiee = publier_volatilite_europe(raw, raw_long, snap)                            # § 4.49
     n_lignes = 0
     try:
         reco = calculer_portefeuille(raw, raw_long, snap)
         if reco:
             date_marche = snap["date"].max()
+            publish.ajouter_vol_publiee(reco, vol_publiee)
             publish.enregistrer_revision(reco, date_marche, table=EU.table("revisions_portefeuille"))
             publish.ajouter_suivi(reco, raw, EU.table("revisions_portefeuille"), EU.indice)   # § 4.44
             publish.ajouter_lien_us(reco, raw)                                                # § 4.46

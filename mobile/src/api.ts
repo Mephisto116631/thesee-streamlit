@@ -185,13 +185,15 @@ export const api = {
     return data ?? null;
   }, null),
 
-  /** Dernier test de l'IA de volatilité à 6 mois + bilan en conditions réelles. */
-  fiabiliteVol: () => cached<{ labo: LaboVol | null; run: ModelRun | null }>("fiabilite-vol", async () => {
+  /** Dernier test de l'IA de volatilité à 6 mois + bilan en conditions réelles, du marché affiché
+   *  (Europe : essais et suivi européens, METHODE § 4.49). */
+  fiabiliteVol: () => cached<{ labo: LaboVol | null; run: ModelRun | null }>(cleMarche("fiabilite-vol"), async () => {
+    const suffixe = infoMarche().suffixe;
     const [l, r] = await Promise.all([
       sb!.from("experiences").select("verdict,t_stat,seuil_t_global,cree_le,ic:diagnostics->ic_moyen,ic_base:diagnostics->ic_base,"
-        + "gain:diagnostics->gain,part:diagnostics->part_dates_gagnantes")
-        .eq("nom", "risque_volatilite").eq("horizon", "6m").order("id", { ascending: false }).limit(1).maybeSingle(),
-      sb!.from("model_runs").select("*").eq("kind", "risque_volatilite_reel").maybeSingle(),
+        + "gain:diagnostics->gain,part:diagnostics->part_dates_gagnantes,debut:diagnostics->debut_test")
+        .eq("nom", `risque_volatilite${suffixe}`).eq("horizon", "6m").order("id", { ascending: false }).limit(1).maybeSingle(),
+      sb!.from("model_runs").select("*").eq("kind", `risque_volatilite_reel${suffixe}`).maybeSingle(),
     ]);
     if (l.error) throw new Error(l.error.message);
     return { labo: (l.data ?? null) as LaboVol | null, run: (r.data ?? null) as ModelRun | null };

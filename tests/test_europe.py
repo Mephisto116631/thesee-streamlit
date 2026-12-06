@@ -176,7 +176,8 @@ def test_publier_europe_n_ecrit_que_les_tables_europeennes(monkeypatch, base_sim
     assert ecrites == {"titres_snapshot_eu", "sector_medians_eu", "market_overview", "revisions_portefeuille_eu",
                        "portefeuille_recommande"}
     lues = {t for k, t, _ in base_simulee if k == "lecture"}
-    assert lues <= {"titres_snapshot_eu", "revisions_portefeuille_eu", "market_overview"}   # market_overview : garde-fou § 4.41
+    # market_overview : garde-fou § 4.41 ; experiences et suivi_volatilite_eu : volatilité prévue en Europe (§ 4.49)
+    assert lues <= {"titres_snapshot_eu", "revisions_portefeuille_eu", "market_overview", "experiences", "suivi_volatilite_eu"}
     for k, t, recs in base_simulee:
         if k == "ecriture" and t in ("market_overview", "portefeuille_recommande"):
             assert [r["id"] for r in recs] == [2]

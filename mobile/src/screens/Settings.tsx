@@ -195,7 +195,7 @@ export function Settings() {
           libelleIA="Prévue par l'IA" />
         <p class="hint">L'IA de risque prévoit la volatilité des 6 prochains mois de chaque titre (corrélations : 3 ans d'historique).
           Elle n'est proposée que si son dernier test est probant ; elle est re-testée chaque mois et suivie en conditions réelles.</p>
-        {fiab.probant && bt.data?.diagnostics?.variantes && (
+        {fiab.probant && infoMarche().code === "us" && bt.data?.diagnostics?.variantes && (
           <>
             <h3 class="h3">Ce qu'aurait donné chaque choix (backtest {bt.data.diagnostics.n_mois} mois depuis 2013)</h3>
             <table class="table small">
