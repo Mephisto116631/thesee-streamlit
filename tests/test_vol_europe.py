@@ -166,3 +166,76 @@ def test_panne_du_calcul_avertit_et_remet_l_indice(monkeypatch, base):
     raw = _cours()
     assert publish_europe.publier_volatilite_europe(raw, raw, pd.DataFrame({"symbol": ["AI.PA"], "date": [raw["date"].max()]})) is None
     assert mh.INDICE == "SPY" and any("volatilité prévue non calculée" in a for a in publish.AVERTISSEMENTS)
+
+
+# ------------------------------------------------------------------------------
+# Amendement : la révision du semestre sans prévision la reçoit une seule fois
+# ------------------------------------------------------------------------------
+class _Revisions:
+    def __init__(self, ligne):
+        self.ligne, self.ecrit = ligne, []
+
+    def table(self, nom):
+        return _ReqRevision(self, nom)
+
+
+class _ReqRevision:
+    def __init__(self, base, nom):
+        self.base, self.nom, self.valeurs, self.cle = base, nom, None, None
+
+    def update(self, valeurs):
+        self.valeurs = valeurs
+        return self
+
+    def eq(self, col, val):
+        self.cle = (col, val)
+        return self
+
+    def __getattr__(self, _):
+        return lambda *a, **k: self
+
+    def execute(self):
+        if self.valeurs is not None:
+            self.base.ecrit.append((self.nom, self.cle, self.valeurs))
+            return SimpleNamespace(data=[])
+        return SimpleNamespace(data=[self.base.ligne] if self.base.ligne else [])
+
+
+def _revision(date="2026-12-03", vol_ia=None):
+    u = {"symbols": ["AI.PA", "MC.PA", "SAP.DE"], "mu_hist": [0.1, 0.1, 0.1]}
+    if vol_ia is not None:
+        u["vol_ia"] = vol_ia
+    return {"date": date, "univers_facteurs": u, "titres": {"AI.PA": {"nom": "Air Liquide"}, "SAP.DE": {"nom": "SAP"}}}
+
+
+VOL = pd.Series({"AI.PA": 0.21, "MC.PA": 0.27})
+
+
+def test_revision_sans_prevision_completee_une_fois(monkeypatch):
+    base = _Revisions(_revision())
+    monkeypatch.setattr(publish.db, "get_client", lambda: base)
+    assert publish.completer_revision_vol(VOL, "2026-12-04", "revisions_portefeuille_eu") is True
+    (table, cle, valeurs), = base.ecrit
+    assert table == "revisions_portefeuille_eu" and cle == ("date", "2026-12-03")
+    assert valeurs["univers_facteurs"]["vol_ia"] == [0.21, 0.27, None]       # aligné sur les symboles ; SAP sans prévision
+    assert valeurs["univers_facteurs"]["symbols"] == ["AI.PA", "MC.PA", "SAP.DE"]   # le reste de la révision est inchangé
+    assert valeurs["titres"]["AI.PA"] == {"nom": "Air Liquide", "vol_ia": 0.21} and "vol_ia" not in valeurs["titres"]["SAP.DE"]
+    # Passage suivant : la révision a maintenant une prévision, elle n'est plus touchée
+    base.ligne = {**base.ligne, "univers_facteurs": valeurs["univers_facteurs"]}
+    assert publish.completer_revision_vol(pd.Series({"AI.PA": 0.50}), "2026-12-11", "revisions_portefeuille_eu") is False
+    assert len(base.ecrit) == 1
+
+
+@pytest.mark.parametrize("ligne, vol, date", [
+    (_revision(vol_ia=[0.2, None, None]), VOL, "2026-12-04"),        # déjà une prévision (cas américain du 19/11/2026)
+    (_revision(vol_ia=[]), VOL, "2026-12-04"),                       # clé présente : jamais modifiée
+    (_revision(date="2026-06-15"), VOL, "2026-12-04"),               # révision d'un autre semestre
+    (_revision(), None, "2026-12-04"),                               # rien de publié
+    (_revision(), pd.Series({"ASML.AS": 0.3}), "2026-12-04"),        # aucun titre de la révision prévu
+    (None, VOL, "2026-12-04"),                                       # pas encore de révision
+])
+def test_revision_jamais_modifiee_sinon(monkeypatch, ligne, vol, date):
+    base = _Revisions(ligne)
+    monkeypatch.setattr(publish.db, "get_client", lambda: base)
+    assert publish.completer_revision_vol(vol, date, "revisions_portefeuille_eu") is False
+    assert base.ecrit == []

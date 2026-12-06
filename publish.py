@@ -452,6 +452,30 @@ def enregistrer_revision(reco: dict, date_marche, table: str = "revisions_portef
     return True
 
 
+def completer_revision_vol(vol_publiee: pd.Series | None, date_marche, table: str = "revisions_portefeuille") -> bool:
+    """§ 4.49, amendement du 06/12/2026 : la révision du semestre en cours qui n'a AUCUNE prévision reçoit une seule fois la
+    prévision publiée (univers et titres) ; elle reste ensuite figée jusqu'à la révision suivante. Une révision qui a déjà
+    une prévision n'est jamais modifiée. Retourne True si la révision a été complétée."""
+    if vol_publiee is None or vol_publiee.dropna().empty:
+        return False
+    cli = db.get_client()
+    der = cli.table(table).select("date,univers_facteurs,titres").order("date", desc=True).limit(1).execute().data
+    if not der or semestre(der[0]["date"]) != semestre(date_marche):
+        return False
+    rev = der[0]
+    u = rev.get("univers_facteurs") or {}
+    if not u.get("symbols") or "vol_ia" in u:
+        return False
+    complete = {"univers_facteurs": u, "titres": rev.get("titres") or {}}
+    ajouter_vol_publiee(complete, vol_publiee.dropna())
+    n = sum(v is not None for v in u.get("vol_ia") or [])
+    if not n:
+        return False
+    cli.table(table).update(_clean({"univers_facteurs": u, "titres": complete["titres"]})).eq("date", rev["date"]).execute()
+    print(f"[PUBLISH] Révision du {rev['date']} complétée une fois : prévision de risque pour {n} titres sur {len(u['symbols'])}")
+    return True
+
+
 LIBELLES_HORIZON = {"court": "1 mois", "6m": "6 mois", "1a": "1 an"}
 
 
@@ -766,6 +790,7 @@ def publier_portefeuille(raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.
         ajouter_change(reco, raw, eurusd)
         ajouter_risque_mois(reco, raw, raw_horizon, snap, composition)
         enregistrer_revision(reco, snap["date"].max())
+        completer_revision_vol(vol_publiee, snap["date"].max())                       # § 4.49, amendement
         ajouter_suivi(reco, raw, "revisions_portefeuille", US.indice, eurusd)
         db.upsert_rows("portefeuille_recommande", [_clean({
             "id": 1, "date": snap["date"].max(), **reco,

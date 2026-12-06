@@ -143,6 +143,7 @@ def publier_europe(macro_raw: pd.DataFrame, univers: pd.DataFrame | None = None)
             date_marche = snap["date"].max()
             publish.ajouter_vol_publiee(reco, vol_publiee)
             publish.enregistrer_revision(reco, date_marche, table=EU.table("revisions_portefeuille"))
+            publish.completer_revision_vol(vol_publiee, date_marche, EU.table("revisions_portefeuille"))   # § 4.49, amendement
             publish.ajouter_suivi(reco, raw, EU.table("revisions_portefeuille"), EU.indice)   # § 4.44
             publish.ajouter_lien_us(reco, raw)                                                # § 4.46
             db.upsert_rows("portefeuille_recommande", [publish._clean({
