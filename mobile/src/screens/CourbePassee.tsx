@@ -3,14 +3,16 @@
 import { useCallback } from "preact/hooks";
 import { ChartBox, cssVar, Info } from "../components";
 import { num, pct } from "../format";
+import { lireMarche } from "../marche";
 
 interface Courbe { courbe: { dates: string[]; valeur: number[] }; perte_max?: number; rendement_net?: number; volatilite?: number }
 export interface CourbesPassees { risque_15?: Courbe; sharpe_max?: Courbe; indice?: Courbe }
 
-const SERIES: { k: keyof CourbesPassees; nom: string; couleur: string; pointille?: boolean }[] = [
+const nomIndice = () => (lireMarche() === "eu" ? "Indice zone euro" : "S&P 500");
+const series = (): { k: keyof CourbesPassees; nom: string; couleur: string; pointille?: boolean }[] => [
   { k: "risque_15", nom: "Appli, limite 15 %", couleur: "--accent" },
   { k: "sharpe_max", nom: "Appli, meilleur ratio", couleur: "--info" },
-  { k: "indice", nom: "S&P 500", couleur: "--muted", pointille: true },
+  { k: "indice", nom: nomIndice(), couleur: "--muted", pointille: true },
 ];
 
 export function CourbePassee({ c }: { c: CourbesPassees | null | undefined }) {
@@ -25,7 +27,7 @@ export function CourbePassee({ c }: { c: CourbesPassees | null | undefined }) {
           const an = Number(d.slice(0, 4)), an0 = Number(dates[0].slice(0, 4)), anFin = Number(dates[dates.length - 1].slice(0, 4));
           return i === 0 || (d.slice(5, 7) === "01" && an > an0 && (an - an0) % 5 === 0 && an < anFin) ? d.slice(0, 4) : "";
         }),
-        datasets: SERIES.filter((s) => c?.[s.k]).map((s) => ({
+        datasets: series().filter((s) => c?.[s.k]).map((s) => ({
           label: s.nom, data: c![s.k]!.courbe.valeur, borderColor: cssVar(s.couleur) || cssVar("--accent"), borderWidth: 2, pointRadius: 0,
           borderDash: s.pointille ? [5, 4] : undefined,
         })),
@@ -47,10 +49,10 @@ export function CourbePassee({ c }: { c: CourbesPassees | null | undefined }) {
   return (
     <>
       <h3 class="h3">Ce qu'aurait donné la méthode depuis {ref.courbe.dates[0].slice(0, 4)}</h3>
-      <ChartBox config={cfg} height={230} label="Valeur du portefeuille de l'appli et du S&P 500, base 100, échelle logarithmique" />
+      <ChartBox config={cfg} height={230} label={`Valeur du portefeuille de l'appli et de l'indice (${nomIndice()}), base 100, échelle logarithmique`} />
       <table class="table small">
         <thead><tr><th></th><th>Par an</th><th>Risque</th><th>Pire chute</th></tr></thead>
-        <tbody>{SERIES.filter((s) => c?.[s.k]).map((s) => {
+        <tbody>{series().filter((s) => c?.[s.k]).map((s) => {
           const x = c![s.k]!;
           return (
             <tr><td><span class="pastille-ligne" style={{ background: cssVar(s.couleur), opacity: s.pointille ? 0.6 : 1 }} />{s.nom}</td><td><b>{pct(x.rendement_net, 1)}</b></td><td>{pct(x.volatilite, 0, false)}</td>
@@ -63,7 +65,10 @@ export function CourbePassee({ c }: { c: CourbesPassees | null | undefined }) {
           limite. C'est pour cela que l'appli vise désormais sous ta limite (marge de prudence).</p>
       )}
       <p class="hint">Base 100 au départ, frais compris, dividendes compris, portefeuille révisé tous les 6 mois avec les règles de l'appli.
-        <Info>Rejoué avec les titres qui étaient membres du S&P 500 à chaque date (anciens membres compris). Chaque révision n'utilise que
+        <Info>{lireMarche() === "eu"
+          ? <>Rejoué avec les grandes valeurs de la zone euro d'aujourd'hui : les sociétés disparues ou sorties des indices manquent
+            (survivants seulement), ce qui flatte la courbe. L'indice est l'iShares EURO STOXX, dividendes compris. </>
+          : <>Rejoué avec les titres qui étaient membres du S&P 500 à chaque date (anciens membres compris). </>}Chaque révision n'utilise que
           les données disponibles à sa date. Échelle logarithmique : une même pente veut dire un même rendement en %. Le passé ne garantit pas
           l'avenir : c'est une vérification de la méthode, pas une promesse.</Info></p>
     </>

@@ -117,7 +117,9 @@ export function usePortefeuilleCible() {
     });
   }, [marche, e.capital, melange?.partActions, melange?.volatilite, melange?.rendement, vuEur?.volatilite, vuEur?.rendement, lien?.correlation]);
   const revisionInfo = { date: revision?.date ?? null, prochaine: prochaineRevision(params.rythmeRevision ?? 6) };
-  const margeInfo = { ...infoMarge, source: sourceMarge, depuis: margeRun?.diagnostics?.depuis as string | undefined, connue: Boolean(margeRun) };
+  const margeInfo = { ...infoMarge, source: sourceMarge, depuis: margeRun?.diagnostics?.depuis as string | undefined, connue: Boolean(margeRun),
+    // Europe (§ 4.47) : quel laboratoire a donné la marge retenue (la plus prudente des deux)
+    labo: lireMarche() === "eu" ? (margeEU && margeRun === margeEU ? "eu" : "us") : null };
   return { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
     revisionInfo, margeInfo, melange, capitalActions, uJour, uRevision, surRevision: Boolean(uRevision) && uBase === uRevision,
     change, vuEur,
@@ -351,6 +353,8 @@ export function Portfolio() {
                     tenue <b class={margeInfo.part < 0.7 ? "down" : "up"}>{pct(margeInfo.part, 0, false)}</b> des semestres.
                     {margeInfo.part < 0.7 && <> Une limite basse est souvent dépassée : garde une poche sans risque ou choisis une limite un peu plus haute.</>}</>
                   : <> Cette limite n'a pas encore été testée au backtest pour cette source.</>}
+                {margeInfo.labo && <> Europe : l'appli prend la marge la plus prudente des deux laboratoires, ici celle du
+                  {margeInfo.labo === "eu" ? " laboratoire européen (titres d'aujourd'hui seulement, ce qui flatte un peu le passé)" : " laboratoire américain"}.</>}
                 <Info>Le risque réel varie plus que prévu. L'appli vise donc un peu en dessous de ta limite (marge apprise sur le passé
                   seulement). Même ainsi, une limite basse est souvent dépassée : avec 12 titres au plus, le portefeuille ne peut pas être
                   aussi calme qu'un indice, et les crises font grimper le risque de tous les titres en même temps.</Info></p>
