@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "preact/hooks";
 import { api } from "../api";
 import { BarreSeuil, Card, ChartBox, cssVar, HelpButton, Info, Loading, OfflineNote, ReglagesButton, Stat, toneOf, useData, Verifier, ChoixMarche } from "../components";
-import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, rendementsAttendus, sousUnivers, variance, type Univers } from "../optim";
+import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, sousUnivers, variance, type Univers } from "../optim";
 import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
 import { choisirMarge, seuilRentabilite, choisirPoint, choisirPointRisque, HORIZON_DEFAUT, HORIZONS, melangePoche, planAchat, projection } from "../strategy";
@@ -13,11 +13,14 @@ import { FaceAuxChocs, type UniversJour } from "./FaceAuxChocs";
 import { EntrainerButton } from "./Relance";
 import { InfoHypotheseRendement, RatiosRisque } from "../ratios";
 import { allerA } from "../rail";
-import { betaEtVariance, betaEtVarianceTitre, courbesScenarios, scenariosDe } from "../scenarios";
+import { betaEtVariance, courbesScenarios, scenariosDe } from "../scenarios";
 import { CourbesScenarios } from "./Scenarios";
 import { CourbePassee, type CourbesPassees } from "./CourbePassee";
-import { EncartFaisceau, ProbaGainBarres, ResumeFaisceauLigne } from "./Presomptions";
+import { EncartFaisceau, ProbaGainBarres } from "./Presomptions";
 import { cleMarche, infoMarche, lireMarche, tauxConversion } from "../marche";
+import { etatTitre, reglerTitre, type EtatTitre } from "../titres";
+import { CarteTitre, ChercherParcourir, ChoixTitre, LigneTitre, listeTitres, ResumeReglages } from "./ChoixTitres";
+import type { ComponentChildren } from "preact";
 
 // Objectif propre à chaque marché (montant, horizon, limite, exclus, imposés) : « thesee:objectif:v1 » (États-Unis, clé
 // d'avant) et « thesee:objectif:v1:eu » (Europe). Les autres réglages sont communs : c'est la même méthode.
@@ -106,7 +109,9 @@ export function Portfolio() {
   const poche = melange && melange.partActions < 1 ? melange : null;
   // Scénarios de marché bull / flat / bear par le bêta (METHODE § 4.35)
   const sc = scenariosDe(params);
+  // Ligne dont la carte de présentation est ouverte, et ligne dont le choix ⋯ est ouvert (« zone:symbole », docs/UX_2026-12.md § 13)
   const [ligneOuverte, setLigneOuverte] = useState<string | null>(null);
+  const [menuOuvert, setMenuOuvert] = useState<string | null>(null);
   const bvPf = u && lignes.length ? betaEtVariance(u, lignes) : null;
   const courbesPf = bvPf && melange ? courbesScenarios(e.capital, bvPf.beta, bvPf.variance, params.tauxSansRisque, h.annees, sc,
     melange.partActions, params.rendementPoche ?? 0.02) : null;
@@ -123,6 +128,43 @@ export function Portfolio() {
   // Portefeuille le plus calme qu'on puisse composer (début de la frontière)
   const volMin = frontiere.length ? Math.min(...frontiere.map((f) => f.volatilite)) : null;
   const ajuste = e.exclus.length + e.imposes.length;
+
+  // Tous les titres suivis du marché, pour la recherche et le parcours (docs/UX_2026-12.md § 13)
+  const liste = useMemo(() => listeTitres(snap.data ?? undefined, uJour, reco.data?.titres), [snap.data, uJour, reco.data?.titres]);
+  const infoDe = useMemo(() => new Map(liste.map((t) => [t.symbol, t])), [liste]);
+  const regler = (s: string, v: EtatTitre) => maj(reglerTitre(e, s, v));
+  // Univers des scénarios : celui du calcul si le titre y est, sinon celui du jour (tous les titres suivis)
+  const uDe = (s: string) => (u?.symbols.includes(s) ? u : uJour?.symbols.includes(s) ? uJour : undefined);
+  const ligneMoyenne = lignes.length ? capitalActions / lignes.length : capitalActions;
+  /** Une ligne (conseillée, trouvée ou parcourue) : même rendu, même carte, même bouton ⋯. */
+  const ligne = (symbol: string, zone: string, droite: ComponentChildren) => {
+    const id = `${zone}:${symbol}`;
+    const retenue = lignes.find((l) => l.symbol === symbol);
+    const info = infoDe.get(symbol);
+    const dansCalcul = info?.dansCalcul ?? Boolean(uDe(symbol));
+    const et = etatTitre(symbol, e);
+    const iJ = uJour?.symbols.indexOf(symbol) ?? -1;
+    const horsSp = iJ >= 0 && uJour?.sp500?.[iJ] === false;
+    const choix = () => <ChoixTitre symbol={symbol} etat={et} dansCalcul={dansCalcul} raison={info?.raison}
+      regler={(v) => { regler(symbol, v); setMenuOuvert(null); }} />;
+    return (
+      <LigneTitre key={id} symbol={symbol} nom={reco.data?.titres?.[symbol]?.nom ?? info?.nom ?? ""}
+        droite={droite} trouve={zone !== "conseil"}
+        etiquettes={<>
+          {zone !== "conseil" && retenue && <small class="accent"> · retenu</small>}
+          {et === "inclus" && <small class="accent"> · inclus par toi</small>}
+          {et === "exclu" && <small class="down"> · exclu</small>}
+          {zone !== "conseil" && horsSp && <small> · hors S&P 500</small>}
+          {zone !== "conseil" && !dansCalcul && <small> · hors calcul</small>}
+        </>}
+        ouverte={ligneOuverte === id} basculer={() => setLigneOuverte(ligneOuverte === id ? null : id)}
+        menu={menuOuvert === id} basculerMenu={() => setMenuOuvert(menuOuvert === id ? null : id)}
+        choix={choix}
+        carte={() => <CarteTitre symbol={symbol} montant={retenue ? retenue.poids * capitalActions : ligneMoyenne} ligneMoyenne={!retenue}
+          u={uDe(symbol)} params={params} annees={h.annees} label={h.label} sc={sc} volIA={volIA}
+          choix={retenue ? undefined : choix()} raison={info?.raison} />} />
+    );
+  };
 
   return (
     <div class="screen">
@@ -217,44 +259,17 @@ export function Portfolio() {
                   label={`Portefeuille : scénarios bull, flat et bear sur ${h.label}`} />
               </>
             )}
-            <h3 class="h3">Ce que j'achète <small class="muted">· touche une ligne pour ses scénarios</small></h3>
+            <h3 class="h3">Ce que j'achète <small class="muted">· touche une ligne pour ses scénarios, ⋯ pour l'inclure ou l'exclure</small></h3>
             <ul class="achats">
-              {lignes.map((l) => {
-                const ouverte = ligneOuverte === l.symbol;
-                const bv = ouverte && u ? betaEtVarianceTitre(u, l.symbol) : null;
-                const montant = l.poids * capitalActions;
-                return (
-                  <>
-                    <li class={`cliquable ${ouverte ? "ouverte" : ""}`} role="button" tabIndex={0} aria-expanded={ouverte}
-                      onClick={() => setLigneOuverte(ouverte ? null : l.symbol)}
-                      onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); setLigneOuverte(ouverte ? null : l.symbol); } }}>
-                      <b class="accent">{l.symbol}</b><span class="muted ellipsis">{reco.data?.titres?.[l.symbol]?.nom ?? ""}</span>
-                      <b class="nowrap">{num(montant, 0)} €<span class="chevron-ligne" aria-hidden="true">›</span></b></li>
-                    {ouverte && (
-                      <li class="achat-detail">
-                        {bv ? <CourbesScenarios c={courbesScenarios(montant, bv.beta, bv.variance, params.tauxSansRisque, h.annees, sc)} sc={sc}
-                          montant={montant} hauteur={160} label={`${l.symbol} : scénarios bull, flat et bear sur ${h.label}`} />
-                          : <p class="hint">Bêta indisponible pour ce titre.</p>}
-                        {u && (() => {
-                          const i = u.symbols.indexOf(l.symbol);
-                          if (i < 0) return null;
-                          const mu = rendementsAttendus(u, params)[i];
-                          const vol = (volIA ? u.vol_ia?.[i] : null) ?? Math.sqrt(Math.max(variance(u, i), 0));
-                          return <ProbaGainBarres rendement={mu} volatilite={vol} compact />;
-                        })()}
-                        <ResumeFaisceauLigne symbol={l.symbol} />
-                        <a class="link" href={`#/titre/${l.symbol}`}>Fiche de {l.symbol} ›</a>
-                      </li>
-                    )}
-                  </>
-                );
-              })}
+              {lignes.map((l) => ligne(l.symbol, "conseil", <>{num(l.poids * capitalActions, 0)} €</>))}
               {poche && (
                 <li class="achat-poche"><b>Poche sans risque</b>
                   <span class="muted ellipsis">livret, fonds euros, ETF monétaire<InfoPoche rendementPoche={params.rendementPoche ?? 0.02} /></span>
                   <b class="nowrap">{num(e.capital * (1 - poche.partActions), 0)} €</b></li>
               )}
             </ul>
+            <ResumeReglages reglages={e} maj={(r) => maj(r)} retenus={lignes.map((l) => l.symbol)} />
+            <ChercherParcourir liste={liste} ligne={(t, zone, droite) => ligne(t.symbol, zone, droite)} />
             <button class="more primaire" onClick={() => allerA({ nom: "", haut: posSection("ordres"), cle: "ordres" })}>Passer les ordres ›</button>
             <p class="hint">{revisionInfo.date ? <>Révisé le <b>{dateFr(revisionInfo.date)}</b> · </> : null}prochaine révision le
               {" "}<b>{dateFr(revisionInfo.prochaine.toISOString())}</b>. Entre deux révisions, on garde les titres.</p>
@@ -339,7 +354,6 @@ export function Portfolio() {
 
           <EncartFaisceau symbols={lignes.map((l) => l.symbol)} />
 
-          {u && <AjusterTitres u={u} tous={uJour} e={e} maj={maj} retenus={lignes.map((l) => l.symbol)} volHistDe={volHistDe} />}
 
 
           {/* Passer à l'action (le bouton de la réponse y mène) */}
@@ -403,66 +417,6 @@ function JaugeRisque({ vol, source, teste }: { vol: number; source: string; test
       <div class="jauge"><span class="curseur" style={{ left: pos(vol) }} /><span class="spx" style={{ left: pos(0.18) }}>S&P 500</span></div>
       <div class="jauge-labels"><span>calme</span><span>agité</span></div>
     </div>
-  );
-}
-
-/** Ajuster les titres : exclure ou imposer parmi les candidats ; même calcul derrière. */
-/** Mot sur le risque d'un titre, comparé au S&P 500 (≈ 18 % par an). */
-function motRisque(vol: number): string {
-  return vol < 0.144 ? "calme" : vol <= 0.225 ? "comme le marché" : vol < 0.35 ? "agité" : vol < 0.6 ? "très agité" : "extrêmement agité";
-}
-
-function AjusterTitres({ u, tous, e, maj, retenus, volHistDe }: {
-  u: Univers; tous?: Univers; e: Etat; maj: (p: Partial<Etat>) => void; retenus: string[]; volHistDe: Map<string, number>;
-}) {
-  const reco = useData(api.portefeuilleReco);
-  const etat = (s: string) => (e.exclus.includes(s) ? "exclu" : e.imposes.includes(s) ? "impose" : "auto");
-  const regler = (s: string, v: "exclu" | "auto" | "impose") => maj({
-    exclus: v === "exclu" ? [...e.exclus.filter((x) => x !== s), s] : e.exclus.filter((x) => x !== s),
-    imposes: v === "impose" ? [...e.imposes.filter((x) => x !== s), s] : e.imposes.filter((x) => x !== s),
-  });
-  const [q, setQ] = useState("");
-  // ~500 titres : on montre ceux ajustés et retenus, puis le résultat de la recherche
-  const ajustes = [...e.exclus, ...e.imposes];
-  const qq = q.trim().toUpperCase();
-  // Recherche dans tous les titres suivis (S&P 500, Nasdaq-100, ETF), pas seulement dans l'univers figé de la révision
-  const base = tous ?? u;
-  const horsSp = (s: string) => base.sp500?.[base.symbols.indexOf(s)] === false;
-  const trouves = qq ? base.symbols.filter((s) => s.includes(qq) || (reco.data?.titres?.[s]?.nom ?? "").toUpperCase().includes(qq)).slice(0, 30) : [];
-  // Pendant une recherche : les résultats seulement (sinon ils arrivent sous les titres retenus)
-  const liste = [...new Set(qq ? trouves : [...ajustes, ...retenus])].filter((s) => base.symbols.includes(s) || u.symbols.includes(s) || e.exclus.includes(s));
-  const risque = (s: string) => volHistDe.get(s) ?? reco.data?.titres?.[s]?.volatilite;
-  return (
-    <Card title="Ajuster les titres" repliable ouvert={false} class="ajuster">
-      <p class="hint" style={{ marginTop: 0 }}>Exclus un titre que tu ne veux pas, ou impose un titre que tu veux, parmi les
-        {" "}{base.symbols.length} titres {base.sp500?.includes(false)
-          ? <>suivis (S&P 500, Nasdaq-100 et ETF). Les titres hors S&P 500 n'entrent dans le calcul que si tu les imposes.</>
-          : lireMarche() === "eu" ? <>de la zone euro (éligibles au PEA : à vérifier chez le courtier).</> : <>du S&P 500.</>}
-        {" "}Le portefeuille est recalculé avec exactement la même méthode et tes réglages.
-        <Info>« Risque » = volatilité annuelle : de combien le cours s'écarte en général sur un an (2 années sur 3). Le S&P 500 est à
-          environ 18 %. À 80 %, le cours peut facilement doubler ou perdre la moitié en un an ; au-delà de 100 %, encore plus.
-          Un titre très agité peut quand même être retenu : mélangé à d'autres qui ne bougent pas en même temps, il pèse moins sur le risque
-          du portefeuille qu'on ne le croit.</Info></p>
-      <input type="search" placeholder={lireMarche() === "eu" ? "Chercher un titre (ex. MC.PA, LVMH)" : "Chercher un titre (ex. KO, Coca-Cola)"} value={q} aria-label="Chercher un titre"
-        onInput={(ev) => setQ((ev.target as HTMLInputElement).value)} />
-      {(e.exclus.length > 0 || e.imposes.length > 0) && <button class="link" onClick={() => maj({ exclus: [], imposes: [] })}>↺ Revenir au conseil</button>}
-      <ul>{liste.map((s) => {
-        const t = reco.data?.titres?.[s];
-        const v = etat(s);
-        return (
-          <li><span class="nom"><b>{s}</b>{retenus.includes(s) && <small class="accent"> · retenu</small>}
-            {horsSp(s) && <small class="muted"> · hors S&P 500</small>}
-            <small>{t?.nom ?? ""}{risque(s) != null && <> · <span class="nowrap">risque {pct(risque(s), 0, false).replace(" ", "\u00a0")}/an</span>
-              {" "}<span class="nowrap">({motRisque(risque(s)!)})</span></>}</small></span>
-            <span class="tri" role="group" aria-label={`Réglage ${s}`}>
-              <button class={v === "exclu" ? "on" : ""} onClick={() => regler(s, "exclu")}>Exclure</button>
-              <button class={v === "auto" ? "on" : ""} onClick={() => regler(s, "auto")}>Auto</button>
-              <button class={v === "impose" ? "on" : ""} onClick={() => regler(s, "impose")}>Imposer</button>
-            </span></li>
-        );
-      })}</ul>
-      {qq && !trouves.length && <p class="hint">Aucun titre suivi ne correspond.</p>}
-    </Card>
   );
 }
 
