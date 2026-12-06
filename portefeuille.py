@@ -596,3 +596,24 @@ def correlation_marches(indice_us: pd.Series, indice_eu: pd.Series, v: pd.Series
     return {"correlation": float(r["us"].corr(r["eu"])), "semaines": int(len(r)),
             "correlation_quotidienne": float(jour["us"].corr(jour["eu"])) if len(jour) > 100 else None,
             "date": r.index[-1].date().isoformat()}
+
+
+# ------------------------------------------------------------------------------
+# Repère de risque du marché européen (docs/METHODE.md § 4.48)
+# ------------------------------------------------------------------------------
+VOL_REFERENCE_BORNES = (0.05, 0.60)
+
+
+def vol_reference(market_raw: pd.DataFrame, indice: str) -> dict | None:
+    """Volatilité annuelle de l'indice sur tout son historique (rendements quotidiens, dividendes compris, √252).
+    None si l'historique manque (moins d'un an) ou si la valeur sort de 5 %-60 %."""
+    if market_raw is None or market_raw.empty or indice not in set(market_raw["symbol"]):
+        return None
+    s = mh.cours_ajustes(market_raw, [indice])[indice].dropna()
+    r = s.pct_change().dropna()
+    if len(r) < JOURS:
+        return None
+    v = float(r.std() * np.sqrt(JOURS))
+    if not VOL_REFERENCE_BORNES[0] <= v <= VOL_REFERENCE_BORNES[1]:
+        return None
+    return {"vol": v, "depuis": str(pd.Timestamp(s.index[0]).date()), "jours": int(len(r))}

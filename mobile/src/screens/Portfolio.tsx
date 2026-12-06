@@ -17,7 +17,7 @@ import { betaEtVariance, courbesScenarios, scenariosDe } from "../scenarios";
 import { CourbesScenarios } from "./Scenarios";
 import { CourbePassee, type CourbesPassees } from "./CourbePassee";
 import { EncartFaisceau, ProbaGainBarres } from "./Presomptions";
-import { cleMarche, infoMarche, lireMarche, tauxConversion } from "../marche";
+import { cleMarche, infoMarche, lireMarche, repereMarche, tauxConversion, VOL_REPERE_US } from "../marche";
 import { etatTitre, reglerTitre, type EtatTitre } from "../titres";
 import { CarteTitre, ChercherParcourir, ChoixTitre, LigneTitre, listeTitres, ResumeReglages } from "./ChoixTitres";
 import type { ComponentChildren } from "preact";
@@ -138,7 +138,7 @@ export function Portfolio() {
   const [menuOuvert, setMenuOuvert] = useState<string | null>(null);
   const bvPf = u && lignes.length ? betaEtVariance(u, lignes) : null;
   const courbesPf = bvPf && melange ? courbesScenarios(e.capital, bvPf.beta, bvPf.variance, params.tauxSansRisque, h.annees, sc,
-    melange.partActions, params.rendementPoche ?? 0.02) : null;
+    melange.partActions, params.rendementPoche ?? 0.02, repereMarche().vol) : null;
   const nomPrev = `prévu (${libelleSource(fiab.source)})`;
   const prix: Record<string, number | null | undefined> = {
     ...Object.fromEntries(Object.entries(reco.data?.titres ?? {}).map(([k, v]) => [k, v.prix])),
@@ -246,7 +246,8 @@ export function Portfolio() {
             <span>Risque maximal : <b class="accent">{pct(e.volMax, 0, false)} de volatilité par an</b></span>
             <input type="range" min={0.08} max={0.35} step={0.01} value={e.volMax} aria-label="Volatilité maximale par an"
               onInput={(ev) => maj({ volMax: Number((ev.target as HTMLInputElement).value) })} />
-            <Reperes min={0.08} max={0.35} repere={0.18} texte="S&P 500 ≈ 18 %" gauche="calme" droite="agité"
+            <Reperes min={0.08} max={0.35} repere={repereMarche().vol} texte={`${repereMarche().nom} ≈ ${pct(repereMarche().vol, 0, false)}`}
+              gauche="calme" droite="agité"
               zoneMin={volMin != null ? volMin / margeInfo.m : undefined} />
             {volMin != null && volMin / margeInfo.m > 0.08 && (
               <p class="hint legende-hors"><span class="echantillon-hors" aria-hidden="true" />
@@ -496,16 +497,18 @@ function LigneVuDEuros({ v, ch, volDollars, rendDollars, tauxUsd }: {
   );
 }
 
-/** Jauge visuelle du risque : calme ↔ agité, avec le repère du S&P 500 (~18 %). */
+/** Jauge visuelle du risque : calme ↔ agité, avec le repère du marché (S&P 500 ≈ 18 % ; en Europe, METHODE § 4.48). */
 function JaugeRisque({ vol, source, teste }: { vol: number; source: string; teste?: boolean }) {
   const pos = (v: number) => `${Math.max(0, Math.min(100, ((v - 0.05) / 0.35) * 100))}%`;
-  // Comparaison au marché (S&P 500 ≈ 18 % de volatilité par an sur longue période)
-  const mot = vol < 0.144 ? "plus calme que le marché" : vol <= 0.216 ? "proche du marché" : vol < 0.28 ? "plus agité que le marché" : "beaucoup plus agité que le marché";
+  // Comparaison au marché : mêmes seuils qu'avec le S&P 500 à 18 % (14,4 %, 21,6 %, 28 %), à l'échelle du repère
+  const r = repereMarche();
+  const k = (x: number) => (r.vol === VOL_REPERE_US ? x : (x / VOL_REPERE_US) * r.vol);
+  const mot = vol < k(0.144) ? "plus calme que le marché" : vol <= k(0.216) ? "proche du marché" : vol < k(0.28) ? "plus agité que le marché" : "beaucoup plus agité que le marché";
   return (
     <div style={{ marginTop: 10 }}>
-      <p style={{ margin: 0 }}>Risque : <b>{pct(vol, 0, false)}</b> de volatilité par an, <b>{mot}</b> (S&P 500 ≈ 18 %).</p>
+      <p style={{ margin: 0 }}>Risque : <b>{pct(vol, 0, false)}</b> de volatilité par an, <b>{mot}</b> ({r.nom} ≈ {pct(r.vol, 0, false)}).</p>
       <p class="hint" style={{ margin: "2px 0 0" }}>Mesuré avec : {source}{teste && <> <BadgeTeste texte="testé" /></>}</p>
-      <div class="jauge"><span class="curseur" style={{ left: pos(vol) }} /><span class="spx" style={{ left: pos(0.18) }}>S&P 500</span></div>
+      <div class="jauge"><span class="curseur" style={{ left: pos(vol) }} /><span class="spx" style={{ left: pos(r.vol) }}>{r.nom === "S&P 500" ? "S&P 500" : "Indice"}</span></div>
       <div class="jauge-labels"><span>calme</span><span>agité</span></div>
     </div>
   );

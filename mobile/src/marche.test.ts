@@ -76,3 +76,28 @@ describe("réglages par marché", () => {
     expect(S.lireTauxMarche("eu")?.taux).toBe(0.0245);
   });
 });
+
+describe("repère de risque et filtre d'indice (METHODE § 4.48, UX § 18)", () => {
+  beforeEach(() => stock.clear());
+
+  it("États-Unis : S&P 500 à 18 %, jamais remplacé", () => {
+    M.definirRepere(0.21, "2008-01-02", "us");
+    expect(M.repereMarche("us")).toEqual({ vol: 0.18, nom: "S&P 500", depuis: null });
+  });
+
+  it("Europe : la valeur publiée, sinon l'ancien repère ; valeur aberrante ignorée", () => {
+    expect(M.repereMarche("eu").vol).toBe(0.18);
+    M.definirRepere(0.03, null, "eu");
+    expect(M.repereMarche("eu").nom).toBe("S&P 500");
+    M.definirRepere(0.205, "2008-01-02", "eu");
+    expect(M.repereMarche("eu")).toEqual({ vol: 0.205, nom: "indice zone euro", depuis: "2008-01-02" });
+    expect(M.repereMarche("us").vol).toBe(0.18);
+  });
+
+  it("un titre de deux indices figure dans chacun ; pays en Europe", () => {
+    expect(M.indicesDe("CAC 40 · DAX")).toEqual(["CAC 40", "DAX"]);
+    expect(M.indicesDe(null)).toEqual([]);
+    expect(M.libelleIndice("DAX")).toBe("DAX (Allemagne)");
+    expect(M.libelleIndice("S&P 500")).toBe("S&P 500");
+  });
+});

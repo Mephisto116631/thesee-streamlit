@@ -1637,6 +1637,32 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Limite principale** : l'examen ne voit que les survivants. Aux États-Unis, ce biais rendait la marge trop optimiste (§ 25). La
   règle « la plus prudente des deux marges » y répond pour la marge. Pour l'IA, la règle n'est que la prudence des seuils.
 
+- **Écart au protocole, décidé le 06/12/2026 APRÈS avoir vu le résultat (§ 42)** : la courbe « Ce qu'aurait donné la méthode »
+  n'est **pas affichée** en Europe. Rejouée sur les seuls survivants, elle donne 24,9 %/an contre 8,8 % pour l'indice
+  de 2011 à 2026. Ce chiffre est gonflé par le biais du survivant : les sociétés des indices d'aujourd'hui sont souvent les
+  gagnantes d'hier. L'afficher ferait attendre un rendement que rien ne promet. Le biais avait été prévu (§ 4.40), et l'écart va dans
+  le sens de la prudence : il ne change ni le choix du portefeuille, ni la marge, ni la règle de la volatilité prévue.
+
+### 4.48 Repère de risque du marché européen (protocole écrit le 06/12/2026, AVANT le code ; règle de construction, aucun essai)
+
+- **Constat** : en Europe, l'appli compare le risque au « S&P 500 ≈ 18 % ». Ce repère vaut pour le marché américain. Le même 18 %
+  sert aussi au calcul de l'écart propre d'un titre dans les scénarios (§ 4.35) :
+  écart propre = √(variance totale − β² σ²_marché).
+  En Europe, β est mesuré face à EXSI.DE, et σ_marché devrait donc être celle d'EXSI.DE.
+- **Règle** : le serveur mesure à chaque passage la volatilité annuelle d'EXSI.DE sur tout son historique Yahoo (depuis le
+  2 janvier 2008, rendements quotidiens dividendes compris, √252). Elle est publiée avec le portefeuille européen
+  (`univers_facteurs.marche.vol_reference`, avec sa date de début), seulement si elle est comprise entre 5 % et 60 %.
+- **Dans l'appli, en Europe** : cette valeur remplace les 18 % du S&P 500 partout où ils servent :
+  - la jauge et les repères du risque ;
+  - le mot sur le risque d'un titre (« calme », « comme le marché »… : seuils à 0,8 et 1,25 fois le repère, comme aujourd'hui
+    14,4 % et 22,5 %) ;
+  - l'aide sur le risque ;
+  - le ratio de l'indice « dans les mêmes hypothèses » ;
+  - **l'écart propre des scénarios** (§ 4.35).
+  - Tant qu'aucune valeur n'est publiée, l'appli garde l'ancien repère (18 %, « S&P 500 »).
+- **États-Unis** : rien ne change (18 %, S&P 500 sur longue période).
+- La valeur est lue une fois par jour avec le portefeuille, puis gardée sur le téléphone par marché.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
@@ -2693,3 +2719,51 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
   - le calcul est en dollars ; en réalité, la plus-value imposée est celle mesurée en euros, change compris ;
   - l'impôt sur les dividendes est laissé de côté ;
   - l'impôt est prélevé sur le portefeuille, ce qui ne crée pas de nouvelle plus-value (§ 4.45).
+
+## 42. Résultats du laboratoire européen (§ 4.47 ; lot du 06/12/2026 14:57 UTC, run n° 47663393885, PR #73)
+
+Ce lot ne contient que des **survivants** : 254 titres des indices de la zone euro d'aujourd'hui, sans les sociétés disparues ou
+sorties. L'indice est EXSI.DE et le taux sans risque de 2 %.
+
+### 42.1 IA de volatilité et hybride (test de février 2015 à 2026, environ 19 périodes indépendantes à 6 mois)
+| Examen | Résultat | Seuil | Verdict |
+|---|---|---|---|
+| `risque_volatilite_eu` 6 mois | IC 0,741 contre 0,712 (volatilité passée), gain +0,029, t = 4,77 ; 87 % des dates gagnantes | Holm 2,44 (2 essais) | **probant** |
+| `risque_volatilite_eu` 1 an | IC 0,736 contre 0,716, gain +0,019, t = 2,12 ; 9 périodes indépendantes | Holm 2,29 | non probant |
+| `examen_hybride_eu` | ordre : IC 0,741 contre 0,712 (volatilité 3 mois), t = 4,77 ; niveau : QLIKE 0,2347 contre 0,2375 pour HAR (HAR pas meilleur, t = −1,63) | 2,77 (4 essais) | **hybride publiée** |
+| `examen_ia_contre_har_eu` | IC 0,741 contre 0,711 pour HAR, gain +0,030, t = 3,97 ; 84 % des dates gagnantes | 2,87 (5 essais) | **l'IA reste** |
+
+- **Décision (règle du § 4.47)** : les trois conditions sont réunies. La volatilité prévue « IA + HAR » sera donc publiée pour
+  l'Europe (PR suivante), avec le re-test mensuel européen. C'est la même conclusion qu'aux États-Unis, sur des données indépendantes.
+
+### 42.2 Marges de « Je limite le risque » (backtest de juin 2011 à juin 2026, 25 semestres)
+| Limite | Historique 3 ans : marge (part tenue) | IA + HAR : marge (part tenue) | États-Unis, historique / IA + HAR |
+|---|---|---|---|
+| 10 % | 0,82 (52 %) | 0,64 (4 %) | 0,81 / 0,72 |
+| 12 % | 0,82 (64 %) | 0,66 (48 %) | 0,85 / 0,72 |
+| 15 % | 0,89 (72 %) | 0,65 (68 %) | 0,81 / 0,68 |
+| 20 % | 0,89 (64 %) | 0,71 (60 %) | 0,93 / 0,62 |
+| 25 % | 0,92 (68 %) | 0,77 (64 %) | 0,93 / 0,65 |
+
+- L'appli prend, pour chaque limite, la plus prudente des deux marges (§ 4.40). En Europe, avec l'historique, c'est la marge
+  européenne à 12 %, 20 % et 25 %, et l'américaine à 10 % et 15 %. Avec IA + HAR, c'est l'européenne à 10 %, 12 % et 15 %, et
+  l'américaine à 20 % et 25 %.
+- **IA + HAR en Europe** : sans marge, le portefeuille « limite 15 % » a eu un risque réel de 21 %/an, au-dessus de sa limite 65 % des
+  semestres. Avec HAR seul : 17,5 % et 48 %. L'ordre de l'IA est meilleur titre par titre, mais le portefeuille qu'il construit
+  sous-estime davantage son risque. La marge le corrige (0,65, limite tenue 68 % des semestres avec elle), d'où son importance.
+- **La limite de 10 % n'est presque jamais tenue avec IA + HAR (4 %)**. En pratique, la poche sans risque fait le travail sous ce niveau (§ 4.34).
+
+### 42.3 Rendements rejoués : à ne pas croire (biais du survivant)
+- Révision tous les 6 mois : « limite 15 % » **24,9 %/an**, meilleur ratio 25,2 %/an, contre **8,8 %/an** pour EXSI.DE (2011-2026).
+  Pertes maximales : −39 %, −39 % et −38 %.
+- Cet écart vient surtout du biais du survivant : on rejoue la méthode sur les sociétés qui sont aujourd'hui dans les indices, souvent
+  parce qu'elles ont monté. Aux États-Unis, avec les anciens membres, l'écart avec l'indice était de 2,5 points par an (13,5 %
+  contre 11,0 %, § 36), contre 16 points ici.
+- Décision : la courbe n'est pas affichée en Europe (écart au § 4.47, écrit plus haut).
+- Rythmes de révision (même biais, à lire seulement entre eux) : tous les mois 23,1 %/an (148 ordres par an), tous les 6 mois 24,9 %
+  (37), tous les ans 23,0 % (19). Comme aux États-Unis, la révision mensuelle n'apporte rien.
+
+### 42.4 Faisceau européen (3 signaux de cours, depuis 2006, 254 titres)
+- Momentum : 52,8 % [49,5-56,1] quand il est favorable. Tendance : 52,5 % [49,4-55,6]. Calme : 50,3 % [46,4-54,2].
+- **Aucun signal n'est différent du hasard**, comme aux États-Unis (§ 37). Le faisceau est affiché en Europe avec cette mention.
+

@@ -8,7 +8,7 @@ import { Capacitor } from "@capacitor/core";
 import { adresseRetourWeb, analyserRetour, RETOUR_GOOGLE } from "./auth";
 import type { LaboVol } from "./fiabilite";
 import { definirTauxMarche } from "./settings";
-import { cleMarche, infoMarche, lireMarche, type Marche } from "./marche";
+import { cleMarche, definirRepere, infoMarche, lireMarche, type Marche } from "./marche";
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -209,6 +209,8 @@ export const api = {
     if (error) throw new Error(error.message);
     const u = (data as PortefeuilleReco | null)?.univers_facteurs;
     definirTauxMarche(u?.taux_sans_risque, u?.taux_sans_risque_date, m.code);   // taux du jour (§ 2.1 ; €STR en Europe)
+    const mu = (u as { marche?: { vol_reference?: number; vol_reference_depuis?: string } } | undefined)?.marche;
+    definirRepere(mu?.vol_reference, mu?.vol_reference_depuis, m.code);               // repère de risque européen (§ 4.48)
     return data as PortefeuilleReco | null;
   }, null),
 

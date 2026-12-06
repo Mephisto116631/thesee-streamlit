@@ -69,6 +69,12 @@ def calculer_portefeuille(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: pd.Da
     u = reco.get("univers_facteurs") or {}
     u["marche"] = {"code": EU.code, "indice": EU.indice, "indice_crises": EU.indice_crises,
                    "vol_implicite": EU.vol_implicite, "survivants_seulement": True}
+    ref = portefeuille.vol_reference(raw_long, EU.indice)           # repère de risque européen (§ 4.48)
+    if ref:
+        u["marche"].update({"vol_reference": ref["vol"], "vol_reference_depuis": ref["depuis"]})
+        print(f"[EUROPE] Repère de risque : {EU.indice} {ref['vol']:.1%}/an depuis {ref['depuis']}")
+    else:
+        publish.avertir(f"Europe : repère de risque non mesuré ({EU.indice}), l'appli garde 18 %")
     try:
         if u.get("symbols"):
             u["chocs"] = portefeuille.chocs_historiques(raw_long, u["symbols"], indice=EU.indice_crises)

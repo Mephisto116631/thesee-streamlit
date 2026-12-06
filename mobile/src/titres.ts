@@ -75,7 +75,9 @@ export function secteursDe(liste: TitreListe[]): string[] {
   return Array.from(new Set(liste.map((t) => t.secteur).filter((s): s is string => Boolean(s)))).sort();
 }
 
-/** Mot sur le risque d'un titre, comparé au S&P 500 (≈ 18 % par an). */
-export function motRisque(vol: number): string {
-  return vol < 0.144 ? "calme" : vol <= 0.225 ? "comme le marché" : vol < 0.35 ? "agité" : vol < 0.6 ? "très agité" : "extrêmement agité";
+/** Mot sur le risque d'un titre, comparé au repère du marché (S&P 500 ≈ 18 % ; en Europe, METHODE § 4.48) :
+ *  « calme » sous 0,8 fois le repère, « comme le marché » jusqu'à 1,25 fois ; au-delà, des niveaux fixes. */
+export function motRisque(vol: number, repere = 0.18): string {
+  const e = 1e-12;   // 1,25 × 0,18 vaut 0,22499… en virgule flottante : les seuils américains restent exactement 14,4 % et 22,5 %
+  return vol < 0.8 * repere - e ? "calme" : vol <= 1.25 * repere + e ? "comme le marché" : vol < 0.35 ? "agité" : vol < 0.6 ? "très agité" : "extrêmement agité";
 }

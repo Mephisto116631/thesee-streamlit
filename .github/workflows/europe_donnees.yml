@@ -1,10 +1,13 @@
 name: Europe — données (univers zone euro)
 
 # Construit data/zone_euro.csv (univers « Europe · PEA ») et vérifie les données européennes (docs/METHODE.md § 4.40).
-# Lancé à la main chaque trimestre, ou sur une branche de travail quand l'outil change.
-# Sur une branche autre que main, les fichiers produits sont commités sur cette branche (à relire dans la PR) ;
-# sur main, ils sont seulement affichés dans le journal.
+# Lancé seul chaque trimestre (après les révisions des indices), à la main, ou sur une branche de travail quand l'outil change.
+# Sur une branche autre que main, les fichiers produits sont commités sur cette branche (à relire dans la PR).
+# Passage trimestriel (docs/UX_2026-12.md § 18) : si la liste change, une branche est poussée et une PR ouverte, à relire ;
+# la synchronisation ne lit jamais de pages web. Lancé à la main sur main : fichiers seulement affichés dans le journal.
 on:
+  schedule:
+    - cron: "23 5 4 1,4,7,10 *"   # 4 janvier, avril, juillet, octobre, 5 h 23 UTC
   workflow_dispatch:
   push:
     branches-ignore: [main]
@@ -12,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: europe-donnees-${{ github.ref }}
@@ -45,3 +49,21 @@ jobs:
           if git diff --cached --quiet; then echo "Rien à commiter"; exit 0; fi
           git commit -m "Données Europe : univers zone euro et vérifications (workflow)"
           git push
+      - name: Proposer la nouvelle liste (passage trimestriel)
+        if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/zone_euro.csv data/zone_euro_rapport.md data/europe_verification.md 2>/dev/null || true
+          if git diff --cached --quiet; then echo "Univers zone euro inchangé : rien à proposer"; exit 0; fi
+          b="univers-zone-euro-$(date -u +%Y-%m)"
+          git checkout -b "$b"
+          git commit -m "Univers zone euro : révision trimestrielle (workflow)"
+          git push -u origin "$b"
+          corps="Révision trimestrielle de l'univers européen (docs/METHODE.md § 4.40, docs/UX_2026-12.md § 18). À relire : titres entrés et sortis dans data/zone_euro_rapport.md, vérifications dans data/europe_verification.md. Les tests ne se lancent pas seuls sur une PR ouverte par ce workflow : les relancer avant de fusionner."
+          gh api -X POST "repos/${{ github.repository }}/pulls" -f title="Univers zone euro : révision $(date -u +%Y-%m)" \
+            -f head="$b" -f base=main -f body="$corps" --jq .html_url \
+            || echo "::warning::PR non ouverte (réglage « Allow GitHub Actions to create pull requests » du dépôt ?) : la branche $b est poussée, ouvrir la PR à la main."
+

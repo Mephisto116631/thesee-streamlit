@@ -10,6 +10,7 @@ import { CourbesScenarios } from "./Scenarios";
 import { CarteFaisceau, ProbaGainBarres } from "./Presomptions";
 import { rendementsAttendus } from "../optim";
 import { etatTitre, raisonHorsCalcul, reglerTitre } from "../titres";
+import { repereMarche } from "../marche";
 import { ChoixTitre } from "./ChoixTitres";
 
 const FONDA = ["roe", "margin", "ev_ebitda", "debt_eq"] as const;
@@ -26,7 +27,7 @@ function ScenariosTitre({ symbol }: { symbol: string }) {
     <Card title="Si le marché monte, stagne ou baisse" repliable rail="Scénarios">
       <p class="hint" style={{ marginTop: 0 }}>{l ? <>Pour les <b>{num(montant, 0)} €</b> prévus dans ton portefeuille</> : <>Pour <b>100 €</b> investis</>},
         {" "}sur {h.label}.</p>
-      <CourbesScenarios c={courbesScenarios(montant, bv.beta, bv.variance, params.tauxSansRisque, h.annees, sc)} sc={sc} montant={montant}
+      <CourbesScenarios c={courbesScenarios(montant, bv.beta, bv.variance, params.tauxSansRisque, h.annees, sc, 1, 0, repereMarche().vol)} sc={sc} montant={montant}
         label={`${symbol} : scénarios bull, flat et bear sur ${h.label}`} />
       {(() => {
         const i = u!.symbols.indexOf(symbol);
