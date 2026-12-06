@@ -534,3 +534,41 @@ def change_crises(chocs: dict | None, v: pd.Series) -> list:
         out.append(float(b / a - 1) if pd.notna(a) and pd.notna(b) and a > 0 else None)
     return out
 
+
+
+# ------------------------------------------------------------------------------
+# Suivi réel depuis la révision (docs/METHODE.md § 4.44)
+# ------------------------------------------------------------------------------
+def suivi_depuis(market_raw: pd.DataFrame, date_revision, indice: str, v: pd.Series | None = None,
+                 jours: int = JOURS_ESTIMATION) -> dict | None:
+    """Rentabilité de chaque titre suivi et de l'indice entre la clôture de la révision et la dernière séance, cours ajustés
+    des dividendes et des divisions (§ 4.28) ; volatilité de l'indice sur les 3 ans précédant la révision ; variation du dollar
+    en euros (v : valeur du dollar en euros) sur la même période. None si aucune séance n'a suivi la révision.
+    L'appli applique ses poids : Σ w_i r_i, attendu rf·t + β (r_indice − rf·t), zone ± 1,645 σ_propre √t."""
+    px = mh.cours_ajustes(market_raw)
+    if px.empty or indice not in px:
+        return None
+    px = px.sort_index()
+    d = pd.Timestamp(date_revision)
+    avant = px.index[px.index <= d]
+    if not len(avant) or avant[-1] >= px.index[-1]:
+        return None
+    d0, d1 = avant[-1], px.index[-1]
+    p0 = px.loc[:d0].ffill(limit=5).iloc[-1]
+    apres = px.loc[d0:]
+    p1 = apres.ffill().iloc[-1]                # dernier cours connu depuis la révision (un titre retiré garde son dernier cours)
+    vivants = apres.iloc[1:].notna().any()     # au moins une séance cotée après la révision
+    r = (p1 / p0 - 1).where(vivants & (p0 > 0))
+    if pd.isna(r.get(indice)):
+        return None
+    rm = px[indice].loc[:d0].pct_change().iloc[-jours:].dropna()
+    out = {
+        "date": d0.date().isoformat(), "date_fin": d1.date().isoformat(), "seances": int((px.index > d0).sum()),
+        "indice": float(r[indice]),
+        "vol_indice": float(rm.std() * np.sqrt(JOURS)) if len(rm) >= jours * 0.9 else None,
+        "rendements": {s: float(f"{x:.6g}") for s, x in r.drop(indice).items() if pd.notna(x)},
+    }
+    if v is not None and len(v):
+        a, b = v.asof(d0), v.asof(d1)
+        out["change"] = float(b / a - 1) if pd.notna(a) and pd.notna(b) and a > 0 else None
+    return out

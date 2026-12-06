@@ -22,6 +22,7 @@ import { etatTitre, reglerTitre, type EtatTitre } from "../titres";
 import { CarteTitre, ChercherParcourir, ChoixTitre, LigneTitre, listeTitres, ResumeReglages } from "./ChoixTitres";
 import type { ComponentChildren } from "preact";
 import { covDollar, vuDEuros, type Change, type VuDEuros } from "../change";
+import { bilanSuivi, suiviDeRevision, type BilanSuivi, type Suivi, type SuiviRevision } from "../suivi";
 
 // Objectif propre à chaque marché (montant, horizon, limite, exclus, imposés) : « thesee:objectif:v1 » (États-Unis, clé
 // d'avant) et « thesee:objectif:v1:eu » (Europe). Les autres réglages sont communs : c'est la même méthode.
@@ -99,14 +100,14 @@ export function usePortefeuilleCible() {
   const revisionInfo = { date: revision?.date ?? null, prochaine: prochaineRevision(params.rythmeRevision ?? 6) };
   const margeInfo = { ...infoMarge, source: sourceMarge, depuis: margeRun?.diagnostics?.depuis as string | undefined, connue: Boolean(margeRun) };
   return { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
-    revisionInfo, margeInfo, melange, capitalActions, uJour,
+    revisionInfo, margeInfo, melange, capitalActions, uJour, uRevision, surRevision: Boolean(uRevision) && uBase === uRevision,
     // Courbe passée : celle du marché affiché seulement (l'Europe n'en a pas tant que son laboratoire n'a rien publié)
     courbesPassees: (lireMarche() === "eu" ? margeEU : margeUS)?.diagnostics?.courbes as CourbesPassees | undefined };
 }
 
 export function Portfolio() {
   const { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
-    revisionInfo, margeInfo, melange, capitalActions, courbesPassees, uJour } = usePortefeuilleCible();
+    revisionInfo, margeInfo, melange, capitalActions, courbesPassees, uJour, uRevision, surRevision } = usePortefeuilleCible();
   const poche = melange && melange.partActions < 1 ? melange : null;
   // Scénarios de marché bull / flat / bear par le bêta (METHODE § 4.35)
   const sc = scenariosDe(params);
@@ -132,6 +133,12 @@ export function Portfolio() {
   // Portefeuille américain vu d'euros (METHODE § 4.43) : affichage seulement, le calcul reste en dollars
   const change = (reco.data?.univers_facteurs as { change?: Change | null } | undefined)?.change ?? null;
   const covDe = useMemo(() => covDollar(reco.data?.univers_facteurs as Parameters<typeof covDollar>[0]), [reco.data?.univers_facteurs]);
+  // Suivi réel depuis la révision (METHODE § 4.44) : seulement si le portefeuille est calculé sur la révision
+  const suivi = (reco.data?.univers_facteurs as { suivi?: Suivi | null } | undefined)?.suivi ?? null;
+  const sRev = surRevision ? suiviDeRevision(suivi, revisionInfo.date) : null;
+  const bvRev = sRev && uRevision && lignes.length ? betaEtVariance(uRevision, lignes) : null;
+  const bilan = sRev && bvRev && melange ? bilanSuivi(sRev, lignes, bvRev.beta, bvRev.variance, params.tauxSansRisque,
+    melange.partActions, params.rendementPoche ?? 0.02, suivi?.couverture) : null;
   const vuEur = infoMarche().code === "us" && change && covDe && choix && melange
     ? vuDEuros(lignes, choix.point.volatilite, choix.point.rendement, change, covDe, params.tauxSansRisque, melange.partActions,
       params.rendementPoche ?? 0.02)
@@ -320,6 +327,8 @@ export function Portfolio() {
             <Verifier href="#/parametres/calculs/rendement" />
           </Card>
 
+          {bilan && sRev && <SuiviReel b={bilan} s={sRev} capital={e.capital} debut={suivi?.couverture?.debut ?? null} />}
+
           <Card title="Fiabilité du risque" repliable ouvert={false} id="fiabilite">
             {e.mode === "risque" && (margeInfo.connue ? (
               <p class="hint" style={{ marginTop: 0 }}>Pour tenir ta limite de {pct(e.volMax, 0, false)}, l'appli vise <b>{pct(e.volMax * margeInfo.m, 1, false)}</b>
@@ -415,6 +424,38 @@ export function ChoixSourceVol({ volIA, dispo, fiab, libelleIA }: {
   );
 }
 
+const HORIZON_TEXTE = { "21": "1 mois", "63": "3 mois", "126": "6 mois" } as const;
+
+/** Suivi réel du portefeuille conseillé depuis la révision, contre l'indice (METHODE § 4.44, UX § 15). */
+function SuiviReel({ b, s, capital, debut }: { b: BilanSuivi; s: SuiviRevision; capital: number; debut: string | null }) {
+  const indice = infoMarche().code === "us" ? "S&P 500" : "l'indice zone euro";
+  const gain = capital * b.rendement;
+  const verdict = b.position === 0 ? "dans la zone habituelle" : b.position > 0 ? "au-dessus de la zone habituelle" : "en dessous de la zone habituelle";
+  return (
+    <Card title={<>Depuis la révision : {pct(b.rendement, 1)} <small class="muted">({indice} {pct(b.indice, 1)})</small></>}
+      repliable ouvert={false} id="suivi" rail="Suivi réel">
+      <p style={{ marginTop: 0 }}>Ton portefeuille conseillé, acheté le <b>{dateFr(s.date)}</b> et gardé tel quel :
+        {" "}<b class={b.rendement < 0 ? "down" : "up"}>{pct(b.rendement, 1)}</b> ({gain > 0 ? "+" : ""}{num(gain, 0)} €) ;
+        {" "}{indice} : <b>{pct(b.indice, 1)}</b>.</p>
+      <p class="hint">Dividendes compris, {s.seances} séance{s.seances > 1 ? "s" : ""} de bourse, jusqu'au {dateFr(s.date_fin)}.</p>
+      <p>Vu ce qu'a fait le marché (bêta {num(b.beta, 2)}), on attendait <b>{pct(b.attendu, 1)}</b>, entre {pct(b.bas, 1)} et
+        {" "}{pct(b.haut, 1)} : <b>{verdict}</b>.
+        <Info>Le bêta dit combien le portefeuille suit le marché : avec un bêta de {num(b.beta, 2)}, quand l'indice fait 10 %, on attend
+          environ {pct(b.beta * 0.1, 0, false)}. Le reste de l'écart vient des titres eux-mêmes (leur risque propre, mesuré sur 3 ans) :
+          la zone est celle où cet écart tombe 9 fois sur 10 d'après le modèle. Même calcul que les scénarios de marché.</Info></p>
+      <p class="hint">{b.couverture != null
+        ? <>Au backtest{debut ? <> depuis {debut.slice(0, 4)}</> : null}, l'écart à {HORIZON_TEXTE[b.horizon]} est resté dans cette zone
+          {" "}<b>{pct(b.couverture, 0, false)}</b> des fois (le modèle dit 90 %).</>
+        : <>Zone selon le modèle, pas encore vérifiée au backtest.</>}</p>
+      {b.eur && <p class="hint">Vu d'euros : <b>{pct(b.eur.rendement, 1)}</b> ; {indice} {pct(b.eur.indice, 1)} (le dollar a fait
+        {" "}{pct(b.eur.change, 1)} face à l'euro).</p>}
+      {b.manquant > 0.001 && <p class="hint">{pct(b.manquant, 0, false)} du portefeuille sans cours depuis la révision (compté à 0).</p>}
+      <p class="hint">Sur quelques semaines, l'écart avec l'indice vient surtout du hasard : ce suivi ne juge la méthode qu'au bout de
+        plusieurs années. Tes vrais gains sont dans l'onglet Positions.</p>
+    </Card>
+  );
+}
+
 /** « Vu d'euros (ton compte) » : risque et rentabilité avec l'effet du dollar (METHODE § 4.43, UX § 14). */
 function LigneVuDEuros({ v, ch, volDollars, rendDollars, tauxUsd }: {
   v: VuDEuros; ch: Change; volDollars: number; rendDollars: number; tauxUsd: number;
@@ -431,8 +472,9 @@ function LigneVuDEuros({ v, ch, volDollars, rendDollars, tauxUsd }: {
           change ne rapporte rien en moyenne au-delà de l'écart des taux ({pct(tauxUsd, 1, false)} aux États-Unis contre
           {" "}{pct(ch.taux_eur, 1, false)} en euros{ch.taux_eur_date ? "" : ", valeur de repli"}) : c'est ce qu'obtiendrait un placement
           couvert contre le change. Si le dollar restait stable en moyenne, ce serait {pct(v.rendementChangeStable, 1, false)}.</p>
-        <p>Le choix du portefeuille et la limite « Je limite le risque » restent mesurés en dollars, tels qu'éprouvés. Un examen du
-          laboratoire dira s'il faut les passer en euros (méthode, § 4.43).</p>
+        <p>Le choix du portefeuille et la limite « Je limite le risque » restent mesurés en dollars. Au backtest 2006-2026, mesurée
+          en euros, la limite a été tenue moins souvent : <b>34 %</b> des semestres en moyenne, contre 47 % en dollars. Faire tout le
+          calcul en euros n'y changeait presque rien (39 %) : la limite reste en dollars (méthode, § 39).</p>
       </Info></p>
   );
 }

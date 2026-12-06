@@ -122,6 +122,9 @@ EXPERIENCES_EXAMEN = {
     # Examen du 06/12/2026 (docs/METHODE.md § 4.43) : protocole écrit avant le code
     "examen_change": "Portefeuille américain vu d'euros : la limite de risque en dollars tient-elle en euros ? (A, B, C ; "
                      "règles R1 à R4) ; S&P 500 et crises en dollars et en euros",
+    # Examen du 06/12/2026 (docs/METHODE.md § 4.44) : protocole écrit avant le code ; mesure, aucune décision
+    "examen_suivi": "Suivi réel depuis la révision : l'écart du portefeuille gardé tel quel à l'attendu vu l'indice tombe-t-il "
+                    "dans la zone à 90 % ? (1, 3, 6 mois ; sharpe_max, risque_12, risque_15)",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
     "examen_ia_informee": "IA plus informée (+ volatilités 1 jour, 1 semaine, 1 mois, part baissière) contre l'IA actuelle sur l'ordre des titres, placebo (§ 4.24)",
     "examen_har_protege": "HAR relatif protégé en crise (le plus élevé du relatif et de HAR quand v22 > 2 × risque habituel) contre HAR (§ 4.25)",
@@ -674,6 +677,19 @@ def _examen_change(ctx: Contexte, nom: str):
     _inserer(ctx.cli, ctx.lot, nom, f"{d['regle']} : {d['texte']}", c, ic=d["moyennes"].get("A"), n_essais=0)
 
 
+def _examen_suivi(ctx: Contexte, nom: str):
+    """METHODE § 4.44 : la zone habituelle du suivi réel (attendu ± 1,645 σ_propre √t) contient-elle 90 % des écarts réels ?
+    Mesure seulement : l'appli affiche la part obtenue. Aucun essai compté."""
+    pfs = {k: v for k, v in {**bt.PORTEFEUILLES, **bt.PORTEFEUILLES_RISQUE}.items() if k in bt.PORTEFEUILLES_SUIVI}
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut="2006-01-01", base="sp500", variantes=["hybride"],
+                      secteurs=ctx.secteurs, portefeuilles=pfs, garder_poids=True)
+    c = bt.couverture_suivi(res, mh.cours_ajustes(ctx.raw))
+    c["debut"] = str(pd.Timestamp(res["date"].min()).date())
+    m = c["moyennes"]
+    texte = " / ".join("—" if m.get(str(h)) is None else f"{m[str(h)]:.0%}" for h in bt.HORIZONS_SUIVI)
+    _inserer(ctx.cli, ctx.lot, nom, f"zone tenue {texte} à 1, 3 et 6 mois (attendu 90 %)", c, ic=m.get("63"), n_essais=0)
+
+
 def _examen_backtest_reel(ctx: Contexte, nom: str):
     cli, lot, raw, compo, secteurs = ctx.cli, ctx.lot, ctx.raw, ctx.compo, ctx.secteurs
     tous = {**bt.PORTEFEUILLES, **bt.PORTEFEUILLES_RISQUE}
@@ -797,6 +813,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_marge": (_examen_marge, False),
     "examen_marge_verif": (_examen_marge_verif, False),
     "examen_change": (_examen_change, False),
+    "examen_suivi": (_examen_suivi, False),
     "examen_audit_biais": (_examen_audit_biais, True),
     "examen_har_relatif": (_examen_har_relatif, True),
     "examen_ia_informee": (_examen_ia_informee, True),
