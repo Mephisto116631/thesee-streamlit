@@ -1698,6 +1698,38 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - **Effet** : un jour de cours d'écart (prévision du 4 décembre pour une révision du 3). Aucun résultat du laboratoire n'en
     dépend. C'est un choix de calendrier pour l'appli, pas une preuve.
 
+
+### 4.50 Crédit : la vraie période de comparaison, et le crédit de la zone euro (protocole écrit le 06/12/2026, AVANT le code ; affichage, aucun essai)
+
+- **Constat** : FRED ne sert les séries ICE BofA que sur les 3 dernières années environ (licence de l'éditeur).
+  - Demandées depuis 2015, les deux séries américaines arrivent depuis le 24/07/2023 seulement.
+  - La base garde tout ce qu'elle reçoit. La fenêtre réelle est donc de 3,4 ans aujourd'hui ; elle s'allonge d'elle-même et le
+    calcul la coupe à 10 ans.
+  - L'appli écrivait pourtant « fourchette 10 ans » et « parmi les 10 dernières années ». C'est faux.
+- **Correction, États-Unis** :
+  - `market_overview.credit_depuis` donne la première date de la fenêtre réellement utilisée.
+  - L'appli écrit « depuis juil. 2023 » partout où elle écrivait « 10 ans ».
+  - Les seuils (tendu au-dessus de 75 %, détendu sous 25 %) restent les mêmes, mais ils se lisent par rapport à cette période. La
+    limite est dite : sur une période courte et plutôt calme, un spread ordinaire peut paraître élevé.
+- **Europe** :
+  - **Série** : ICE BofA Euro High Yield Index Option-Adjusted Spread (`BAMLHE00EHYIOAS`). Même source, même limite de 3 ans,
+    même synchronisation que les séries américaines, dans `credit_spreads`.
+  - **Vue d'ensemble européenne** (ligne id 2) : spread actuel, rang sur la fenêtre disponible, minimum, médiane et maximum, et
+    `credit_depuis`.
+  - **Pas d'Investment Grade européen** : aucune série « Euro Corporate » n'a pu être vérifiée sur FRED. Ce champ reste vide en
+    Europe.
+  - **Si la série est refusée ou vide** : un avertissement est donné, rien n'est publié, et l'appli garde la note « données
+    américaines ». La vérification se fait au premier passage, car FRED n'est pas joignable depuis l'environnement de
+    développement.
+- **Appli, en Europe** :
+  - Onglet « Marché et crédit » :
+    - carte du crédit de la zone euro, en High Yield seulement ;
+    - courbe du High Yield euro, avec le High Yield américain en comparaison ;
+    - VIX titré « (États-Unis) » ;
+    - pas de Z-Score, car il n'est calculé que pour les titres américains.
+  - Accueil, « Humeur du marché » : le crédit compté est celui de la zone euro.
+- **Aucune décision du portefeuille n'en dépend** : ces indicateurs sont affichés, jamais utilisés par l'optimisation.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
