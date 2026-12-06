@@ -2593,3 +2593,50 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
 - **La zone est large** : à 1 mois, un écart de ±6 points avec l'attendu reste habituel pour un portefeuille « limite 12 % ». Quelques
   semaines d'écart avec l'indice ne disent donc presque rien de la méthode, ce que la carte rappelle.
 - Aucune décision n'était attachée à cet examen (§ 4.44).
+
+## 41. Résultat de l'examen fiscal du compte-titres (§ 4.45 ; lot du 06/12/2026 14:21 UTC, run n° 47659355121, PR #71)
+
+### 41.1 Rentabilité annuelle avant et après la flat tax de 31,4 % (composition historique du S&P 500, 2006-2026, 20,4 ans, en dollars)
+| Cas | Révision | Avant impôt | Après impôt (tout vendu à la fin) | Coût de l'impôt | Ordres par an |
+|---|---|---|---|---|---|
+| historique 3 ans, `risque_15` | 1 mois | 7,5 % | 4,0 % | 3,5 points | 170 |
+| | 6 mois | 10,7 % | 7,6 % | 3,1 points | 34 |
+| | 12 mois | 11,0 % | 8,0 % | 3,0 points | 19 |
+| IA + HAR, `risque_15` | 1 mois | 10,5 % | 6,3 % | 4,2 points | 178 |
+| | 6 mois | 13,5 % | 9,4 % | 4,1 points | 34 |
+| | 12 mois | 11,0 % | 8,1 % | 2,9 points | 20 |
+| historique 3 ans, `sharpe_max` | 1 mois | 7,3 % | 3,8 % | 3,4 points | 177 |
+| | 6 mois | 10,4 % | 7,5 % | 2,9 points | 36 |
+| | 12 mois | 13,3 % | 9,7 % | 3,7 points | 23 |
+| IA + HAR, `sharpe_max` | 1 mois | 9,2 % | 5,4 % | 3,8 points | 163 |
+| | 6 mois | 14,9 % | 10,5 % | 4,4 points | 38 |
+| | 12 mois | 14,0 % | 10,1 % | 3,9 points | 26 |
+
+- Coût moyen de l'impôt : **3,7 points par an** (révision mensuelle), **3,6** (6 mois), **3,4** (12 mois). Cela représente environ
+  30 % de la rentabilité avant impôt avec une révision à 6 ou 12 mois, et plus de 40 % avec une révision mensuelle.
+
+### 41.2 Décision (règle du § 4.45)
+- **Écart après impôt, révision annuelle moins semestrielle** :
+  - +0,43 point (historique, `risque_15`) ;
+  - −1,36 (IA + HAR, `risque_15`) ;
+  - +2,17 (historique, `sharpe_max`) ;
+  - −0,32 (IA + HAR, `sharpe_max`).
+  - Moyenne : +0,23 point.
+- La règle demandait au moins +0,25 point **dans les 4 cas** : **non**. Le réglage par défaut (6 mois) ne change pas. L'aide du réglage
+  « Révision du portefeuille conseillé » donne seulement le coût mesuré.
+
+### 41.3 Lecture
+- **L'écart entre 6 et 12 mois vient surtout du marché, pas de l'impôt.** Avant impôt, les deux rythmes diffèrent déjà de −2,5 à
+  +3,0 points, selon les dates où tombent les révisions. Le coût de l'impôt seul n'est que de 0,23 point par an plus bas avec la
+  révision annuelle, en moyenne. Le sens varie d'un cas à l'autre (de −1,1 à +0,8 point).
+- **La révision mensuelle est à éviter sur un compte-titres** : environ 5 fois plus d'ordres, une rentabilité avant impôt plus faible
+  dans les 4 cas, et un impôt qui en prend plus de 40 %.
+- **Repère, par calcul simple (non rejoué)** : un placement gardé 20,4 ans et imposé une seule fois à la fin perdrait environ 1,7 point
+  par an à 10 % de rentabilité (1,9 point à 13 %). Les révisions coûtent donc, sur le compte-titres, environ 1 à 2,5 points d'impôt
+  par an de plus que de tout garder. Ce sont les deux moyens d'y échapper que l'appli propose :
+  - le PEA, où vendre n'est pas imposé tant qu'on ne retire rien ;
+  - le rééquilibrage avec de l'argent neuf (« Sans rien vendre », onglet Positions).
+- **Limites** :
+  - le calcul est en dollars ; en réalité, la plus-value imposée est celle mesurée en euros, change compris ;
+  - l'impôt sur les dividendes est laissé de côté ;
+  - l'impôt est prélevé sur le portefeuille, ce qui ne crée pas de nouvelle plus-value (§ 4.45).
