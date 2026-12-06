@@ -1493,6 +1493,42 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
     dont le change manque sur plus de 10 % des 3 ans précédents est sautée pour la variante C (comptée dans le résultat).
 - **Europe** : non concerné, les cours sont déjà en euros.
 
+### 4.44 Suivi réel du portefeuille conseillé depuis la révision, contre l'indice (protocole écrit le 06/12/2026, AVANT le code)
+
+- **Constat** : l'appli montre ce que la méthode aurait donné par le passé (backtest, § 4.36), mais rien de ce que le portefeuille
+  conseillé a vraiment fait depuis qu'il est conseillé. C'est pourtant la seule preuve sans aucun recul : des prix que personne ne
+  connaissait au moment du conseil.
+- **Ce qu'on mesure** (règle de construction, aucun pari) :
+  - Pour chaque révision enregistrée (les deux plus récentes du marché, § 4.9), le serveur publie la rentabilité de **chaque titre
+    suivi** entre la clôture du jour de la révision et la dernière séance reçue. On utilise les **cours ajustés des dividendes et des
+    divisions** (§ 4.28). Les cours stockés ne le sont pas : un fractionnement d'action fausserait une comparaison directe.
+  - Il publie aussi la rentabilité de l'indice sur la même période (SPY aux États-Unis, EXSI.DE en Europe, dividendes compris), la
+    volatilité de l'indice sur les 3 ans précédant la révision et, aux États-Unis, la variation du dollar en euros (§ 4.43).
+  - L'appli applique **les poids du portefeuille qu'elle conseille** (calculé sur cette révision, avec les réglages de l'utilisateur),
+    achetés le jour de la révision et gardés sans rééquilibrage : rentabilité = Σ w_i r_i pour la part en actions, plus la poche sans
+    risque à son taux. Un titre sans cours depuis la révision est compté à 0 et signalé (part du portefeuille concernée).
+- **Ce qu'on attendait, vu ce qu'a fait le marché** (même modèle que les scénarios du § 4.35) :
+  - attendu = rf·t + β_p (r_indice − rf·t) pour la part en actions, t = séances / 252, β_p = Σ w_i β_i ;
+  - zone habituelle : attendu ± 1,645 σ_propre √t, σ²_propre = σ²_p − β_p² σ²_indice (le risque qui ne vient pas du marché, mesuré sur
+    les 3 ans du calcul) ; c'est la zone à 90 % si ce risque propre suit une loi normale ;
+  - l'appli dit si l'écart réel est dans cette zone, au-dessus ou en dessous, et rappelle qu'un écart de quelques semaines ne juge pas la
+    méthode.
+- **Vérification de la zone** (`examen_suivi`, laboratoire ; mesure, aucune décision) :
+  - même backtest que la marge (§ 7.4) : composition historique du S&P 500, depuis 2006, variante hybride, portefeuilles
+    `sharpe_max`, `risque_12` et `risque_15`, une date toutes les 4 semaines ;
+  - à chaque date : β_p, σ_p et σ_indice sur les 3 ans précédents (rentabilités quotidiennes du portefeuille de la date, contre SPY),
+    puis rentabilité réelle du portefeuille gardé tel quel et de l'indice sur 21, 63 et 126 séances (1, 3 et 6 mois) ;
+  - taux sans risque pris à 0 dans l'examen (pas d'historique du taux au laboratoire ; effet inférieur à 0,5 point sur 6 mois, à
+    comparer à une zone de plusieurs points) ;
+  - résultat : la part des cas où l'écart réel tombe dans la zone, par horizon et par portefeuille (attendu : 90 %), et la moyenne des
+    trois portefeuilles par horizon.
+  - **Pas de règle de décision** : l'appli affiche la part mesurée telle quelle (« au backtest, l'écart est resté dans cette zone X fois
+    sur 10 »), pour l'horizon le plus proche de la durée écoulée (1 mois jusqu'à 2 mois, 3 mois jusqu'à 4 mois et demi, 6 mois
+    au-delà). Si l'examen n'a pas tourné, l'appli dit « zone selon le modèle, pas encore vérifiée ».
+- **Limites** : dividendes compris pour les titres comme pour l'indice ; frais d'achat ignorés (comptés au § 4.9) ; l'utilisateur a pu
+  acheter un autre jour que la révision (ses vrais gains sont dans l'onglet Positions) ; sur quelques semaines, l'écart avec l'indice
+  vient surtout du hasard.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
@@ -2447,3 +2483,38 @@ Un IC presque **trois fois** celui du S&P 500, avec la même recette, est invrai
   puis imposé, entre dans le portefeuille « limite 15 % » avec l'étiquette « imposé » ; les autres lignes restent des titres du S&P 500.
   Les poids exacts dépendront des vraies données d'ASML.
 - **Conseil par défaut** inchangé, même univers, même résultat.
+
+## 39. Résultat de l'examen du change (§ 4.43 ; lot du 06/12/2026 13:26 UTC, run n° 47654849839, PR #69)
+
+### 39.1 Part des semestres où la limite a tenu, risque réel mesuré en euros (2006-2026, marge apprise, révision tous les 6 mois)
+| Source | Limite | Référence (tout en dollars) | A : limite en dollars, jugée en euros | B : marge apprise en euros | C : tout en euros |
+|---|---|---|---|---|---|
+| historique 3 ans | 10 % | 27 % | 11 % | 11 % | 11 % |
+| historique 3 ans | 15 % | 68 % | 46 % | 59 % | 60 % |
+| historique 3 ans | 20 % | 70 % | 62 % | 65 % | **71 %** |
+| IA + HAR | 10 % | 5 % | 0 % | 0 % | 0 % |
+| IA + HAR | 15 % | 46 % | 24 % | 24 % | 26 % |
+| IA + HAR | 20 % | 65 % | 62 % | 62 % | 63 % |
+| **Moyenne des 6 cas** | | **47 %** | **34 %** | **37 %** | **39 %** |
+
+- La colonne « Référence » redonne les chiffres du § 25 (68 % pour l'historique à 15 %), ce qui contrôle le calcul.
+- C compte 35 semestres au lieu de 37 : les révisions dont le change manque sur plus de 10 % des 3 ans précédents sont
+  sautées (règle du § 4.43).
+
+### 39.2 Constats (2006-2026, ne décident de rien)
+- **Volatilité du S&P 500** : 19,2 %/an en dollars, **20,9 %/an vu d'euros**. Le change seul : 11,1 %/an.
+- **Corrélation du S&P 500 et du dollar (en euros)** : −0,13 en quotidien, −0,25 en hebdomadaire. Le dollar monte un peu quand la
+  bourse baisse, mais pas assez pour compenser sa propre volatilité.
+- **Crises (S&P 500)** : 2008 −56 % en dollars, −51 % vu d'euros ; 2011 −19 % / −10 % ; 2015-2016 −14 % / −16 % ; fin 2018
+  −20 % / −18 % ; 2020 −34 % / −33 % ; 2022 −25 % / **−12 %**. Le dollar a amorti 5 crises sur 6 (à peine en 2020), nettement en 2011 et 2022.
+
+### 39.3 Décision (règles du § 4.43)
+- **R1** non : A n'atteint 70 % dans aucun cas. **R2** non : C n'atteint 70 % qu'une fois (historique, 20 %). **R3** non.
+- **R4 : rien ne change.** La limite, la prévision et la marge restent en dollars ; `marge_risque_eur` n'est pas créée.
+
+### 39.4 Lecture
+- **Pour un investisseur en euros, la limite tient moins souvent** : 34 % des semestres en moyenne contre 47 % mesurée en dollars. Le
+  change ajoute sa propre volatilité, et ne l'amortit qu'en partie pendant les crises.
+- **Passer le calcul en euros n'y change presque rien** (39 % au mieux). La difficulté n'est pas la monnaie : même en dollars, la
+  limite n'atteint pas 70 % (§ 25). Avec 12 lignes au plus, le risque réel varie bien plus que prévu.
+- **Dans l'appli** : la bulle « Vu d'euros » donne ce résultat. La « Fiabilité du risque » reste mesurée en dollars, comme éprouvée.

@@ -20,7 +20,7 @@ import fred
 import modele_horizon
 import modele_risque
 import portefeuille
-from marches import EU
+from marches import EU, US
 import universe
 
 
@@ -198,6 +198,15 @@ def change_long(debut: str = "2003-01-01") -> pd.Series:
     v = (v.iloc[:, 0] if isinstance(v, pd.DataFrame) else v).dropna()
     v.index = pd.to_datetime(v.index).tz_localize(None)
     return v
+
+
+def change_ou_rien() -> pd.Series | None:
+    """change_long(), ou None si Yahoo ne répond pas (ajouter_change réessaie et avertit)."""
+    try:
+        return change_long()
+    except Exception as e:
+        print(f"[PUBLISH] Change EUR/USD illisible : {e}")
+        return None
 
 
 def ligne_overview(macro_raw: pd.DataFrame, snapshot: pd.DataFrame, spreads: dict) -> dict:
@@ -612,6 +621,43 @@ def ajouter_change(reco: dict, raw: pd.DataFrame, eurusd: pd.Series | None = Non
         avertir(f"Change EUR/USD non mesuré : {e}")
 
 
+NOM_EXAMEN_SUIVI = "examen_suivi"
+
+
+def couverture_suivi_labo() -> dict | None:
+    """Part des cas où l'écart réel est resté dans la zone habituelle au backtest (examen_suivi, § 4.44), par horizon."""
+    try:
+        ex = dernier_essai(NOM_EXAMEN_SUIVI, "lot,moyennes:diagnostics->moyennes,debut:diagnostics->debut")
+    except Exception as e:
+        print(f"[PUBLISH] Examen du suivi illisible : {e}")
+        return None
+    if not ex or not ex[0].get("moyennes"):
+        return None
+    return {"parts": ex[0]["moyennes"], "debut": ex[0].get("debut"), "lot": ex[0].get("lot")}
+
+
+def ajouter_suivi(reco: dict, raw: pd.DataFrame, table: str, indice: str, eurusd: pd.Series | None = None) -> None:
+    """Suivi réel du portefeuille conseillé depuis les deux dernières révisions (docs/METHODE.md § 4.44) : rentabilité de
+    chaque titre et de l'indice depuis la révision. L'appli y applique ses poids. À appeler APRÈS enregistrer_revision, pour
+    que la révision enregistrée ne contienne pas ce suivi."""
+    try:
+        u = reco.get("univers_facteurs")
+        if not u:
+            return
+        revs = db.get_client().table(table).select("date").order("date", desc=True).limit(2).execute().data or []
+        v = portefeuille.dollar_en_euros(eurusd) if eurusd is not None and len(eurusd) else None
+        suivis = [x for r in revs if (x := portefeuille.suivi_depuis(raw, r["date"], indice, v))]
+        if not suivis:
+            print("[PUBLISH] Suivi réel : aucune séance depuis la révision")
+            return
+        u["suivi"] = {"indice": indice, "revisions": suivis, "couverture": couverture_suivi_labo()}
+        s0 = suivis[0]
+        print(f"[PUBLISH] Suivi réel depuis le {s0['date']} : {s0['seances']} séances, indice {s0['indice']:+.2%}, "
+              f"{len(s0['rendements'])} titres")
+    except Exception as e:
+        avertir(f"Suivi réel depuis la révision non calculé : {e}")
+
+
 def ajouter_risque_mois(reco: dict, raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.DataFrame, composition) -> None:
     """Risque du mois à venir (docs/METHODE.md §§ 4.16-4.18) : publié seulement si la dernière confirmation
     du laboratoire est réussie et si HAR-X ne fait pas pire que HAR en conditions réelles."""
@@ -664,9 +710,11 @@ def publier_portefeuille(raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.
             return 0
         ajouter_vol_publiee(reco, vol_publiee)
         ajouter_stress_test(reco, raw_horizon)
-        ajouter_change(reco, raw)
+        eurusd = change_ou_rien()
+        ajouter_change(reco, raw, eurusd)
         ajouter_risque_mois(reco, raw, raw_horizon, snap, composition)
         enregistrer_revision(reco, snap["date"].max())
+        ajouter_suivi(reco, raw, "revisions_portefeuille", US.indice, eurusd)
         db.upsert_rows("portefeuille_recommande", [_clean({
             "id": 1, "date": snap["date"].max(), **reco,
             "updated_at": pd.Timestamp.now(tz="UTC").isoformat(),

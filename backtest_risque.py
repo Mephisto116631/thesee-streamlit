@@ -375,6 +375,76 @@ def marge_walk_forward(res: pd.DataFrame, px: pd.DataFrame, limite: float, varia
             "rapport_reel_prevu_median": float(np.median(rapports)) if rapports else None}
 
 
+# ------------------------------------------------------------------------------
+# Suivi réel depuis la révision : la zone habituelle tient-elle ? (docs/METHODE.md § 4.44)
+# ------------------------------------------------------------------------------
+Z_SUIVI = 1.645                      # zone à 90 % si le risque propre suit une loi normale
+HORIZONS_SUIVI = (21, 63, 126)       # 1, 3 et 6 mois de bourse
+PORTEFEUILLES_SUIVI = ("sharpe_max", "risque_12", "risque_15")
+
+
+def ecart_suivi(px: pd.DataFrame, poids: dict, d, h: int, indice: str = mh.INDICE,
+                jours: int = pf.JOURS_ESTIMATION) -> dict | None:
+    """Portefeuille acheté à la clôture de d et gardé tel quel h séances : rentabilité réelle contre l'attendu vu l'indice.
+    attendu = β_p r_indice (taux sans risque pris à 0 au laboratoire) ; zone ± Z σ_propre √t ; β_p, σ_p et σ_indice sur les
+    3 ans précédant d (rentabilités quotidiennes du portefeuille de la date). Comme l'appli (§ 4.44)."""
+    d = pd.Timestamp(d)
+    if indice not in px or d not in px.index:
+        return None
+    i = px.index.get_loc(d)
+    if i < jours or i + h >= len(px):
+        return None
+    w = pd.Series(poids, dtype=float)
+    w = w[w.index.intersection(px.columns)]
+    if w.sum() <= 0:
+        return None
+    w = w / w.sum()
+    cols = list(w.index)
+    passe = px.iloc[i - jours:i + 1][cols + [indice]].ffill(limit=5).pct_change().iloc[1:]
+    rp = passe[cols].fillna(0.0).values @ w.values
+    rm = passe[indice].fillna(0.0).values
+    var_m = float(np.var(rm, ddof=1))
+    if var_m <= 0:
+        return None
+    beta = float(np.cov(rp, rm, ddof=1)[0, 1] / var_m)
+    propre = float(np.sqrt(max(float(np.var(rp, ddof=1)) - beta ** 2 * var_m, 0.0) * pf.JOURS))
+    futur = px.iloc[i:i + h + 1][cols + [indice]].ffill()
+    croissance = futur.iloc[-1] / futur.iloc[0]
+    r_p = float((croissance[cols].fillna(1.0) * w).sum() - 1)
+    r_m = float(croissance[indice] - 1)
+    attendu = beta * r_m
+    demi = Z_SUIVI * propre * np.sqrt(h / pf.JOURS)
+    return {"r_p": r_p, "r_m": r_m, "beta": beta, "attendu": attendu, "demi_zone": float(demi),
+            "position": 0 if abs(r_p - attendu) <= demi else (1 if r_p > attendu else -1)}
+
+
+def couverture_suivi(res: pd.DataFrame, px: pd.DataFrame, variante: str = "hybride", base: str = "sp500",
+                     portefeuilles=PORTEFEUILLES_SUIVI, horizons=HORIZONS_SUIVI, indice: str = mh.INDICE) -> dict:
+    """Part des dates où l'écart réel tombe dans la zone habituelle (attendu : 90 %), par portefeuille et par horizon,
+    au-dessus et en dessous, demi-largeur médiane de la zone ; moyennes des portefeuilles par horizon (§ 4.44)."""
+    g = res[(res["variante"] == variante) & (res["base"] == base) & res["portefeuille"].isin(portefeuilles)]
+    g = g.dropna(subset=["poids"]) if "poids" in g else g.iloc[0:0]
+    parts, dessus, dessous, n, demi = {}, {}, {}, {}, {}
+    for nom in portefeuilles:
+        lignes = g[g["portefeuille"] == nom]
+        parts[nom], dessus[nom], dessous[nom], n[nom], demi[nom] = {}, {}, {}, {}, {}
+        for h in horizons:
+            e = [x for d, p in zip(lignes["date"], lignes["poids"]) if (x := ecart_suivi(px, p, d, h, indice))]
+            k = str(h)
+            pos = np.array([x["position"] for x in e])
+            n[nom][k] = len(e)
+            parts[nom][k] = float(np.mean(pos == 0)) if len(e) else None
+            dessus[nom][k] = float(np.mean(pos == 1)) if len(e) else None
+            dessous[nom][k] = float(np.mean(pos == -1)) if len(e) else None
+            demi[nom][k] = float(np.median([x["demi_zone"] for x in e])) if e else None
+    moyennes = {}
+    for h in horizons:
+        v = [parts[nom][str(h)] for nom in portefeuilles if parts[nom][str(h)] is not None]
+        moyennes[str(h)] = float(np.mean(v)) if v else None
+    return {"parts": parts, "au_dessus": dessus, "en_dessous": dessous, "n": n, "demi_zone_mediane": demi,
+            "moyennes": moyennes, "z": Z_SUIVI, "variante": variante}
+
+
 def points_en_euros(pts: list[dict], ret_usd: pd.DataFrame, f: pd.Series, d) -> list[dict] | None:
     """Risque prévu vu d'euros de chaque point de la frontière (METHODE § 4.43) : σ²_$ + 2 Σ w_i c_i + σ_f², avec σ_f et
     c_i mesurés sur les 3 ans précédant la révision d. None si le change manque sur plus de 10 % de ces jours."""

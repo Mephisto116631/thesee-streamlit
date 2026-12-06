@@ -71,7 +71,7 @@ export function FaceAuxChocs({ u, lignes, capital }: { u: UniversJour | undefine
                 <td><b>{c.nom}</b><br /><small class="muted">{dateFr(c.debut)} → {dateFr(c.fin)} · {duree(c.retour_jours)}</small></td>
                 <td class="nowrap"><b class="down">{pct(c.portefeuille, 0)}</b><br />
                   {c.portefeuilleEur != null
-                    ? <small>vu d'euros {pct(c.portefeuilleEur, 0)}<br />{num(capital * c.portefeuilleEur, 0)} €</small>
+                    ? <small>vu d'euros {pct(c.portefeuilleEur, 0)}<br />{c.portefeuilleEur > 0 ? "+" : ""}{num(capital * c.portefeuilleEur, 0)} €</small>
                     : <small>{num(capital * c.portefeuille, 0)} €</small>}
                   {c.partEstimee > 0.005 && <><br /><small class="muted">dont {pct(c.partEstimee, 0, false)} estimé</small></>}</td>
                 <td class="nowrap">{pct(c.marche, 0)}{c.marcheEur != null && <><br /><small class="muted">vu d'euros {pct(c.marcheEur, 0)}</small></>}</td>
