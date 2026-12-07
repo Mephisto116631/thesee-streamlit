@@ -2071,7 +2071,8 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - **ordre** : 1 − IC par date (IC = corrélation de rang entre la prévision et la volatilité réalisée, comme `examen_hybride`). L'hybride ayant l'ordre
     de l'IA, l'IA est retirée de cette famille si ses IC sont identiques à ceux de l'hybride (à 10⁻⁹ près) ; sinon elle reste.
 - **Rééchantillonnage** : bootstrap par blocs circulaires, blocs de 25 dates (126 jours ÷ 5 jours entre deux dates : la durée du chevauchement des cibles),
-  2 000 tirages, graine fixe 0. Les erreurs-types viennent du même bootstrap.
+  2 000 tirages, graine fixe 0. Les erreurs-types viennent du même bootstrap. **Corrigé avant usage** : blocs de 100 dates, chaque tirage studentisé
+  par sa propre erreur-type (voir « Résultat de la vérification de l'outil » ci-dessous).
 - **MCS, ensemble des meilleures méthodes (Hansen, Lunde et Nason 2011)** : statistique T_max (écart de chaque méthode à la moyenne des méthodes restantes,
   divisé par son erreur-type). Tant que la p-value est < 10 %, la méthode au plus grand écart est éliminée. La p-value MCS d'une méthode est le maximum
   des p-values jusqu'à son élimination. Rapport, pour chaque perte : l'ensemble à 90 % et la p-value MCS de chaque méthode.
@@ -2093,6 +2094,29 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - une méthode nettement pire (écart de 3 erreurs-types) doit être éliminée dans la plupart des tirages.
   - Si l'une des deux premières conditions échoue, l'outil n'est pas mis en service : on corrige d'abord. Les chiffres de la simulation sont ajoutés
     ici avec le code.
+- **Résultat de la vérification de l'outil et correction (07/12/2026, AVANT toute donnée réelle)** : le réglage initial **échoue**, l'outil est corrigé.
+  - Réglage initial (blocs de 25 dates, erreur-type estimée une seule fois) : StepM rejette à tort **13 %** des tirages, le MCS ne garde toutes les
+    méthodes égales que dans **68 %** (100 tirages). Des blocs plus longs avec la même erreur-type fixe ne suffisent pas (9 à 12 %, 300 tirages) :
+    avec peu de blocs, l'erreur-type est elle-même incertaine, le même défaut que la loi normale du § 4.12.
+  - **Correction 1** : chaque tirage est studentisé par **sa propre** erreur-type (écart-type de ses blocs ÷ √nombre de blocs). C'est l'équivalent
+    bootstrap de la loi de Student de la règle 3.
+  - **Correction 2, longueur des blocs** : règle de choix écrite avant de lancer les 1 000 tirages : la plus petite longueur parmi 50, 75 et 100 dates
+    qui remplit les deux conditions. Résultats (1 000 tirages, 999 rééchantillons chacun, 920 dates, 5 méthodes) :
+
+| Blocs | StepM, rejet à tort (≤ 7 %) | MCS garde toutes les méthodes égales (≥ 85 %) | MCS élimine la méthode pire | StepM la bat |
+|---|---|---|---|---|
+| 50 dates | 7,7 % | 84,7 % | 90,6 % | 69,7 % |
+| 75 dates | 7,1 % | 86,5 % | 87,2 % | 65,2 % |
+| **100 dates (retenu)** | **6,5 %** | **87,6 %** | 83,2 % | 58,9 % |
+
+  - Avec 75 dates, StepM dépasse la limite d'un dixième de point, ce qui est dans le bruit de la simulation (± 0,8 point). La règle est pourtant appliquée
+    à la lettre : **blocs de 100 dates** (4 fois le chevauchement), soit environ 9 blocs sur 920 dates. Le contrôle devient plus prudent et un peu moins puissant.
+  - **Constats de robustesse** (pas des conditions) :
+    - mémoire plus longue que le chevauchement (AR(1) de 0,9 en plus) : 7,5 % de rejets à tort et 86,2 % d'ensembles complets. StepM peut donc être
+      un peu généreux si les pertes réelles sont plus persistantes : c'est une raison de plus pour exiger deux mois de suite avant l'alerte ;
+    - historique plus court, comme en Europe : 650 dates donnent 4,2 % et 89,1 %, 460 dates donnent 3,5 % et 91,2 %. La taille reste bonne, mais la
+      puissance baisse : la méthode pire n'est éliminée que dans 75,8 % et 57,3 % des tirages.
+  - Reproduire : `python -c "import inference as inf; print(inf.simuler_taille(bloc=100))"` (paramètres `T`, `persistance`).
 - **Puissance annoncée à l'avance (§ 4.12, règle 2)** : sur le niveau, l'ensemble sera probablement **large** (au § 10, l'écart minimal détectable était
   de l'ordre de 0,16 de QLIKE). Un ensemble qui contient presque toutes les méthodes est donc attendu : ce n'est pas un échec, c'est la limite des
   données déjà constatée. Sur l'ordre, les écarts d'IC entre méthodes sont plus nets : l'ensemble peut être plus étroit.
