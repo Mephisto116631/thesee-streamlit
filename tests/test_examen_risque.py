@@ -518,3 +518,42 @@ def test_courbe_mensuelle():
     c = bt.courbe_mensuelle(v)
     assert c["courbe"]["valeur"] == [100.0, 110.0, 90.0, 120.0]
     assert c["perte_max"] == pytest.approx(90 / 110 - 1)
+
+
+def _t_ensemble(n_dates=400, n_titres=40, graine=0):
+    """Walk-forward simulé : l'IA (et l'hybride, même ordre) voit la vraie volatilité avec peu de bruit, la vol 3 mois beaucoup."""
+    rng = np.random.default_rng(graine)
+    lignes = []
+    for d in pd.date_range("2008-01-02", periods=n_dates, freq="7D"):
+        vrai = rng.uniform(0.15, 0.6, n_titres)
+        brut = vrai * np.exp(rng.normal(0, 0.15, n_titres))
+        ia = vrai * np.exp(rng.normal(0, 0.10, n_titres))
+        lignes.append(pd.DataFrame({
+            "date": d, "symbol": [f"T{i}" for i in range(n_titres)], "brut": brut, "lvl_ia": ia,
+            "lvl_hybride": 1.01 * ia,                             # même ordre que l'IA, niveau presque identique
+            "lvl_har": vrai * np.exp(rng.normal(0, 0.25, n_titres)),
+            "lvl_vol_3m": vrai * np.exp(rng.normal(0, 0.60, n_titres)),
+            "lvl_ewma": vrai * np.exp(rng.normal(0, 0.40, n_titres)),
+            "lvl_garch": vrai * np.exp(rng.normal(0, 0.35, n_titres))}))
+    return pd.concat(lignes, ignore_index=True)
+
+
+def test_controle_ensemble_mcs_et_stepm():
+    """§ 4.57 : l'IA sort de la famille « ordre » (même ordre que l'hybride) ; la vol 3 mois, très bruitée, est exclue
+    de l'ensemble et battue par StepM ; le verdict suit la seule règle d'alerte."""
+    c = ex.controle_ensemble(_t_ensemble(), n_tirages=299, bloc=20)
+    assert c["ia_retiree_de_l_ordre"] and "ia" not in c["ordre"]["mcs"]["p"] and "ia" in c["niveau"]["mcs"]["p"]
+    assert "hybride" in c["ordre"]["mcs"]["ensemble"] and "vol_3m" not in c["ordre"]["mcs"]["ensemble"]
+    assert "vol_3m" in c["ordre"]["stepm"]["battues"] and "har" in c["ordre"]["stepm"]["battues"]
+    assert set(c["accord"]) == {"vol_3m", "har"} and all(a["stepm"] for a in c["accord"].values())
+    assert ex.verdict_ensemble(c) == "hybride parmi les meilleures"
+
+
+def test_verdict_ensemble_alerte_au_deuxieme_mois():
+    hors = {"niveau": {"mcs": {"ensemble": ["har"]}}, "ordre": {"mcs": {"ensemble": ["hybride", "har"]}}}
+    v1 = ex.verdict_ensemble(hors)
+    assert v1 == "hybride hors de l'ensemble des meilleures (niveau)"
+    assert ex.verdict_ensemble(hors, "hybride parmi les meilleures") == v1
+    v2 = ex.verdict_ensemble(hors, v1)
+    assert v2.startswith("à examiner") and ex.verdict_ensemble(hors, v2).startswith("à examiner")
+    assert ex.verdict_ensemble({"erreur": "x"}) == "non calculé"

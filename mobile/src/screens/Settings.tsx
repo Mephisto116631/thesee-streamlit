@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { api } from "../api";
 import { Card, Details, Stat, useData } from "../components";
 import { dateFr, ilYA, num, pct } from "../format";
-import { frontiere, type Univers } from "../optim";
+import { frontiere, secondairesNonImposees, sousUnivers, type Univers } from "../optim";
 import { bornesDefaut, definirBornes, type Range, RANGES } from "../ranges";
 import { Relance } from "./Relance";
 import { ecrireParametres, lireTauxMarche, nbModifies, PARAMETRES_DEFAUT, type Parametres, PRESET_TRADE_REPUBLIC, useParametres } from "../settings";
@@ -130,7 +130,7 @@ export function Settings() {
   const sync = useData(api.lastSync);
   const fiab = useFiabiliteVol();
   const u = universFiable((reco.data?.univers_facteurs ?? reco.data?.univers ?? undefined) as Univers | undefined, fiab);
-  const apercu = useMemo(() => (u ? frontiere(u, p, 10) : []), [u, p.tauxSansRisque, p.primeRisque, p.poidsHistorique, p.poidsMax, p.nMaxLignes, p.poidsMin, p.sourceVol, fiab.probant]);
+  const apercu = useMemo(() => (u ? frontiere(sousUnivers(u, secondairesNonImposees(u, [])), p, 10) : []), [u, p.tauxSansRisque, p.primeRisque, p.poidsHistorique, p.poidsMax, p.nMaxLignes, p.poidsMin, p.sourceVol, fiab.probant]);
   const bt = useData(api.backtestVol);
   const impossible = p.poidsMax * p.nMaxLignes < 1 - 1e-9;
   const [maj, setMaj] = useState<{ etat: "idle" | "cherche" | "ok" | "erreur"; msg?: string }>({ etat: "idle" });

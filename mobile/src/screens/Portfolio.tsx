@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import { api } from "../api";
 import { BarreSeuil, Card, ChartBox, cssVar, HelpButton, Info, Loading, OfflineNote, ReglagesButton, Stat, toneOf, useData, Verifier, ChoixMarche } from "../components";
-import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, sousUnivers, variance, type Univers } from "../optim";
+import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, secondairesNonImposees, sousUnivers, variance, type Univers } from "../optim";
 import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
 import { choisirMarge, seuilRentabilite, choisirPoint, choisirPointRisque, HORIZON_DEFAUT, HORIZONS, melangePoche, planAchat, projection } from "../strategy";
@@ -24,7 +24,7 @@ import type { ComponentChildren } from "preact";
 import { covDollar, vuDEuros, type Change, type VuDEuros } from "../change";
 import { ecrireResume, type LienMarches } from "../ensemble";
 import { bilanSuivi, suiviDeRevision, type BilanSuivi, type Suivi, type SuiviRevision } from "../suivi";
-import { concentration } from "../concentration";
+import { concentration, MEME_SOCIETE } from "../concentration";
 
 // Objectif propre à chaque marché (montant, horizon, limite, exclus, imposés) : « thesee:objectif:v1 » (États-Unis, clé
 // d'avant) et « thesee:objectif:v1:eu » (Europe). Les autres réglages sont communs : c'est la même méthode.
@@ -84,7 +84,9 @@ export function usePortefeuilleCible() {
   // Titres exclus / imposés par l'utilisateur : même optimiseur, sur le sous-univers
   // Plafond par secteur (METHODE § 4.53) : seulement si la révision en vigueur le porte (Europe, à partir de juillet 2027)
   const plafondSecteur = (revision?.univers_facteurs as Univers | undefined)?.plafond_secteur ?? null;
-  const frontiere = useMemo(() => (u ? calculerFrontiere(sousUnivers(u, [...e.exclus, ...horsIndiceNonImposes(u, e.imposes)]),
+  // Une société, une seule ligne (METHODE § 4.56) : GOOG retirée si GOOGL est là, sauf si tu l'as incluse
+  const frontiere = useMemo(() => (u ? calculerFrontiere(sousUnivers(u, [...e.exclus, ...horsIndiceNonImposes(u, e.imposes),
+    ...secondairesNonImposees(u, e.imposes, e.exclus)]),
     { ...params, imposes: e.imposes, plafondSecteur })
     : reco.data?.frontiere ?? []),
     [u, revision?.date, plafondSecteur, reco.data?.frontiere, params.tauxSansRisque, params.primeRisque, params.poidsHistorique, params.poidsMax, params.nMaxLignes,
@@ -190,7 +192,8 @@ export function Portfolio() {
           {zone !== "conseil" && retenue && <small class="accent"> · retenu</small>}
           {et === "inclus" && <small class="accent"> · inclus par toi</small>}
           {et === "exclu" && <small class="down"> · exclu</small>}
-          {zone !== "conseil" && horsSp && <small> · hors S&P 500</small>}
+          {zone !== "conseil" && horsSp && !MEME_SOCIETE[symbol] && <small> · hors S&P 500</small>}
+          {zone !== "conseil" && MEME_SOCIETE[symbol] && <small> · même société que {MEME_SOCIETE[symbol]}</small>}
           {zone !== "conseil" && !dansCalcul && <small> · hors calcul</small>}
         </>}
         ouverte={ligneOuverte === id} basculer={() => setLigneOuverte(ligneOuverte === id ? null : id)}

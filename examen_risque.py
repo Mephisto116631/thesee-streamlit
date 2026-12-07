@@ -1592,3 +1592,56 @@ def nettoyer_pics(market_raw: pd.DataFrame) -> tuple[pd.DataFrame, list[dict]]:
     cle = pd.MultiIndex.from_tuples(retirer, names=["symbol", "date"])
     garde = ~pd.MultiIndex.from_frame(market_raw[["symbol", "date"]]).isin(cle)
     return market_raw[garde].reset_index(drop=True), rapport
+
+
+# ==============================================================================
+# Toutes les méthodes jugées ensemble : MCS et StepM (protocole : docs/METHODE.md § 4.57, écrit avant le code)
+# ==============================================================================
+METHODES_ENSEMBLE = {"ia": "lvl_ia", "hybride": "lvl_hybride", "har": "lvl_har", "vol_3m": "lvl_vol_3m",
+                     "ewma": "lvl_ewma", "garch": "lvl_garch"}
+REFERENCES_STEPM = ["har", "vol_3m", "ewma", "garch"]
+BLOC_ENSEMBLE = 100        # 4 fois le chevauchement (126 j ÷ 5 j) : retenu par la vérification de l'outil (§ 4.57)
+
+
+def pertes_ensemble(t: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, bool]:
+    """Pertes par date de chaque méthode, mêmes titres et mêmes dates pour toutes : niveau (QLIKE) et ordre (1 − IC).
+    L'IA est retirée de l'ordre si ses IC sont ceux de l'hybride (même ordre des titres)."""
+    cols = {k: c for k, c in METHODES_ENSEMBLE.items() if c in t.columns and t[c].notna().any()}
+    tc = t.dropna(subset=list(cols.values()) + ["brut"])
+    tc = tc[(tc[list(cols.values())] > 0).all(axis=1) & (tc["brut"] > 0)]
+    niveau = pd.DataFrame({k: _pertes_par_date(tc, c) for k, c in cols.items()}).dropna()
+    tt = tc.assign(rel=tc["brut"])
+    ordre = pd.DataFrame({k: 1 - mh._ic_par_date(tt, c) for k, c in cols.items()}).dropna()
+    meme = "ia" in ordre and "hybride" in ordre and bool(np.allclose(ordre["ia"], ordre["hybride"], rtol=0, atol=1e-9))
+    return niveau, (ordre.drop(columns="ia") if meme else ordre), meme
+
+
+def controle_ensemble(t: pd.DataFrame, h: int = H, n_tirages: int = inf.N_TIRAGES, bloc: int = BLOC_ENSEMBLE) -> dict:
+    """§ 4.57 : MCS à 90 % sur toutes les méthodes et StepM « l'hybride bat la référence k », pour le niveau et l'ordre,
+    puis comparaison aux règles en service (examen_hybride : l'ordre bat la volatilité 3 mois ; examen_ia_contre_har :
+    l'ordre bat HAR). Constats seulement : aucune décision en service ne change."""
+    if "lvl_hybride" not in t.columns or not t["lvl_hybride"].notna().any():
+        return {"erreur": "pas d'hybride dans le walk-forward"}
+    niveau, ordre, ia_retiree = pertes_ensemble(t)
+    out = {"methodes": list(niveau.columns), "ia_retiree_de_l_ordre": ia_retiree, "bloc": bloc, "n_tirages": n_tirages}
+    for nom, L in (("niveau", niveau), ("ordre", ordre)):
+        refs = [r for r in REFERENCES_STEPM if r in L]
+        out[nom] = {"mcs": inf.mcs({k: L[k].to_numpy() for k in L}, bloc, n_tirages=n_tirages),
+                    "stepm": inf.stepm({r: (L[r] - L["hybride"]).to_numpy() for r in refs}, bloc, n_tirages=n_tirages),
+                    "debut": str(pd.Timestamp(L.index.min()).date()), "fin": str(pd.Timestamp(L.index.max()).date())}
+    en_service = {"vol_3m": bool(comparer_hybride(t, h)["force_ic"] >= 1.0), "har": bool(ia_contre_har(t, h)["ia_reste"])}
+    battues = set(out["ordre"]["stepm"]["battues"])
+    out["accord"] = {r: {"regle_en_service": v, "stepm": r in battues, "accord": v == (r in battues)} for r, v in en_service.items()}
+    return out
+
+
+def verdict_ensemble(c: dict, precedent: str | None = None) -> str:
+    """Seule règle du § 4.57 : l'hybride hors de l'ensemble à 90 % (niveau ou ordre) est signalé ; deux re-tests
+    mensuels de suite donnent « à examiner » (un examen est alors protocolé avant toute modification)."""
+    if "erreur" in c:
+        return "non calculé"
+    hors = [p for p in ("niveau", "ordre") if "hybride" not in c[p]["mcs"]["ensemble"]]
+    if not hors:
+        return "hybride parmi les meilleures"
+    v = f"hybride hors de l'ensemble des meilleures ({', '.join(hors)})"
+    return f"à examiner : {v}, deux mois de suite" if precedent and "hybride hors" in precedent else v

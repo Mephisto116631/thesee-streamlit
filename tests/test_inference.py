@@ -33,3 +33,30 @@ def test_holm_au_moins_aussi_puissant_que_bonferroni():
 
 def test_t_max_attendu_croit_avec_le_nombre_d_essais():
     assert inf.t_max_attendu(1) == 0 < inf.t_max_attendu(5) < inf.t_max_attendu(50)
+
+
+def test_blocs_bootstrap_circulaires():
+    """Chaque date est dans exactement `bloc` blocs : la moyenne des blocs possibles est la moyenne de la série."""
+    x = np.arange(10.0)
+    moy_bloc, tires = inf.blocs_bootstrap(x, 3, n_tirages=50)
+    assert np.isclose(moy_bloc.mean(), x.mean()) and np.isclose(moy_bloc[9, 0], (9 + 0 + 1) / 3)
+    assert tires.shape == (50, 4, 1)
+
+
+def test_stepm_et_mcs_taille_et_puissance():
+    """Vérification réduite de l'outil (§ 4.57 ; la version complète : simuler_taille, 1 000 tirages)."""
+    r = inf.simuler_taille(n_sims=120, T=600, bloc=100, n_tirages=299)
+    assert r["stepm_rejet_a_tort"] <= 0.12 and r["mcs_garde_toutes"] >= 0.78
+    assert r["mcs_elimine_la_pire"] >= 0.5
+
+
+def test_mcs_garde_la_meilleure_et_ecarte_une_nettement_pire():
+    rng = np.random.default_rng(3)
+    T = 800
+    commun = rng.normal(size=T)
+    p = {"a": 1 + commun + rng.normal(0, 0.3, T), "b": 1.02 + commun + rng.normal(0, 0.3, T),
+         "c": 1.5 + commun + rng.normal(0, 0.3, T)}
+    m = inf.mcs(p, bloc=20, n_tirages=499)
+    assert "a" in m["ensemble"] and "c" not in m["ensemble"] and max(m["p"]["a"], m["p"]["b"]) == 1.0
+    s = inf.stepm({"c": p["c"] - p["a"], "b": p["b"] - p["a"]}, bloc=20, n_tirages=499)
+    assert "c" in s["battues"]

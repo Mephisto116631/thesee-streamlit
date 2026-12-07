@@ -8,6 +8,7 @@ import { mentionSurvivants, periodeTest, useFiabiliteVol, VERDICT_MOINS_BON } fr
 import { lireMarche } from "../marche";
 import { zonesZScore } from "../titres";
 import { fmt } from "../ranges";
+import { desaccords, listeMethodes, tonEnsemble } from "../methodes";
 
 export function Risk({ tab, go }: { tab: "credit" | "ia"; go: (h: string) => void }) {
   return (
@@ -254,6 +255,14 @@ function ExamenApprofondi() {
         {ligne("examen_ia_contre_har", "L'IA garde-t-elle sa place face à HAR ?", (v) => (v.startsWith("l'IA reste") ? "good" : "neutral"), (d) => <>
           IC (ordre des titres) : hybride {pct(d.ic_hybride, 1, false)} contre {pct(d.ic_har, 1, false)} pour HAR seul ; l'IA fait mieux
           {" "}{pct(d.part_dates_gagnantes, 0, false)} des dates testées. Force de la preuve : <b>{pct(d.force, 0, false)}</b> du seuil.</>)}
+        {ligne("examen_mcs", "Toutes les méthodes jugées ensemble", tonEnsemble, (d) => {
+          const ecart = desaccords(d);
+          return <>Ensemble des meilleures (à 90 %) : <b>{listeMethodes(d.niveau?.mcs?.ensemble)}</b> pour le niveau du risque,
+            {" "}<b>{listeMethodes(d.ordre?.mcs?.ensemble)}</b> pour l'ordre des titres.
+            {" "}{d.ordre?.stepm?.battues?.length ? `Sur l'ordre, l'hybride bat : ${listeMethodes(d.ordre.stepm.battues)}` : "Sur l'ordre, l'hybride ne bat aucune référence"} (StepM, 5 %).
+            {" "}{ecart.length ? `En désaccord avec la règle en service pour : ${ecart.join(", ")}.` : "D'accord avec les règles en service."}
+            {" "}Simple constat : une alerte n'est levée que si l'hybride sort de l'ensemble deux mois de suite.</>;
+        })}
         {ligne("examen_harx_1m_v2", "Risque du mois à venir (HAR + VIX), confirmé ailleurs ?", (v) => (v === "confirmé" ? "good" : "neutral"), (d) => {
           const m = d.midcaps?.horizons?.["22"], s = d.sp500_reproduction?.horizons?.["22"];
           return <>Sur {d.midcaps?.n_titres ?? "—"} titres jamais utilisés (S&P MidCap 400) : perte QLIKE {q(m?.qlike?.harx)} avec le VIX contre {q(m?.qlike?.har)}

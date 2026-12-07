@@ -221,3 +221,21 @@ describe("plafond par secteur (METHODE § 4.53)", () => {
     expect(avec!.secteurs![n]).toBeNull();
   });
 });
+
+describe("une société, une seule ligne (METHODE § 4.56)", () => {
+  it("retire GOOG quand GOOGL est là, sauf si elle est incluse ou si GOOGL est exclue", async () => {
+    const { secondairesNonImposees, sousUnivers, frontiere: f } = await import("./optim");
+    const fs = await import("node:fs");
+    const u0 = JSON.parse(fs.readFileSync(new URL("./fixtures/univers-test.json", import.meta.url), "utf8")).univers;
+    // deux titres de l'univers de test renommés en GOOGL et GOOG
+    const u = { ...u0, symbols: u0.symbols.map((s: string, i: number) => (i === 0 ? "GOOGL" : i === 1 ? "GOOG" : s)) };
+    expect(secondairesNonImposees(u, [])).toEqual(["GOOG"]);
+    expect(secondairesNonImposees(u, ["GOOG"])).toEqual([]);
+    expect(secondairesNonImposees(u, [], ["GOOGL"])).toEqual([]);
+    expect(secondairesNonImposees({ ...u, symbols: u.symbols.filter((s: string) => s !== "GOOGL") }, [])).toEqual([]);
+    const h = { tauxSansRisque: 0.0435, primeRisque: 0.05, poidsHistorique: 0.1, poidsMax: 0.2, nMaxLignes: 12, poidsMin: 0.03 };
+    const pts = f(sousUnivers(u, secondairesNonImposees(u, [])), h);
+    expect(pts.length).toBeGreaterThan(0);
+    expect(pts.every((p) => p.lignes.every((l) => l.symbol !== "GOOG"))).toBe(true);
+  });
+});

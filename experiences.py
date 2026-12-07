@@ -92,6 +92,8 @@ EXPERIENCES_AUDIT = {
 # Les règles de décision ont été fixées AVANT de lancer ces essais.
 EXPERIENCES_EXAMEN = {
     "examen_references": "IA de volatilité contre EWMA, GARCH(1,1) et HAR, perte QLIKE et test de Diebold-Mariano",
+    "examen_mcs": "Toutes les méthodes de volatilité jugées ensemble : ensemble des meilleures (MCS à 90 %) et StepM, "
+                  "niveau (QLIKE) et ordre des titres (IC) ; constat, alerte si l'hybride en sort deux mois de suite (§ 4.57)",
     "examen_calibration": "Niveau de volatilité prévu contre niveau réel (biais), IA et références",
     "examen_crises": "Gain de l'IA par crise (2008, 2011, 2015, 2018, 2020, 2022), VIX, secteur, taille",
     "examen_placebo": "Cible mélangée, facteur aléatoire, fuite volontaire (le test sait-il voir une fuite ?)",
@@ -154,6 +156,7 @@ EXPERIENCES_EUROPE = {
     "examen_marge_eu": "Europe : marge de « Je limite le risque » apprise sur le backtest de la zone euro depuis 2011 "
                        "(survivants seulement ; l'appli prend la plus prudente des marges européenne et américaine)",
     "examen_hybride_eu": "Europe : hybride (ordre de l'IA, niveau HAR) contre HAR et la volatilité 3 mois, mêmes règles (survivants seulement)",
+    "examen_mcs_eu": "Europe : toutes les méthodes de volatilité jugées ensemble, MCS à 90 % et StepM, mêmes règles (§ 4.57, survivants seulement)",
     "examen_ia_contre_har_eu": "Europe : l'IA bat-elle HAR sur l'ordre des titres ? Backtest hybride contre HAR seul depuis 2011 (survivants seulement)",
     "examen_faisceau_eu": "Europe : faisceau des 3 signaux de cours (momentum, tendance, calme), constat affiché, jamais utilisé pour choisir",
     "examen_plafond_secteur_eu": "Europe : plafond de 30 % par secteur, mêmes règles que les États-Unis, décision propre à "
@@ -369,6 +372,17 @@ def _examen_ia_contre_har(ctx: Contexte, nom: str):
                      for pf_ in tous for v in ["hybride", "har"]}
     v = "l'IA reste (hybride)" if c["ia_reste"] else "HAR seul"
     _inserer(cli, lot, nom, v, c, ic=c["gain"], t=c["t"], seuil=c["seuil"], n_essais=5)
+
+
+def _examen_mcs(ctx: Contexte, nom: str):
+    """§ 4.57 : MCS et StepM sur le walk-forward du mois ; l'alerte compare au re-test précédent du même marché."""
+    c = ex.controle_ensemble(ctx.t)
+    c["debut_test"] = str(pd.Timestamp(ctx.t["date"].min()).date())
+    precedent = _dernier(ctx.cli, nom)
+    v = ex.verdict_ensemble(c, precedent["verdict"] if precedent else None)
+    o = c.get("ordre", {})
+    _inserer(ctx.cli, ctx.lot, nom, v, c, ic=o.get("mcs", {}).get("p", {}).get("hybride"),
+             t=o.get("stepm", {}).get("t", {}).get("har"))
 
 
 def _examen_xgb_niveau(ctx: Contexte, nom: str):
@@ -1057,6 +1071,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_faisceau": (_examen_faisceau, False),
     "examen_hybride": (_examen_hybride, True),
     "examen_ia_contre_har": (_examen_ia_contre_har, True),
+    "examen_mcs": (_examen_mcs, True),
     "examen_xgb_niveau": (_examen_xgb_niveau, False),
     "examen_echelle_har": (_examen_echelle_har, False),
     "examen_multi_horizon": (_examen_multi_horizon, False),
@@ -1085,6 +1100,7 @@ EXAMENS_EUROPE = {
     "examen_marge_eu": (_examen_marge, False),
     "examen_hybride_eu": (_examen_hybride, True),
     "examen_ia_contre_har_eu": (_examen_ia_contre_har, True),
+    "examen_mcs_eu": (_examen_mcs, True),
     "examen_faisceau_eu": (_examen_faisceau, False),
     "examen_plafond_secteur_eu": (_examen_plafond_secteur, False),
 }

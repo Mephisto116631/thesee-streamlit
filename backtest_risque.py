@@ -121,6 +121,7 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
     cles_exclus = sorted(exclus) if exclus else []
     for d in dates_rebal:
         membres = data.loc[data["date"] == d, "symbol"].tolist() if composition is not None else list(px_tout.columns)
+        membres = pf.une_ligne_par_societe(membres)          # § 4.56 : une société, une seule ligne
         i = px_tout.index.get_loc(d)
         if i < pf.JOURS_ESTIMATION or i + TENUE >= len(px_tout) or len(membres) < 50:
             continue

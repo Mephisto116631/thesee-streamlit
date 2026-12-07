@@ -376,9 +376,23 @@ def hors_detresse(ok: pd.DataFrame) -> pd.DataFrame:
     return ok[~((z < SEUIL_Z_SCORE) & ~financier)]
 
 
+# § 4.56 : une société, une seule ligne. Catégorie d'actions secondaire -> principale (la plus ancienne dans l'indice,
+# d'après data/sp500_historique.csv) ; les trois dernières paires ne servent qu'au backtest (sociétés sorties ou fusionnées).
+MEME_SOCIETE = {"GOOG": "GOOGL", "FOX": "FOXA", "NWS": "NWSA", "UA": "UAA", "DISCK": "DISCA", "CMCSK": "CMCSA"}
+
+
+def une_ligne_par_societe(symboles, imposes=()) -> list:
+    """Retire la catégorie secondaire d'une société quand sa catégorie principale est aussi présente (§ 4.56).
+    Un titre de `imposes` (inclus par l'utilisateur) est toujours gardé. L'ordre est conservé."""
+    liste = list(symboles)
+    presents, garder = set(liste), set(imposes)
+    return [x for x in liste if not (MEME_SOCIETE.get(x) in presents and x not in garder)]
+
+
 def candidats(market_raw: pd.DataFrame, snapshot: pd.DataFrame, tous: bool = False,
               filtre_indice: str | None = "S&P 500") -> list[str]:
-    """Tous les membres actuels du S&P 500 (hors ETF) avec 3 ans d'historique, hors détresse.
+    """Tous les membres actuels du S&P 500 (hors ETF) avec 3 ans d'historique, hors détresse, une seule catégorie
+    d'actions par société (§ 4.56).
     tous=True : tous les titres suivis (Nasdaq-100 et ETF compris), pour que l'utilisateur puisse en imposer un
     dans l'appli ; le conseil par défaut reste calculé sur le S&P 500 seul (docs/UX_2026-12.md § 11).
     filtre_indice=None (Europe, § 4.40) : tous les titres de l'univers hors ETF."""
@@ -393,7 +407,10 @@ def candidats(market_raw: pd.DataFrame, snapshot: pd.DataFrame, tous: bool = Fal
     px = px.iloc[-(JOURS_ESTIMATION + 1):]
     if len(px) < JOURS // 2:
         return []
-    return sorted(px.dropna(axis=1, thresh=int(len(px) * 0.95)).columns)
+    retenus = sorted(px.dropna(axis=1, thresh=int(len(px) * 0.95)).columns)
+    # § 4.56 : le conseil ne voit qu'une catégorie d'actions par société ; la liste complète (tous=True) les garde toutes,
+    # pour que la catégorie secondaire reste dans les autres titres, que l'utilisateur peut inclure
+    return retenus if tous else une_ligne_par_societe(retenus)
 
 
 def score_momentum(px: pd.DataFrame) -> pd.Series:
