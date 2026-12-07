@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { celluleRetour, celluleReprise, etiquettePatterns, lireCle, phrasePattern, resumePatterns, textePatterns } from "./chutes";
+import { celluleRetour, celluleReprise, celluleReprise21, etiquettePatterns, lireCle, phrasePattern, resumePatterns, textePatterns } from "./chutes";
 
 const sansNb = (t: string) => t.replace(/ /g, " ");
 const bloc = (r5: number, r21: number, retour: number, normal: number, n = 500) =>
-  ({ toutes: { n, "5": { brut_moyen: r5 }, "21": { brut_moyen: r21, retour, chance_normale: normal } } });
+  ({ toutes: { n, "5": { brut_moyen: r5 }, "21": { brut_moyen: r21, brut_median: r21 / 2, retour, chance_normale: normal } } });
 
 describe("patterns après une chute (§ 4.60)", () => {
   it("lit une clé de pattern", () => {
@@ -28,6 +28,7 @@ describe("patterns après une chute (§ 4.60)", () => {
     expect(sansNb(r.lignes[1].label)).toBe("≥ 10 % en 1 séance");
     expect(sansNb(celluleReprise(r.lignes[1].r5))).toBe("+0,8 %");
     expect(sansNb(celluleRetour(r.lignes[1]))).toBe("38 % (30 %)");
+    expect(sansNb(celluleReprise21(r.lignes[1]))).toBe("+1,5 % (+0,8 %)");
     expect(sansNb(celluleRetour(r.lignes[0]))).toBe("— (—)");
     const t = sansNb(textePatterns(r));
     expect(t).toContain("aucun pattern confirmé (1 repéré avant 2016, pas reproduit ensuite ou plus petit que les frais)");

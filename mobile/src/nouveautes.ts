@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 24, date: "2026-12-07", titre: "Après une chute : pas de pattern fiable", marche: "us", lien: "#/risque/ia",
+    texte: "54 patterns testés depuis 2006 : chute de 5 à 15 % en 1 à 10 jours, puis les jours suivants. Aucun ne se répète de façon "
+      + "fiable après 2016. Le tableau donne la reprise moyenne et la part des actions revenues à leur cours d'avant en un mois." },
   { n: 23, date: "2026-12-07", titre: "Seuils par horizon : des repères", marche: "us", lien: "#/risque/ia",
     texte: "Sur 100 000 achats au hasard depuis 2006 : combien de temps une action reste sous son prix d'achat, de 1 mois à 1 an, "
       + "selon son risque. Vendre quand ce seuil est tenu 10 jours n'a pas aidé : les actions vendues sont surtout remontées "

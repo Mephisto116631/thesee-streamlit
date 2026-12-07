@@ -25,7 +25,9 @@ export function phrasePattern(k: string, sens: string, ecart: number | null | un
   return `après une chute de ${c.x}${NB}% en ${seance(c.n)} ${nature}${NB}: ${quoi} de ${signe(ecart)} sur ${seance(c.h)}, au-delà du marché`;
 }
 
-export interface LigneReprise { label: string; n: number; r5: number | null; r21: number | null; retour21: number | null; normal21: number | null }
+export interface LigneReprise {
+  label: string; n: number; r5: number | null; r21: number | null; med21: number | null; retour21: number | null; normal21: number | null;
+}
 export interface ResumePatterns {
   confirmes: string[];
   candidats: number;
@@ -43,7 +45,7 @@ export function resumePatterns(d: any): ResumePatterns {
       const t = d?.reprises?.[`chute${x}_${n}j_propre`]?.toutes;
       lignes.push({
         label: `≥${NB}${x}${NB}% en ${n}${NB}séance${n > 1 ? "s" : ""}`, n: t?.n ?? 0,
-        r5: t?.["5"]?.brut_moyen ?? null, r21: t?.["21"]?.brut_moyen ?? null,
+        r5: t?.["5"]?.brut_moyen ?? null, r21: t?.["21"]?.brut_moyen ?? null, med21: t?.["21"]?.brut_median ?? null,
         retour21: t?.["21"]?.retour ?? null, normal21: t?.["21"]?.chance_normale ?? null,
       });
     }
@@ -72,3 +74,5 @@ export function textePatterns(r: ResumePatterns): string {
 
 export const celluleRetour = (l: LigneReprise): string => `${part(l.retour21)} (${part(l.normal21)})`;
 export const celluleReprise = (x: number | null): string => signe(x);
+/** « +2,3 % (+1,2 %) » : moyenne, et entre parenthèses la médiane, plus basse quand quelques gros rebonds tirent la moyenne. */
+export const celluleReprise21 = (l: LigneReprise): string => `${signe(l.r21)} (${signe(l.med21)})`;

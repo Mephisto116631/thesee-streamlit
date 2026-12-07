@@ -3760,5 +3760,75 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
 - **Bilan des deux essais (§§ 45 et 46)** :
   - sur ces données, aucune règle de vente sous un seuil ne bat le fait de garder moins d'actions, à aucun horizon de 1 mois à 1 an ;
   - le seul pattern visible après une baisse prolongée va dans le sens du **rebond**.
-- **Suite possible** : un essai dédié aux patterns à court terme (§ 4.60), dont la liste sera fixée avec l'utilisateur avant de
-  regarder les données.
+- **Suite** : un essai dédié aux patterns à court terme (§ 4.60), dont la liste a été fixée avec l'utilisateur avant de regarder les
+  données. Son résultat est au § 47.
+
+## 47. Résultat des patterns à court terme après une chute (§ 4.60 ; lot du 07/12/2026 22:03 UTC, run n° 47927184538, PR #95)
+
+### 47.1 Décision : aucun pattern exploitable
+- **Verdict** : « aucun pattern exploitable : rien de net avant 2016 ».
+- **Données** : 129 592 chutes, dont 50 654 en découverte (fenêtre finie avant 2016) et 78 405 en confirmation (depuis 2016).
+  329 ont été écartées par le filtre de qualité.
+- **Patterns testables** : 39 sur 54 en découverte. Les chutes « de marché » de 10 et 15 % n'ont que 1 à 21 mois avec événement,
+  sous le minimum de 30.
+- **Le plus net en découverte** : après une chute d'au moins 10 % en 1 séance propre à l'action, +3,22 points sur 10 séances au-delà
+  de β × marché (110 mois, t = 4,11, p = 0,0026).
+  - Le seuil de Holm pour 54 essais est 0,05 / 54 = 0,00093 : **aucun candidat**.
+- **Constat, ces « presque » après 2016** : ils ont disparu. Même retenus, ils auraient échoué à la confirmation.
+
+| Chute propre à l'action, mesure | 2006-2015 : écart (t) | 2016-2026 : écart (t) |
+|---|---|---|
+| ≥ 10 % en 1 séance, 10 séances | +3,22 points (4,11) | −0,33 point (−0,93) |
+| ≥ 15 % en 1 séance, 5 séances | +3,27 points (4,12) | −0,43 point (−0,66) |
+| ≥ 10 % en 1 séance, 21 séances | +2,41 points (3,55) | +0,02 point (0,05) |
+| ≥ 10 % en 5 séances, 10 séances | +0,80 point (2,83) | +0,15 point (0,67) |
+
+### 47.2 Reprise moyenne et rebond en y jours (amendement ; depuis la clôture du jour de la chute ; 2006-2026)
+
+| Chute propre à l'action | Chutes | Reprise en 5 séances | En 21 séances (dont marché / propre) | Médiane en 21 séances | Revenue en 21 séances (normal) | Délai médian du retour |
+|---|---|---|---|---|---|---|
+| ≥ 5 % en 1 séance | 10 987 | +0,34 % | +1,84 % (+1,49 / +0,35) | +1,21 % | 43 % (36 %) | 8 séances |
+| ≥ 10 % en 1 séance | 2 420 | +0,32 % | +2,34 % (+0,97 / +1,37) | +1,19 % | 27 % (15 %) | 8 séances |
+| ≥ 15 % en 1 séance | 829 | +2,90 % | +4,87 % (+1,57 / +3,30) | +1,54 % | 27 % (8 %) | 6 séances |
+| ≥ 5 % en 5 séances | 21 640 | +0,52 % | +1,18 % (+1,03 / +0,15) | +0,90 % | 39 % (36 %) | 9 séances |
+| ≥ 10 % en 5 séances | 7 919 | +1,18 % | +2,64 % (+1,95 / +0,69) | +1,83 % | 27 % (15 %) | 10 séances |
+| ≥ 15 % en 5 séances | 2 674 | +1,71 % | +3,57 % (+1,88 / +1,69) | +2,30 % | 21 % (7 %) | 10 séances |
+
+- **La moyenne trompe** : la médiane est nettement plus basse quand la chute est forte. Après au moins 15 % en 1 séance, la moyenne
+  est de +4,87 % et la médiane de +1,54 % : quelques gros rebonds tirent la moyenne.
+- **La plupart ne reviennent pas en un mois** : dès 10 % de chute, plus de 7 actions sur 10 n'ont pas retrouvé leur cours d'avant
+  21 séances plus tard. Celles qui y arrivent le font en 6 à 10 séances (médiane).
+- **Plus souvent que la chance normale**, mais l'écart s'explique au moins en partie par le risque :
+  - après une chute, l'action bouge plus fort dans les deux sens, alors que la chance normale est mesurée à des dates ordinaires ;
+  - le test de direction (au-delà du marché, à partir du lendemain, § 47.1) ne trouve rien de fiable.
+- **Les rebonds ont rétréci après 2016** :
+  - après au moins 15 % en 1 séance, reprise en 21 séances de +7,41 % avant 2016 et de +2,51 % depuis ;
+  - retour au cours d'avant dans 42 % des cas avant 2016, contre 13 % depuis.
+  - Après au moins 10 % en 1 séance : +2,83 % puis +1,98 %, retour dans 36 % puis 21 % des cas.
+- **Le premier jour n'est pas exploitable** : la reprise mesurée depuis la clôture de la chute comprend le lendemain, qu'un achat
+  décidé à la clôture ne capte pas (le test du § 47.1 part du lendemain).
+
+### 47.3 Chutes de tout le marché
+- **L'action suit le marché.** Après une chute d'au moins 10 % en 1 séance de marché (692 chutes, quelques jours de krach) :
+  −0,57 % en 5 séances, puis +3,84 % en 21 séances, dont +4,91 % du marché et −1,07 % propre à l'action.
+- **Le S&P 500 après ses propres chutes** (constat ; trop peu d'épisodes pour conclure) :
+
+| Chute du S&P 500 | Épisodes | 5 séances après | 21 séances après | En hausse après 21 séances |
+|---|---|---|---|---|
+| ≥ 5 % en 1 séance | 7 | +0,51 % | +0,22 % | 57 % |
+| ≥ 5 % en 5 séances | 32 | +1,13 % | +0,93 % | 59 % |
+| ≥ 5 % en 10 séances | 46 | +0,37 % | +1,36 % | 63 % |
+| ≥ 10 % en 5 séances | 7 | +2,73 % | +0,99 % | 57 % |
+| ≥ 10 % en 10 séances | 11 | −0,46 % | +2,12 % | 64 % |
+| ≥ 15 % en 10 séances | 4 | +3,34 % | +6,04 % | 75 % |
+
+  - Une seule chute d'au moins 10 % en 1 séance : le 16/03/2020, suivie de +16,5 % en 21 séances.
+
+### 47.4 Ce qui change
+- **Rien dans le conseil.**
+- Le résultat est affiché dans Risque › Modèles IA › Examen approfondi (UX § 27, médiane ajoutée), avec une entrée dans
+  « Nouveautés ».
+- **Bilan des trois essais (§§ 45, 46, 47)** :
+  - sur 2006-2026, ni stop-loss, ni seuil par horizon, ni pattern après une chute ne donne une règle fiable ;
+  - après une chute, le comportement moyen est un rebond modeste, surtout porté par le marché, plus faible depuis 2016 et trop
+    incertain pour être exploité une fois les frais payés.
