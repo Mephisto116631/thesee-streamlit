@@ -403,6 +403,27 @@ COLONNES_MEDIANES_SEC = {"per": "per", "cours_vc": "cours_vc", "roe_sec": "roe_s
                          "part_encaissee": "part_encaissee"}
 
 
+MEMBRES_MIN_CAPI = 0.90      # § 4.55 : part minimale des membres du S&P 500 avec une capitalisation pour publier le repère
+
+
+def poids_secteurs_indice(prix: pd.Series, n_actions: pd.Series, snap: pd.DataFrame) -> tuple[dict, float]:
+    """§ 4.55 : poids estimé de chaque secteur dans le S&P 500 = somme des capitalisations (cours × nombre d'actions SEC)
+    du secteur ÷ somme totale. Une société cotée sous deux symboles (même secteur, même nombre d'actions) compte une fois.
+    Retourne ({secteur: poids}, part des membres avec une capitalisation) ; {} si cette part est sous MEMBRES_MIN_CAPI."""
+    membres = snap[(snap["indice"].astype(str).str.contains("S&P 500", regex=False)) & ~snap["is_etf"].astype(bool)]
+    if membres.empty:
+        return {}, 0.0
+    d = membres[["symbol", "secteur"]].assign(prix=membres["symbol"].map(prix).astype(float),
+                                              n=membres["symbol"].map(n_actions).astype(float))
+    d = d[(d["prix"] > 0) & (d["n"] > 0) & d["secteur"].notna()]
+    couverture = len(d) / len(membres)
+    if couverture < MEMBRES_MIN_CAPI:
+        return {}, couverture
+    d = d.assign(n=d["n"].round()).groupby(["secteur", "n"], as_index=False)["prix"].mean()   # GOOGL et GOOG : une fois
+    capi = (d["prix"] * d["n"]).groupby(d["secteur"]).sum()
+    return {str(k): float(v) for k, v in (capi / capi.sum()).items()}, couverture
+
+
 def medianes_valorisation(valo: pd.DataFrame, snap: pd.DataFrame) -> pd.DataFrame:
     """Médiane par secteur des ratios SEC (PER et cours / valeur comptable au cours du jour)."""
     v = valo.merge(snap[~snap["is_etf"]][["symbol", "secteur", "close"]], on="symbol")
@@ -468,7 +489,16 @@ def publier_valorisation_sec(snap: pd.DataFrame, force: bool = False) -> int:
     comparer_z_alpha_vantage(cli, z)
     lignes = lignes.merge(z, on="symbol", how="left")
     db.upsert_rows("titres_snapshot", _records(lignes), on_conflict="symbol")
-    db.upsert_rows("sector_medians", _records(medianes_valorisation(valo, snap)), on_conflict="secteur")
+    med = medianes_valorisation(valo, snap)
+    # § 4.55 : poids estimé de chaque secteur dans le S&P 500 (repère de concentration du portefeuille)
+    poids, couv = poids_secteurs_indice(snap.set_index("symbol")["close"], fsec.nombre_actions(faits, splits), snap)
+    med["poids_indice"] = med["secteur"].map(poids) if poids else None
+    if poids:
+        print(f"[PUBLISH][SEC] Poids des secteurs dans le S&P 500 (≈, {couv:.0%} des membres) : "
+              + " ; ".join(f"{k} {v:.1%}" for k, v in sorted(poids.items(), key=lambda x: -x[1])))
+    else:
+        print(f"[PUBLISH][SEC] Poids des secteurs non publiés : {couv:.0%} des membres avec une capitalisation (< 90 %)")
+    db.upsert_rows("sector_medians", _records(med), on_conflict="secteur")
     print(f"[PUBLISH] Valorisation SEC : {valo['bpa_sec'].notna().sum()} PER, "
           f"{valo['roe_sec'].notna().sum()} ROE, {lignes['z_score'].notna().sum()} Z-Scores sur {len(valo)} entreprises")
     return len(valo)

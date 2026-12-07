@@ -506,3 +506,9 @@ grant select on derniers_essais to anon, authenticated;
 -- (FRED ne sert que ~3 ans des séries ICE BofA ; l'appli écrivait « 10 ans »). Ligne id 2 : High Yield de la zone euro.
 -- ==============================================================================
 alter table market_overview add column if not exists credit_depuis date;
+
+-- ==============================================================================
+-- V21 — Concentration (docs/METHODE.md § 4.55) : poids estimé de chaque secteur dans le S&P 500 (capitalisations SEC),
+-- repère de la ligne « Concentration » du portefeuille. Vide en Europe (capitalisations inconnues).
+-- ==============================================================================
+alter table sector_medians add column if not exists poids_indice double precision;

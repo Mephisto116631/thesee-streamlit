@@ -38,6 +38,7 @@ export interface SectorMedian {
   volatility: number | null; roe: number | null; margin: number | null; ev_ebitda: number | null; debt_eq: number | null;
   per?: number | null; cours_vc?: number | null; roe_sec?: number | null; rentabilite_brute?: number | null;
   endettement?: number | null; part_encaissee?: number | null;
+  poids_indice?: number | null;   // poids estimé du secteur dans le S&P 500 (METHODE § 4.55)
 }
 export interface Experience {
   id: number; lot: string; nom: string; horizon: string; description: string | null;
