@@ -260,7 +260,8 @@ export function Settings() {
             {([6, 12] as const).map((r) => <button class={(p.rythmeRevision ?? 6) === r ? "on" : ""}
               onClick={() => { ecrireParametres({ rythmeRevision: r }); if (lireRappels()) programmerRappels(true, r); }}>{r === 6 ? "Tous les 6 mois" : "Tous les ans"}</button>)}
           </div>
-          <small>Le portefeuille conseillé ne change qu'à ces dates (janvier, et juillet si 6 mois). Suivre chaque mois la
+          <small>Le portefeuille conseillé ne change qu'à ces dates (janvier, et juillet si 6 mois). Une liste qui a moins de 3 mois à
+            l'une de ces dates est gardée jusqu'à la suivante. Suivre chaque mois la
             recommandation du jour coûtait environ 180 ordres par an, soit 3 à 5 points de rendement en frais (backtest 2006-2026).</small>
           <AideFiscaleRevision />
         </div>

@@ -19,6 +19,10 @@ describe("rappels de révision", () => {
     expect(r.length).toBe(1);
     expect(r[0].at.getDate()).toBe(1);
   });
+  it("§ 4.51 : la dernière liste connue de décembre reporte le rappel à juillet", () => {
+    const r = rappelsAVenir(6, new Date(2026, 11, 7), "2026-12-03");
+    expect(r.map((x) => [x.at.getFullYear(), x.at.getMonth(), x.at.getDate()])).toEqual([[2027, 5, 28], [2027, 6, 1]]);
+  });
   it("hors APK : indisponible, rien n'est programmé", async () => {
     expect(await programmerRappels(true, 6)).toBe("indisponibles");
   });

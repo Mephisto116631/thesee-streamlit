@@ -3,7 +3,8 @@
 // Reprogrammés à chaque ouverture de l'appli et à chaque changement de réglage.
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
-import { prochaineRevision } from "./revision";
+import { CACHE_PREFIX } from "./api";
+import { prochaineRevision, type Revision } from "./revision";
 
 const KEY = "thesee:rappels:v1";
 export const IDS = { veille: 7101, jour: 7102 };
@@ -19,9 +20,23 @@ function ecrireRappels(v: boolean) {
 
 export interface Rappel { id: number; at: Date; title: string; body: string }
 
+/** Date de la liste en vigueur, lue dans le cache de l'appli (§ 4.51). Les rappels sont communs aux deux marchés : on
+ *  prend la plus ancienne des dernières listes connues, dont la révision arrive la première. */
+export function derniereRevisionConnue(): string | null {
+  const dates: string[] = [];
+  for (const cle of ["revisions", "revisions:eu"]) {
+    try {
+      const c = JSON.parse(localStorage.getItem(CACHE_PREFIX + cle) ?? "null") as { data?: Revision[] } | null;
+      const d = (c?.data ?? []).map((r) => r.date).sort().pop();
+      if (d) dates.push(d);
+    } catch { /* cache illisible : calendrier seul */ }
+  }
+  return dates.sort()[0] ?? null;
+}
+
 /** Rappels à venir pour le rythme choisi (jamais une date passée). Heure locale du téléphone. */
-export function rappelsAVenir(rythme: 6 | 12, maintenant = new Date()): Rappel[] {
-  const r = prochaineRevision(rythme, maintenant);
+export function rappelsAVenir(rythme: 6 | 12, maintenant = new Date(), derniere: string | null = derniereRevisionConnue()): Rappel[] {
+  const r = prochaineRevision(rythme, maintenant, derniere);
   const jour = new Date(r.getUTCFullYear(), r.getUTCMonth(), r.getUTCDate(), 9, 0, 0);
   const veille = new Date(jour.getTime() - JOURS_AVANT * 864e5);
   const quand = jour.toLocaleDateString("fr-FR", { day: "numeric", month: "long" });

@@ -438,15 +438,30 @@ def semestre(d) -> tuple[int, int]:
     return d.year, (d.month - 1) // 6
 
 
+def semestre_couvert(d) -> tuple[int, int]:
+    """METHODE § 4.51 : une liste figée dans les 3 mois avant un changement de semestre vaut aussi pour le suivant.
+    Le semestre couvert par une liste datée d est celui de d + 3 mois."""
+    return semestre(pd.Timestamp(d) + pd.DateOffset(months=3))
+
+
+def revision_due(date_derniere, date_marche) -> bool:
+    """Une nouvelle liste n'est figée qu'au premier passage d'un semestre postérieur à celui que couvre la dernière."""
+    return date_derniere is None or semestre(date_marche) > semestre_couvert(date_derniere)
+
+
 def enregistrer_revision(reco: dict, date_marche, table: str = "revisions_portefeuille") -> bool:
     """Fige l'univers du portefeuille une fois par semestre (janvier, juillet) : l'appli ne change le
-    portefeuille conseillé qu'à ces révisions (docs/METHODE.md § 4.9). Retourne True si une révision est écrite."""
+    portefeuille conseillé qu'à ces révisions (docs/METHODE.md § 4.9). Une liste de moins de 3 mois au changement de
+    semestre est gardée (§ 4.51). Retourne True si une révision est écrite."""
     u = reco.get("univers_facteurs")
     if not u:
         return False
     cli = db.get_client()
     der = cli.table(table).select("date").order("date", desc=True).limit(1).execute().data
-    if der and semestre(der[0]["date"]) == semestre(date_marche):
+    if der and not revision_due(der[0]["date"], date_marche):
+        if semestre(der[0]["date"]) != semestre(date_marche):
+            print(f"[PUBLISH] Pas de révision ce semestre ({table}) : la liste du {der[0]['date']}, de moins de 3 mois "
+                  f"au changement de semestre, le couvre aussi (§ 4.51)")
         return False
     db.upsert_rows(table, [_clean({
         "date": pd.Timestamp(date_marche).date().isoformat(), "univers_facteurs": u,
@@ -456,14 +471,14 @@ def enregistrer_revision(reco: dict, date_marche, table: str = "revisions_portef
 
 
 def completer_revision_vol(vol_publiee: pd.Series | None, date_marche, table: str = "revisions_portefeuille") -> bool:
-    """§ 4.49, amendement du 06/12/2026 : la révision du semestre en cours qui n'a AUCUNE prévision reçoit une seule fois la
+    """§ 4.49, amendement du 06/12/2026 : la liste en vigueur (§ 4.51) qui n'a AUCUNE prévision reçoit une seule fois la
     prévision publiée (univers et titres) ; elle reste ensuite figée jusqu'à la révision suivante. Une révision qui a déjà
     une prévision n'est jamais modifiée. Retourne True si la révision a été complétée."""
     if vol_publiee is None or vol_publiee.dropna().empty:
         return False
     cli = db.get_client()
     der = cli.table(table).select("date,univers_facteurs,titres").order("date", desc=True).limit(1).execute().data
-    if not der or semestre(der[0]["date"]) != semestre(date_marche):
+    if not der or revision_due(der[0]["date"], date_marche):   # pas de liste en vigueur (§ 4.51)
         return False
     rev = der[0]
     u = rev.get("univers_facteurs") or {}
