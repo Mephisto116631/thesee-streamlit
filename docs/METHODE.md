@@ -2244,7 +2244,8 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
     la date.
   - Gain d'une fenêtre avec un seuil θ : si le cours touche −θ, sortie à la clôture du jour suivant ; sinon, fin de la fenêtre.
   - Grille : 10, 15, 20, 25, 30, 40 et 50 %, ou aucun stop.
-  - **Apprentissage** sur 2006-2015, de trois façons :
+  - **Apprentissage** sur 2006-2015 (« meilleur » = gain moyen par fenêtre le plus haut ; une action doit avoir au moins 6 fenêtres
+    sur la période, sinon elle reçoit le seuil commun), de trois façons :
     1. le meilleur seuil **pour chaque action** ;
     2. le meilleur seuil **commun** à toutes ;
     3. le meilleur multiple k de la volatilité de chaque action (k parmi 0,5 ; 1 ; 1,5 ; 2 ; 3), c'est-à-dire le seuil « régressé » sur
