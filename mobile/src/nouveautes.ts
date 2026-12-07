@@ -13,6 +13,10 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 23, date: "2026-12-07", titre: "Seuils par horizon : des repères", marche: "us", lien: "#/risque/ia",
+    texte: "Sur 100 000 achats au hasard depuis 2006 : combien de temps une action reste sous son prix d'achat, de 1 mois à 1 an, "
+      + "selon son risque. Vendre quand ce seuil est tenu 10 jours n'a pas aidé : les actions vendues sont surtout remontées "
+      + "ensuite. Les seuils servent de repères." },
   { n: 22, date: "2026-12-07", titre: "Stop-loss testé : non retenu", marche: "us", lien: "#/risque/ia",
     texte: "Vendre une action, ou tout le portefeuille, sous un seuil a été testé depuis 2006 (6 règles). Utile en 2008, coûteux "
       + "ensuite : mettre un peu moins en actions protège autant et rapporte plus. Un seuil appris pour chaque action ne s'est pas "
