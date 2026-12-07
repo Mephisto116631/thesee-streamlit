@@ -2057,6 +2057,48 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Contrôle à la mise en ligne** : au premier passage, les poids sont écrits dans le journal et relus, avec les plus grosses
   capitalisations. Une invraisemblance, par exemple une société comptée deux fois, est corrigée avant que le repère soit gardé.
 
+### 4.56 Une société, une seule ligne (règle écrite le 07/12/2026, AVANT le code ; accord de l'utilisateur le même jour ; règle de construction, aucun essai)
+- **Constat** (§ 4.55) : le portefeuille américain du jour détient GOOG (13,0 %) et GOOGL (12,8 %), soit **25,8 % d'Alphabet**.
+  - Le plafond de 20 % par ligne vise à limiter le poids d'**une société**. Deux catégories d'actions de la même société le contournent.
+  - Leurs cours évoluent presque ensemble. Les détenir toutes deux n'apporte aucune diversification : seulement deux ordres au lieu d'un,
+    et une société qui pèse plus que la limite.
+- **Décision de l'utilisateur** (07/12/2026) : corriger tout de suite, sans attendre la révision de juillet 2027.
+- **Règle** : quand deux catégories d'actions d'une même société sont candidates le même jour, **seule la catégorie principale** entre
+  dans le calcul du conseil.
+  - La catégorie secondaire va dans les « autres titres » (comme les titres hors S&P 500, § 4.39) : on peut toujours l'inclure soi-même.
+    Un titre inclus par l'utilisateur est toujours gardé.
+  - **Catégorie principale** : la plus ancienne dans l'indice, d'après le fichier de composition (`data/sp500_historique.csv`).
+    Le critère est fixé à l'avance et ne dépend ni des cours ni des résultats.
+
+| Société | Principale (dans l'indice depuis) | Secondaire (depuis) |
+|---|---|---|
+| Alphabet | GOOGL (2006) | GOOG (2014) |
+| Fox | FOXA (2004) | FOX (2015) |
+| News Corp | NWSA (2013) | NWS (2015) |
+| Under Armour (historique, sortie en 2022) | UAA (2014) | UA (2016) |
+| Discovery (historique, sortie en 2022) | DISCA (2010) | DISCK (2014) |
+| Comcast (historique, 2015) | CMCSA (1996) | CMCSK (2015) |
+
+  - Europe : aucune société n'a deux catégories dans l'univers de la zone euro (vérifié dans `data/zone_euro.csv`). La règle y est
+    appliquée de la même façon si le cas se présente un jour.
+- **Pourquoi pas un plafond par société dans l'optimisation ?** Le résultat serait presque le même, puisque les deux cours sont presque
+  identiques. Mais ce serait une contrainte de plus, et toujours deux ordres à passer. Une ligne par société est plus simple à lire et
+  à acheter.
+- **Où la règle s'applique** :
+  1. **Serveur**, `portefeuille.candidats` : la catégorie secondaire est retirée des candidats quand la principale y est. Elle reste dans
+     la liste complète (`tous=True`), donc dans le bloc des autres titres.
+  2. **Appli**, calcul fait sur le téléphone : la même règle, **y compris sur la liste figée du 19/11/2026**, sans nouvelle révision.
+     - Tant que l'utilisateur ne l'a pas incluse, la catégorie secondaire est retirée du calcul, comme un titre hors S&P 500 non inclus.
+     - Son poids se répartit selon l'optimisation habituelle. GOOGL reste limitée à 20 %.
+  3. **Laboratoire**, `backtest_risque.backtest` : la même règle sur les membres de chaque date de révision.
+     - Les résultats déjà écrits ne sont pas re-jugés (non-rétroactivité, § 4.12).
+     - Le prochain re-test l'applique, et l'écart avec le mois précédent est rapporté comme un constat.
+- **Si GOOG est déjà détenue** : l'écran des positions la montre hors du conseil, comme tout titre sorti de la liste. « Vendre et
+  acheter » propose de la remplacer ; « Sans rien vendre » la garde telle quelle (§ 4.45 : sur le compte-titres, vendre peut coûter
+  l'impôt des plus-values).
+- **Contrôle à la mise en ligne** : calcul du conseil du jour avant et après la règle. Vérifier qu'Alphabet passe sous 20 %, que GOOG
+  apparaît dans les autres titres et que les autres lignes bougent peu.
+
 ### 4.57 Toutes les méthodes jugées ensemble : StepM et MCS (protocole écrit le 07/12/2026, AVANT tout code et tout résultat ; § 4.12, règle 5)
 - **Origine** : la règle 5 du § 4.12 était restée « à faire » (point 5 du plan d'amélioration du 07/12/2026). Le point 6 du même plan, le test
   multi-horizon (règle 9), avait en fait déjà été mené (§ 4.13, résultat § 10) : seul l'état du tableau était resté faux, il est corrigé.
