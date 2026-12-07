@@ -2348,6 +2348,83 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - stop « titre_tenu » dans `backtest_reel` ;
   - examen `examen_seuils_horizon`, lancé à la main.
 
+
+### 4.60 Patterns à court terme après une chute (protocole écrit le 07/12/2026, AVANT tout code et tout résultat ; demande de l'utilisateur)
+- **Origine** : l'utilisateur pense qu'à court terme on doit pouvoir repérer des patterns. Il a validé la liste proposée (« vas-y »),
+  qui est fixée ici.
+  - Les figures de graphique, le comportement autour des résultats trimestriels et les hausses n'en font pas partie. Chacun
+    demanderait son propre protocole.
+- **Question** : après une forte chute d'une action, son rendement des jours suivants s'écarte-t-il de façon prévisible de ce
+  qu'expliquent le marché et son bêta ? On cherche un rebond ou une poursuite de la baisse. L'écart doit être :
+  - **assez net** pour ne pas venir du nombre de patterns essayés ;
+  - **reproduit** sur des années jamais vues ;
+  - **plus grand que les frais** d'un aller-retour.
+- **Déjà mesuré** :
+  - le modèle de classement à 1 mois (14 indicateurs, dont la performance du dernier mois et le RSI) n'a pas d'avantage
+    (§ 4.2 et suivants, verdict « aucun » au 07/12/2026) ;
+  - le § 46 montre un rebond après 10 séances passées sous un seuil.
+  - Cet essai vise des **événements rares**, qu'une moyenne sur toutes les actions peut noyer.
+- **Données** :
+  - membres du S&P 500 à chaque date (§ 4.22), une ligne par société (§ 4.56) ;
+  - cours dividendes compris, de 2006 à la dernière date ;
+  - indice : SPY, dividendes compris.
+  - **Filtre de qualité, fixé ici** : un événement dont la fenêtre contient un mouvement d'un jour de −45 % ou moins, ou de +80 % ou
+    plus, est écarté comme erreur de cours possible. Le nombre d'événements écartés est publié.
+- **Événements** (famille fixée, rien n'y sera ajouté après coup) :
+  - **chute** : l'action perd au moins X % en N séances, de clôture à clôture, avec X = 5, 10 ou 15 % et N = 1, 5 ou 10 séances.
+    Cela donne 9 types.
+  - **nature** : « de marché » si le S&P 500 a perdu au moins la moitié de X sur les mêmes séances, sinon « propre à l'action ».
+  - L'événement est le **premier jour** où la condition est remplie. La même action ne compte de nouveau pour le même type qu'une
+    fois la fenêtre de mesure précédente finie (22 séances), pour ne pas compter dix fois la même chute.
+- **Mesure** :
+  - **achat** à la clôture du **lendemain** de l'événement (on ne peut agir qu'après avoir vu la chute) ;
+  - **horizons** de 5, 10 et 21 séances ;
+  - **rendement anormal** : rendement de l'action moins β fois celui du S&P 500. Le β est mesuré sur l'année précédant
+    l'événement (au moins 120 séances) et borné entre 0 et 3.
+  - **Famille** : 9 types × 2 natures × 3 horizons = **54 patterns**.
+- **Statistique** :
+  - moyenne par **mois civil** des rendements anormaux des événements du mois, puis t EWC sur cette série (§ 4.12, règle 3).
+    Un krach qui déclenche des centaines d'événements ne compte ainsi que pour son mois ;
+  - un pattern a besoin d'au moins 30 mois avec événement sur une période pour être testé.
+- **Découverte puis confirmation** :
+  1. **Découverte**, sur les événements dont la fenêtre finit avant le 01/01/2016 : test bilatéral, Holm à 5 % sur les
+     54 patterns. Les patterns retenus sont les **candidats**, avec leur sens (rebond ou poursuite).
+  2. **Confirmation**, sur les événements à partir du 01/01/2016 : test unilatéral dans le sens découvert, Holm à 5 % sur les seuls
+     candidats.
+  3. **Frais** : l'écart moyen confirmé doit valoir au moins **0,5 point** sur l'horizon. Un aller-retour coûte environ 0,2 %
+     d'écart achat-vente, plus 2 ordres de 1 € sur une ligne d'environ 1 000 €.
+  - Un pattern qui passe les trois étapes est **confirmé**.
+- **Usage** :
+  - un pattern confirmé devient un **repère** dans l'examen approfondi, jamais un ordre automatique ;
+  - l'afficher ailleurs (fiche d'une action, Portefeuille) fera d'abord l'objet de questions à l'utilisateur ;
+  - sans pattern confirmé : « aucun pattern exploitable », et les constats sont publiés.
+- **Constats** (pas des conditions) :
+  - pour chaque pattern et chaque période : nombre d'événements et de mois, écart moyen anormal, part des événements où l'action
+    fait mieux que β × marché, rendement brut moyen ;
+  - pour les candidats : le sens dans chaque classe de risque (calme, moyenne, agitée, § 4.59) sur la période de confirmation.
+- **Lecture écrite à l'avance** : la littérature trouve plutôt un **léger rebond** à court terme (Jegadeesh 1990). Il est plus faible
+  sur les grandes valeurs et souvent mangé par les frais. Un résultat « aucun pattern exploitable » serait donc attendu, pas une
+  surprise.
+- **Essais comptés** : 54.
+- **Amendement du 07/12/2026, écrit avant tout résultat : la question précisée par l'utilisateur.**
+  - Sa demande : « identifier un pattern du type : après une baisse de x, rebond en y jours ; reprise moyenne après une baisse
+    seuil de z % ».
+  - La famille et la décision ci-dessus ne changent pas : le test du pattern reste l'écart anormal mesuré à partir du lendemain.
+  - On ajoute des **constats**, mesurés depuis la **clôture du jour de la chute** (ce que vit celui qui détient l'action) :
+    1. **Reprise moyenne** en y = 5, 10 et 21 séances : rendement brut moyen et médian, décomposé en part du marché (β × S&P 500)
+       et part propre à l'action.
+    2. **Rebond en y jours** : part des chutes dont le cours retrouve son niveau d'avant la chute en 5, 10 et 21 séances, délai
+       médian de ce retour, et part de la chute reprise (médiane).
+    3. **Chance normale** : pour la même action, 3 jours tirés au hasard (graine 0), avec la part des cas où elle monte d'autant en
+       y séances. « D'autant », c'est la hausse qu'il faudrait pour effacer la chute. Un rebond n'est un pattern que s'il dépasse
+       nettement cette chance normale.
+    4. **Reprise de l'indice** après ses propres chutes (S&P 500, mêmes seuils), comparée aux liquidités. Il y a peu d'épisodes :
+       c'est un constat seulement.
+  - Ces constats sont donnés sur 2006-2026, puis sur chaque moitié, par type de chute, nature et classe de risque.
+- **Mise en œuvre** :
+  - module `patterns.py` : `preparer`, `evenements`, `tester_cellules`, `decision_patterns`, `reprises`, `reprise_indice` ;
+  - examen `examen_patterns_court_terme`, lancé à la main.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
