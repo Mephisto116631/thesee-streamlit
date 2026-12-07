@@ -147,3 +147,19 @@ describe("essais du marché affiché", async () => {
     expect(M.cleMarche("experiences", "eu")).not.toBe(M.cleMarche("experiences", "us"));
   });
 });
+
+describe("reperesRatios (UX § 23)", () => {
+  it("repères de l'indice dans les mêmes hypothèses", () => {
+    const r = M.reperesRatios(0.042, 0.05, 0.18);
+    expect(r.sharpe).toBeCloseTo(0.05 / 0.18, 12);
+    expect(r.parRisque).toBeCloseTo(0.092 / 0.18, 12);
+  });
+  it("la couleur ne dépend plus du niveau des taux : les deux portefeuilles du 07/12 battent leur indice", () => {
+    // États-Unis : Sharpe 0,39 avec un taux de 4,2 % ; Europe : 0,59 avec 2 % (risque de l'indice européen ≈ 20 %)
+    expect(0.39).toBeGreaterThanOrEqual(M.reperesRatios(0.042, 0.05, 0.18).sharpe);
+    expect(0.59).toBeGreaterThanOrEqual(M.reperesRatios(0.02, 0.05, 0.2).sharpe);
+  });
+  it("risque d'indice inconnu : jamais vert", () => {
+    expect(M.reperesRatios(0.02, 0.05, 0).sharpe).toBe(Infinity);
+  });
+});

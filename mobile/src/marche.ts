@@ -115,3 +115,10 @@ export const indicesDe = (indice: string | null | undefined): string[] =>
 
 /** Libellé d'un indice dans le filtre : « CAC 40 (France) » en Europe. */
 export const libelleIndice = (indice: string): string => (PAYS_INDICE[indice] ? `${indice} (${PAYS_INDICE[indice]})` : indice);
+
+/** Ratios de l'indice du marché dans les mêmes hypothèses (bêta 1, UX § 23) : repères qui colorent les cases « Ratio de Sharpe »
+ *  (prime ÷ risque de l'indice) et « Rentabilité pour 1 % de risque » ((taux sans risque + prime) ÷ risque de l'indice). */
+export function reperesRatios(tauxSansRisque: number, primeRisque: number, volIndice: number): { sharpe: number; parRisque: number } {
+  if (!(volIndice > 0)) return { sharpe: Infinity, parRisque: Infinity };
+  return { sharpe: primeRisque / volIndice, parRisque: (tauxSansRisque + primeRisque) / volIndice };
+}
