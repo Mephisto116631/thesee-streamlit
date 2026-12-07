@@ -9,6 +9,7 @@ import { lireMarche } from "../marche";
 import { zonesZScore } from "../titres";
 import { fmt } from "../ranges";
 import { desaccords, listeMethodes, tonEnsemble } from "../methodes";
+import { CLASSES_RISQUE, resumeSeuilsHorizon, resumeStopLoss, texteSeuil, texteSeuilsHorizon, texteStopLoss } from "../stops";
 
 export function Risk({ tab, go }: { tab: "credit" | "ia"; go: (h: string) => void }) {
   return (
@@ -227,13 +228,15 @@ function ExamenApprofondi() {
   const par = new Map((r.data ?? []).map((x) => [x.nom, x]));
   if (!par.size) return null;
   // Dernier résultat de chaque examen du marché affiché, avec sa date (METHODE § 44)
-  const ligne = (nom: string, titre: string, ton: (v: string, d: any) => string, detail: (d: any) => any) => {
+  const ligne = (nom: string, titre: string, ton: (v: string, d: any) => string, detail: (d: any) => any,
+                 etiquette?: (v: string, d: any) => string, apres?: (d: any) => any) => {
     const x = par.get(nom);
     if (!x) return null;
     return (
       <li class="ligne-labo">
-        <div class="tete"><b>{titre}</b><span class={`badge ${ton(x.verdict, x.diagnostics)}`}>{x.verdict}</span></div>
+        <div class="tete"><b>{titre}</b><span class={`badge ${ton(x.verdict, x.diagnostics)}`}>{etiquette ? etiquette(x.verdict, x.diagnostics ?? {}) : x.verdict}</span></div>
         <p class="hint" style={{ marginTop: "4px" }}>{detail(x.diagnostics ?? {})} <small class="muted">({dateFr(x.cree_le)})</small></p>
+        {apres?.(x.diagnostics ?? {})}
       </li>
     );
   };
@@ -303,6 +306,16 @@ function ExamenApprofondi() {
             Fourchette « mauvais cas 5 % » touchée {pct(c?.part_sous_mauvais_cas, 0, false)} des fois. Probabilité de sur-ajustement (PBO) :
             {" "}{pct(d.pbo?.pbo, 0, false)}.</>;
         })}
+        {ligne("examen_stop_loss", "Vendre sous un seuil (stop-loss)", (_, d) => (resumeStopLoss(d).retenu ? "good" : "neutral"),
+          (d) => texteStopLoss(resumeStopLoss(d)), (_, d) => (resumeStopLoss(d).retenu ? "option" : "non retenu"))}
+        {ligne("examen_seuils_horizon", "Seuils par horizon (temps sous le prix d'achat)",
+          (_, d) => (resumeSeuilsHorizon(d).option ? "good" : "neutral"), (d) => texteSeuilsHorizon(resumeSeuilsHorizon(d)),
+          (_, d) => (resumeSeuilsHorizon(d).option ? "option" : "repères"), (d) => (
+            <table class="table small">
+              <thead><tr><th>Horizon</th>{CLASSES_RISQUE.map(([, l]) => <th>Action {l}</th>)}</tr></thead>
+              <tbody>{resumeSeuilsHorizon(d).horizons.map((h) => (
+                <tr><td>{h.label}</td>{h.seuils.map((x) => <td>{texteSeuil(x)}</td>)}</tr>))}</tbody>
+            </table>))}
       </ul>
       {eu && <p class="hint">Les autres épreuves (méthodes reconnues, placebo, crises, autre marché, frais réels…) n'ont été faites
         qu'aux États-Unis.</p>}

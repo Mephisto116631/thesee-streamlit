@@ -13,6 +13,10 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 22, date: "2026-12-07", titre: "Stop-loss testé : non retenu", marche: "us", lien: "#/risque/ia",
+    texte: "Vendre une action, ou tout le portefeuille, sous un seuil a été testé depuis 2006 (6 règles). Utile en 2008, coûteux "
+      + "ensuite : mettre un peu moins en actions protège autant et rapporte plus. Un seuil appris pour chaque action ne s'est pas "
+      + "répété après 2016. Détail dans « Examen approfondi »." },
   { n: 21, date: "2026-12-07", titre: "Une société, une seule ligne", marche: "us", lien: "#/portefeuille",
     texte: "Dans les portefeuilles prudents (« Je limite le risque »), Alphabet pouvait être conseillée deux fois (GOOGL et GOOG), "
       + "jusqu'à 28 %, au-dessus de la limite de 20 %. Le conseil ne garde plus qu'une catégorie d'actions par société, dès "

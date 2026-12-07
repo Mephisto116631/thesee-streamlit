@@ -3514,3 +3514,100 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
 - **Par marché** : en Europe, l'onglet « Modèles IA » ne montre que les essais européens.
   - Les rendements des backtests européens n'y sont pas affichés, pour la même raison que la courbe masquée (survivants, § 42.3).
   - Aux États-Unis, les essais européens n'apparaissent pas. Détail : docs/UX_2026-12.md § 20.
+
+## 45. Résultat de l'essai stop-loss (§ 4.58 ; lot du 07/12/2026 18:34 UTC, run n° 47889587443, PR #91)
+
+### 45.1 Décision : aucune règle de stop retenue
+- **Verdict** : « aucune règle de stop retenue : la protection reste la part en actions ».
+  - Aucune des 6 règles ne passe S3 (réplication sur les deux moitiés), pour aucun des deux portefeuilles.
+  - Les liquidités sont rémunérées au taux FRED DGS3MO, série disponible.
+- **Référence** (méthode actuelle sans stop, 2006-2026, PEA) :
+  - meilleur ratio de Sharpe : 14,5 %/an, perte maximale −65,3 % (de l'été 2008 à mars 2009) ;
+  - « Je limite le risque » à 15 % : 13,2 %/an, perte maximale −43,4 %.
+- Chaque moitié est comparée à son propre mélange de même perte. Les rentabilités sont annuelles, nettes de frais.
+- **Meilleur ratio de Sharpe** (référence : 16,1 %/an sur 2006-2015, 13,2 %/an sur 2016-2026) :
+
+| Règle | Rentabilité | Perte max | Mélange de même perte | 2006-2015 : stop / mélange | 2016-2026 : stop / mélange | Perte max 2016-2026 : stop / réf. | S1 | S2 | S3 |
+|---|---|---|---|---|---|---|---|---|---|
+| Titre −20 % | 11,7 % | −39,1 % | 9,3 % (49 % en actions) | 15,9 / 10,2 % | 7,9 / 11,1 % | −28,2 / −38,0 % | oui | oui | non |
+| Titre −30 % | 12,1 % | −50,4 % | 11,6 % (68 %) | 15,1 / 12,9 % | 9,5 / 12,8 % | −36,3 / −38,0 % | oui | oui | non |
+| Titre 1 σ | 13,2 % | −59,0 % | 13,3 % (85 %) | 15,5 / 14,8 % | 11,2 / 12,9 % | −36,9 / −38,0 % | oui | non | non |
+| Titre 1,5 σ | 13,0 % | −62,6 % | 14,0 % (94 %) | 13,9 / 15,6 % | 12,4 / 13,2 % | −38,0 / −38,0 % | non | non | non |
+| Portefeuille −15 % | 9,6 % | −41,8 % | 9,9 % (54 %) | 17,2 / 10,9 % | 2,9 / 13,2 % | −41,2 / −38,0 % | oui | non | non |
+| Portefeuille −20 % | 14,0 % | −47,0 % | 10,9 % (62 %) | 20,1 / 12,1 % | 8,6 / 13,2 % | −38,0 / −38,0 % | oui | oui | non |
+
+- **« Je limite le risque » à 15 %** (référence : 16,5 %/an sur 2006-2015, 10,2 %/an sur 2016-2026) :
+
+| Règle | Rentabilité | Perte max | Mélange de même perte | 2006-2015 : stop / mélange | 2016-2026 : stop / mélange | Perte max 2016-2026 : stop / réf. | S1 | S2 | S3 |
+|---|---|---|---|---|---|---|---|---|---|
+| Titre −20 % | 8,8 % | −32,1 % | 10,4 % (70 %) | 12,1 / 12,9 % | 5,9 / 9,5 % | −31,7 / −34,9 % | oui | non | non |
+| Titre −30 % | 10,0 % | −37,0 % | 11,7 % (83 %) | 12,5 / 14,5 % | 7,7 / 10,0 % | −33,6 / −34,9 % | oui | non | non |
+| Titre 1 σ | 11,2 % | −38,4 % | 12,0 % (87 %) | 14,6 / 15,0 % | 8,1 / 10,2 % | −34,6 / −34,9 % | oui | non | non |
+| Titre 1,5 σ | 11,4 % | −43,2 % | 13,2 % (100 %) | 14,1 / 16,5 % | 8,9 / 10,1 % | −34,3 / −34,9 % | non | non | non |
+| Portefeuille −15 % | 12,1 % | −36,4 % | 11,5 % (81 %) | 17,9 / 12,9 % | 6,9 / 10,2 % | −36,4 / −34,9 % | oui | oui | non |
+| Portefeuille −20 % | 11,5 % | −39,5 % | 12,3 % (90 %) | 16,5 / 15,3 % | 7,0 / 10,2 % | −37,8 / −34,9 % | oui | non | non |
+
+### 45.2 Pourquoi : les stops ont protégé en 2008, puis coûté
+- **2006-2015** : plusieurs règles battent leur mélange, et parfois la référence elle-même. Elles le doivent presque entièrement à
+  2008, une baisse lente de 17 mois où la chute a continué après la vente.
+- **2016-2026** : toutes les règles font moins bien que leur mélange, de 0,8 à 10,2 points par an.
+  - Les baisses ont été rapides et suivies de rebonds rapides (fin 2018, 2020).
+  - Le stop vendait près du creux, gardait l'argent en liquidités jusqu'à la révision et manquait le rebond.
+- **Effet de scie** : sur 2016-2026, les stops sur le portefeuille ont même **aggravé** la perte maximale (Sharpe à −15 % :
+  −41,2 % contre −38,0 % ; risque 15 % à −20 % : −37,8 % contre −34,9 %). On vend après une baisse, on rachète plus haut à la
+  révision, puis la baisse suivante part de là.
+- **Crises**, portefeuille au meilleur ratio de Sharpe (perte pendant la chute de l'indice / rentabilité dans les 12 mois après son
+  creux) :
+
+| Crise | Référence | Titre −20 % | Portefeuille −15 % | Mélange de même perte que « Portefeuille −15 % » (54 % en actions) |
+|---|---|---|---|---|
+| 2008 | −51 % / +117 % | −23 % / +62 % | −25 % / +118 % | −29 % / +55 % |
+| 2020 | −33 % / +90 % | −25 % / +25 % | −32 % / +18 % | −18 % / +43 % |
+| 2022 | −22 % / −3 % | −16 % / +2 % | −26 % / −3 % | −11 % / +1 % |
+
+  - En 2020, le stop sur le portefeuille a cumulé les deux défauts : presque toute la chute, puis presque pas de rebond.
+  - Le rebond de 2008 qu'il a gardé tient au calendrier : il avait racheté à la révision de janvier 2009 et ne s'est pas redéclenché
+    avant le creux de mars. Un résultat qui dépend de la date des révisions n'est pas un résultat solide.
+- **Lecture** : c'est le cas décrit par Kaminski et Lo (2014). Un stop rapporte quand les baisses se prolongent et coûte quand
+  elles se retournent vite. Rien ne permet de savoir à l'avance de quel type sera la prochaine crise.
+
+### 45.3 Constats
+- **Ventes par stop** : de 0,8 à 7,5 par an ; part du temps en liquidités de 0,9 % à 18,6 % (le plus : titre −20 %, Sharpe).
+- **Compte-titres** (flat tax 31,4 %) : toutes les règles font moins bien que la référence après impôt. Les ventes du stop
+  réalisent des plus-values.
+  - Sharpe : 10,3 %/an sans stop, de 6,7 à 9,8 % avec.
+  - Risque 15 % : 9,3 %/an sans stop, de 6,3 à 8,6 % avec.
+- **Écart mensuel avec la référence** : négatif dans les 12 cas, de −6 à −46 points de base par mois. Aucun n'est significatif
+  après Holm. Le plus net est titre −20 % sur le risque 15 % : −38 points de base par mois, t = −2,98, p = 0,009, au-dessus du seuil
+  de Holm (0,0083).
+
+### 45.4 Seuil appris pour chaque action (question de l'utilisateur)
+- **Données** : 20 fenêtres de 6 mois pour l'apprentissage (2006-2015), 21 pour la vérification (2016-2026), soit 6 445 et
+  9 176 couples (fenêtre, titre).
+  - Seuls les titres avec des cours sont présents. En 2006-2015, il manque à peu près un tiers des membres de l'époque, sortis de la
+    cote sans historique disponible (limite du § 4.22).
+- **Apprentissage** :
+  - le meilleur seuil **commun** est « **aucun stop** » ;
+  - le meilleur multiple de la volatilité est **k = 3**, le plus large, qui ne vend presque jamais ;
+  - 364 actions ont reçu leur propre seuil, éparpillé sur toute la grille : 61 à 10 %, 59 à 15 %, 48 à 20 %, 48 à 25 %, 49 à 30 %,
+    43 à 40 %, 27 à 50 % et 29 sans stop ;
+  - **aucun lien avec le risque du titre** (corrélation de rang avec la volatilité : −0,02).
+- **En échantillon** (2006-2015), le seuil par action paraît excellent : gain moyen par fenêtre de 6,3 % contre 5,5 % sans stop,
+  et 5 % pires fenêtres à −30,7 % contre −44,9 %.
+- **Hors échantillon** (2016-2026) :
+  - gain moyen de 6,1 % contre 6,8 % sans stop, soit −0,73 point par semestre (t = −2,65 sur 21 dates) ;
+  - 5 % pires fenêtres à −35,0 % contre −37,6 %.
+- **Lecture écrite à l'avance** : c'est du **sur-apprentissage**.
+  - Le seuil par action ne fait pas mieux que le seuil commun (aucun stop), ni que k × volatilité : à k = 3, l'écart avec « aucun
+    stop » n'est que de 0,03 point par fenêtre.
+  - **Calcul complémentaire**, pas une règle prévue : même avec des liquidités à 0 %, garder 93 % du titre (7 % en liquidités) donne
+    la même moyenne des 5 % pires fenêtres (−35,0 %), avec un gain moyen de 6,35 %, au-dessus des 6,1 % du seuil par action.
+
+### 45.5 Ce qui change
+- **Rien dans le conseil.** La protection proposée reste la part en actions (poche sans risque, § 4.34), choisie pour que la perte
+  maximale rejouée corresponde à la perte acceptée.
+- L'idée d'un stop sur l'ensemble du portefeuille, évoquée dans la discussion avant l'essai, **n'est pas confirmée** : elle a
+  fonctionné en 2008 et coûté sur 2016-2026.
+- Le résultat est affiché dans l'onglet Risque › Modèles IA › Examen approfondi (UX § 26), avec une entrée dans « Nouveautés ».
+- Le § 4.59 (seuils par horizon tirés du temps passé sous le prix d'achat) a été écrit **avant** ce résultat ; son essai est en
+  cours.
