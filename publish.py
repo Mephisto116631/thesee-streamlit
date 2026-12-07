@@ -783,7 +783,8 @@ def ajouter_risque_mois(reco: dict, raw: pd.DataFrame, raw_horizon: pd.DataFrame
         u = reco.get("univers_facteurs") or {}
         ex_1m = dernier_essai(modele_risque.NOM_LABO_1M,
                               "decision:diagnostics->>decision,avert:diagnostics->avertissement_couverture,"
-                              "part:diagnostics->midcaps->couverture->harx->part_depassements")
+                              "part:diagnostics->midcaps->couverture->harx->part_depassements,"
+                              "n:diagnostics->midcaps->couverture->harx->n,debut:diagnostics->midcaps->>debut_test")
         if not (u.get("symbols") and ex_1m and ex_1m[0].get("decision") == "confirme"):
             print("[PUBLISH] Risque du mois à venir NON publié : confirmation absente ou non réussie")
             return
@@ -794,6 +795,8 @@ def ajouter_risque_mois(reco: dict, raw: pd.DataFrame, raw_horizon: pd.DataFrame
             return
         u["vol_1m"] = [float(vol_1m[s]) if s in vol_1m.index else None for s in u["symbols"]]
         u["info_1m"] = {**info, "avertissement": bool(ex_1m[0].get("avert")), "part_depassements": ex_1m[0].get("part"),
+                        # Bilan sur le passé, affiché pendant l'attente du bilan réel (UX § 22)
+                        "couverture_n": ex_1m[0].get("n"), "debut_test": ex_1m[0].get("debut"),
                         "reel": {k: bilan_1m.get(k) for k in ("verdict", "n_dates", "premier_bilan", "couverture_mauvais_cas")}}
         print(f"[PUBLISH] Risque du mois à venir : {len(vol_1m)} titres (VIX {info['vix']:.1f}) ; "
               f"réel : {bilan_1m.get('verdict')} ({bilan_1m.get('n_dates', 0)} dates jugées)")

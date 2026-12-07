@@ -110,12 +110,12 @@ function Credit({ go }: { go: (h: string) => void }) {
           {nz < zz.tries.length && <button class="more" onClick={() => setNz(nz + 15)}>Voir {Math.min(15, zz.tries.length - nz)} de plus</button>}
         </>)}
         <p class="hint">Le Z-Score d'Altman combine 5 ratios des comptes officiels (SEC) pour estimer le risque de faillite : au-dessus
-          de 2,99 sain, de 1,81 à 2,99 zone grise, sous 1,81 détresse. Il n'écarte aucun titre du portefeuille pour l'instant : ce
-          filtre est en test.
+          de 2,99 sain, de 1,81 à 2,99 zone grise, sous 1,81 détresse. Il n'écarte aucun titre du portefeuille : testé de 2012 à
+          2026, écarter les titres en détresse coûtait de la rentabilité sans réduire le risque.
           <Info>Calculé chaque semaine avec le cours du jour. Pas de score pour les banques et assurances, ni quand les comptes ont plus
             de 15 mois. Le modèle a été construit sur des entreprises industrielles : les services collectifs (Utilities) et les
             foncières (Real Estate) ont souvent un score bas par construction (beaucoup d'actifs et de dettes), sans être en
-            difficulté. Le portefeuille n'en tiendra compte que si l'essai en cours le justifie (METHODE § 4.52).</Info></p>
+            difficulté. C'est une information, pas un critère de choix (METHODE § 4.52).</Info></p>
       </Card>}
     </>
   );
@@ -204,7 +204,7 @@ function FiabiliteRisque() {
       ) : (
         <p class="hint" style={{ marginTop: 0 }}>{r?.premiere_prevision
           ? <>Prévisions enregistrées chaque semaine depuis le {dateFr(r.premiere_prevision)}. Premier bilan possible le <b>{dateFr(r.premier_bilan)}</b>
-            {" "}(il faut attendre 6 mois pour connaître le risque réel).</>
+            {" "}(il faut attendre 6 mois pour connaître le risque réel). En attendant, le test sur le passé ci-dessus fait foi.</>
           : "Le suivi commence à la prochaine synchronisation : la prévision de chaque titre sera enregistrée chaque semaine, puis comparée 6 mois plus tard au risque réellement observé."}</p>
       )}
       <p class="hint">Prochain re-test automatique : <b>{dateFr(f.prochainTest.toISOString())}</b>. Si le modèle cesse d'être probant,

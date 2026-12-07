@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rejouerCrises, risqueMois, volPortefeuille, JOURS_MOIS } from "./chocs";
+import { rejouerCrises, risqueMois, volPortefeuille, JOURS_MOIS, bilanPasseMois } from "./chocs";
 import { zStudent5 } from "./strategy";
 import type { Univers } from "./optim";
 
@@ -77,5 +77,25 @@ describe("hausse ou baisse", () => {
     const r = rendementsQuotidiens(prix, [{ symbol: "A", poids: 0.5 }, { symbol: "B", poids: 0.5 }]);
     expect(r.portefeuille[0]).toBeCloseTo(0.05, 12);
     expect(r.portefeuille[1]).toBeCloseTo(0.5 * (99 / 110 - 1) + 0.5 * 0.1, 12);
+  });
+});
+
+describe("bilanPasseMois (UX § 22)", () => {
+  const base = { part_depassements: 0.0155, couverture_n: 301197, debut_test: "2016-03-01", avertissement: false,
+                 reel: { verdict: "en attente" } };
+  it("donne le résultat du passé pendant l'attente du bilan réel", () => {
+    expect(bilanPasseMois(base)).toEqual({ part: 0.0155, n: 301197, debut: "2016-03-01", prudent: true });
+  });
+  it("pas prudent au-dessus de 5 %", () => {
+    expect(bilanPasseMois({ ...base, part_depassements: 0.06 })?.prudent).toBe(false);
+  });
+  it("rien si l'avertissement le montre déjà, si la part manque ou si le bilan réel est rendu", () => {
+    expect(bilanPasseMois({ ...base, avertissement: true })).toBeNull();
+    expect(bilanPasseMois({ ...base, part_depassements: null })).toBeNull();
+    expect(bilanPasseMois({ ...base, reel: { verdict: "HAR-X meilleur" } })).toBeNull();
+    expect(bilanPasseMois(null)).toBeNull();
+  });
+  it("anciennes données sans nombre de cas ni début : la part suffit", () => {
+    expect(bilanPasseMois({ part_depassements: 0.02 })).toEqual({ part: 0.02, n: null, debut: null, prudent: true });
   });
 });

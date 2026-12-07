@@ -1830,6 +1830,47 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   dernier exercice). Tout écart de plus d'un point est expliqué dans les résultats.
 - **Europe** : pas de comptes SEC, donc pas de score ; rien ne change.
 
+#### Résultats du 07/12/2026 (premier passage) et décision
+
+- **Couverture** : 370 Z-Scores sur 515 entreprises (sync du 07/12). Les autres sont les banques et assurances (exclues exprès)
+  et les entreprises dont une composante manque (pas de valeur imputée).
+- **Comparaison avec Alpha Vantage** (12 titres) :
+  - AAPL 12,98 contre 12,97 ; MSFT 8,29 contre 8,47 ; AMZN 5,75 contre 5,83 ; UNH 2,93 contre 2,94 : même résultat.
+  - **Écarts de plus d'un point** : NVDA 25,9 contre 49,0 ; LLY 8,7 contre 10,7 ; TSLA 14,1 contre 17,9 ; META 6,3 contre 8,5.
+    Le score SEC est toujours le plus bas.
+  - **Cause, lue dans le code** : le calcul Alpha Vantage (`data_pipeline.ratios_depuis_bilans`) prend le bilan du dernier
+    exercice annuel ; le calcul SEC prend le dernier bilan publié, souvent trimestriel. Chez ces entreprises en forte
+    croissance, l'actif et les dettes ont grossi depuis l'exercice annuel : les ratios rapportés à l'actif et le rapport
+    capitalisation / dettes baissent. Les quatre restent très au-dessus de 2,99 (zone saine) : aucun ne change de zone.
+  - Le calcul SEC est gardé tel quel : il utilise le bilan le plus récent, ce qui est plus prudent.
+- **Essai « examen_detresse »** (janvier 2012 à juillet 2026, 14,4 ans, avec les anciens membres) :
+
+  | | Sans filtre | Avec filtre | Écart | Tolérance |
+  |---|---|---|---|---|
+  | Conseil : rentabilité nette | 14,90 %/an | 14,63 %/an | −0,27 pt | −0,5 pt ✅ |
+  | Conseil : volatilité | 26,59 % | 26,64 % | +0,05 pt | +0,5 pt ✅ |
+  | Conseil : perte maximale | −41,7 % | −42,9 % | −1,3 pt | −2 pts ✅ |
+  | Risque 15 % : rentabilité nette | 13,39 %/an | 12,59 %/an | **−0,79 pt** | −0,5 pt ❌ |
+  | Risque 15 % : volatilité | 18,44 % | 18,49 % | +0,05 pt | +0,5 pt ✅ |
+  | Risque 15 % : perte maximale | −34,5 % | −35,2 % | −0,8 pt | −2 pts ✅ |
+
+  - R0 est vrai : le filtre écarte 50 titres par date en médiane (de 21 à 81 ; 65 à la dernière date).
+  - **R3 échoue pour « Je limite le risque »** : il perd 0,79 point par an, au-delà de la tolérance de 0,5.
+  - Le filtre ne réduit ni la volatilité ni la perte maximale : il coûte sans protéger.
+- **Décision, selon la règle fixée avant le résultat : le filtre de détresse est retiré.** La règle du § 4.42 tombe avec lui.
+  Le Z-Score reste affiché (fiche d'un titre, carte « Quelles entreprises sont fragiles ? »), comme information seulement :
+  il ne décide plus rien.
+- **Constats, pour mémoire** :
+  - Titres écartés en moyenne par date : environ 21 services collectifs (électricité, gaz, eau), la limite annoncée plus
+    haut ; environ 28 anciens membres sans secteur connu ; puis environ 6 industriels, 5 en consommation discrétionnaire,
+    5 en technologie.
+  - **Défaut de l'essai** : le secteur n'est connu que pour les membres actuels. Les anciens membres financiers (banques et
+    assurances sorties de l'indice) n'ont donc pas été exemptés et ont pu être écartés à tort. Ce défaut pousse plutôt contre le
+    filtre. La décision n'est pas refaite pour autant : un nouvel essai demanderait un nouveau protocole écrit avant, avec
+    le secteur des anciens membres, et le statu quo (aucun filtre) ne change rien au portefeuille actuel.
+  - Part des membres hors finance avec un score : de 44 % en 2011 à 77 % en 2026 (avant 2020, bien des anciens membres
+    n'ont pas de comptes XBRL complets).
+
 ### 4.53 Plafond par secteur : essai au laboratoire (protocole écrit le 07/12/2026, AVANT le code et AVANT tout résultat)
 
 - **Constat** : une ligne ne dépasse jamais 20 %, mais rien ne limite un secteur.

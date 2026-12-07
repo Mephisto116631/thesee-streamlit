@@ -359,8 +359,8 @@ def optimiser(mu: np.ndarray, B: np.ndarray, D: np.ndarray, colonnes, cible, rf:
 
 SEUIL_Z_SCORE = 1.81                      # Altman : en dessous, zone de détresse
 SECTEURS_SANS_Z_SCORE = {"Financials"}    # Z-Score non adapté aux banques et assureurs (METHODE § 4.42)
-# METHODE § 4.52 : filtre suspendu jusqu'au verdict de l'essai « examen_detresse » (il n'écartait aucun titre avec les
-# 12 scores d'Alpha Vantage ; avec le Z-Score SEC de tout le S&P 500, il changerait le portefeuille sans avoir été testé).
+# METHODE § 4.52 : filtre retiré après l'essai « examen_detresse » du 07/12/2026 (2012-2026) : il coûtait 0,8 point par an
+# à « Je limite le risque » sans réduire ni la volatilité ni la perte maximale. Le Z-Score reste affiché, sans rien décider.
 FILTRE_DETRESSE = False
 
 

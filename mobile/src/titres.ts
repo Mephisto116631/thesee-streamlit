@@ -31,7 +31,7 @@ export interface TitreListe {
 export const RAISON_HISTORIQUE = "Pas assez d'historique (3 ans de cours) pour entrer dans le calcul.";
 export const RAISON_DETRESSE = "Écarté du calcul : Z-Score sous 1,81, signe de difficulté financière.";
 
-/** Filtre de détresse du serveur (portefeuille.FILTRE_DETRESSE) : suspendu jusqu'au verdict de l'essai (METHODE § 4.52). */
+/** Filtre de détresse du serveur (portefeuille.FILTRE_DETRESSE) : retiré après l'essai du 07/12/2026 (METHODE § 4.52). */
 export const FILTRE_DETRESSE = false;
 
 /** Raison affichée pour un titre suivi mais hors du calcul (mêmes règles que le serveur, METHODE §§ 4.39, 4.42 et 4.52). */
