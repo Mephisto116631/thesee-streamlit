@@ -1912,6 +1912,50 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
     et l'appli ne l'applique qu'aux listes qui le portent. Le portefeuille en cours ne change pas avant la révision.
 - **Sinon**, rien ne change. Le poids du plus gros secteur reste affiché.
 
+#### Résultats du 07/12/2026 et décision
+
+- **Europe** (juin 2011 à juin 2026, 15,2 ans, survivants seulement) :
+  - R0 : sans plafond, le plus gros secteur du conseil dépasse 30 % dans **71 %** des 31 révisions (industrie 7 fois,
+    technologie 7, financières 6) ; médiane 33 %, maximum 58 %.
+
+  | | Sans plafond | Avec plafond | Écart | Tolérance |
+  |---|---|---|---|---|
+  | Conseil : rentabilité nette | 25,20 %/an | 26,00 %/an | +0,80 pt | −0,5 pt ✅ |
+  | Conseil : volatilité | 22,52 % | 22,05 % | −0,47 pt | +0,5 pt ✅ |
+  | Conseil : perte maximale | −38,6 % | −37,7 % | +0,9 pt | −2 pts ✅ |
+  | Risque 15 % : rentabilité nette | 24,89 %/an | 24,47 %/an | −0,42 pt | −0,5 pt ✅ |
+  | Risque 15 % : volatilité | 21,12 % | 21,21 % | +0,09 pt | +0,5 pt ✅ |
+  | Risque 15 % : perte maximale | −38,8 % | −38,3 % | +0,5 pt | −2 pts ✅ |
+
+  - Les rendements sont flattés par les survivants (§ 42.3), avec et sans plafond : seule la différence compte.
+  - **Décision : plafond de 30 % par secteur adopté en Europe.**
+- **États-Unis** (janvier 2006 à juin 2026, 20,4 ans, avec les anciens membres) :
+  - R0 : sans plafond, un secteur dépasse 30 % dans **27 %** des 41 révisions (technologie 6 fois, santé 3) ; médiane 25 %,
+    maximum 40 %.
+
+  | | Sans plafond | Avec plafond | Écart | Tolérance |
+  |---|---|---|---|---|
+  | Conseil : rentabilité nette | 14,87 %/an | 14,47 %/an | −0,41 pt | −0,5 pt ✅ |
+  | Conseil : volatilité | 34,45 % | 34,28 % | −0,17 pt | +0,5 pt ✅ |
+  | Conseil : perte maximale | −65,3 % | −65,3 % | 0 | −2 pts ✅ |
+  | Risque 15 % : rentabilité nette | 13,54 %/an | 12,99 %/an | **−0,55 pt** | −0,5 pt ❌ |
+  | Risque 15 % : volatilité | 27,00 % | 27,04 % | +0,04 pt | +0,5 pt ✅ |
+  | Risque 15 % : perte maximale | −43,4 % | −44,3 % | −1,0 pt | −2 pts ✅ |
+
+  - **Décision : pas de plafond aux États-Unis** (R3 échoue pour « Je limite le risque », de peu, mais la règle est la règle).
+- **Mise en œuvre en Europe** (comme écrit plus haut, à partir de la prochaine révision seulement) :
+  - **Serveur** : `marches.EU.plafond_secteur = 0,30`. L'univers publié porte `plafond_secteur` et le secteur de chaque titre
+    (`secteurs`). La révision du 1er juillet 2027 (§ 4.51) sera la première liste à les porter.
+  - **Conseil du serveur** : calculé avec le plafond seulement si la liste en vigueur le porte (ou si une nouvelle liste est
+    enregistrée ce jour-là).
+  - **Appli** : même projection que le serveur (exacte, secteurs disjoints). Elle s'applique seulement si la révision en
+    vigueur porte `plafond_secteur`. Un secteur inconnu forme un groupe à lui seul. Si des titres que tu as inclus dépassent
+    30 % dans un secteur, le plafond de ce secteur monte à leur total.
+  - « Ce que j'achète » dit « au plus 30 % par secteur » dès que le plafond s'applique.
+  - Aux États-Unis, rien ne change.
+- **Remarque** : la volatilité réelle de « Je limite le risque » dépasse 15 % dans ces essais, car ils n'appliquent pas la
+  marge apprise (§§ 4.9, 4.30). C'est la même chose avec et sans plafond, ce qui ne fausse pas la comparaison.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
