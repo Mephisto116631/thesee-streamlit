@@ -2194,6 +2194,79 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Limites** : bootstrap à blocs fixes (pas de choix automatique de la longueur) ; recentration du SPA absente ; IC et QLIKE ne sont pas indépendants
   (deux familles rapportées séparément, sans correction entre elles : c'est un constat, pas une décision).
 
+### 4.58 Stop-loss : vendre sous un seuil aide-t-il ? (protocole écrit le 07/12/2026, AVANT tout code et tout résultat ; demande de l'utilisateur)
+- **Origine** : l'utilisateur veut savoir quelle perte maximale accepter et imagine un stop-loss, « un prix en dessous duquel je vends ».
+  Il demande aussi si l'on peut apprendre du passé un seuil propre à chaque action.
+- **Question** : sur la méthode en service, un seuil de vente fait-il mieux que la protection déjà disponible, qui consiste à mettre
+  **moins en actions** (poche sans risque, § 4.34) pour la même perte maximale ?
+  - C'est la comparaison qui compte. Un stop baisse presque toujours la perte maximale, mais une poche sans risque aussi, sans rien vendre.
+- **Puissance annoncée à l'avance (§ 4.12, règle 2)** : de 2006 à 2026, il n'y a que trois grandes crises (2008, 2020, 2022). L'essai
+  **décrit** ce qu'auraient fait les stops ; il ne peut pas prouver qu'un stop marchera la prochaine fois. Les règles ci-dessous sont
+  donc exigeantes (deux portefeuilles, deux moitiés de la période).
+- **Banc d'essai** : celui des §§ 4.52 et 4.53.
+  - Méthode en service : hybride, membres du S&P 500 à chaque date (§ 4.22), révision tous les 6 mois, cours dividendes compris.
+  - Frais réels (`backtest_reel`). Deux portefeuilles : meilleur ratio de Sharpe, et « Je limite le risque » à 15 %. Départ : 2006.
+- **Règles de stop testées** (6, fixées ici ; aucune autre ne sera ajoutée après coup) :
+
+| Nom | Règle | Rachat |
+|---|---|---|
+| Référence | Aucun stop (méthode actuelle) | — |
+| Titre −20 % | Une ligne est vendue si son cours tombe 20 % sous son cours à la dernière révision | À la révision suivante |
+| Titre −30 % | Même chose à 30 % | À la révision suivante |
+| Titre 1 σ | Seuil propre à chaque titre : 1 fois sa volatilité sur 1 an, mesurée à la révision (bornée entre 10 % et 60 %) | À la révision suivante |
+| Titre 1,5 σ | 1,5 fois sa volatilité | À la révision suivante |
+| Portefeuille −15 % | Tout est vendu si la valeur tombe 15 % sous sa valeur à la dernière révision | À la révision suivante |
+| Portefeuille −20 % | Même chose à 20 % | À la révision suivante |
+
+- **Exécution réaliste** :
+  - le seuil est constaté à la clôture d'un jour, la vente se fait à la **clôture du jour suivant** (retard et décalage de cours compris) ;
+  - frais d'ordre et écart achat-vente comme les autres ventes ;
+  - l'argent vendu reste en liquidités jusqu'à la révision suivante, rémunéré au taux des bons du Trésor à 3 mois de chaque jour (FRED,
+    DGS3MO, comme le § 2.1 ; 0 si la série est indisponible, ce qui est écrit dans le résultat) ;
+  - entre deux révisions, le rééquilibrage habituel (ligne au-dessus de 25 %) ne rachète jamais une ligne vendue par le stop.
+- **Comparaison juste : le mélange de même perte**. Pour chaque règle, on construit le portefeuille de référence mélangé à des
+  liquidités (part en actions constante, rééquilibrée chaque jour). La part en actions est choisie pour que ce mélange ait **exactement
+  la même perte maximale** que la règle de stop. Le stop n'a d'intérêt que s'il rapporte plus que ce mélange.
+- **Règles de décision, fixées AVANT l'essai** : une règle de stop est **retenue comme option** de l'appli (jamais par défaut) si, pour
+  **les deux** portefeuilles, sans impôt (PEA) :
+  1. **S1** : elle réduit la perte maximale d'au moins 5 points par rapport à la référence ;
+  2. **S2** : sa rentabilité nette dépasse celle du mélange de même perte ;
+  3. **S3, réplication** : S1 et S2 sont vraies aussi sur chacune des deux moitiés (2006-2015 et 2016-2026), chaque moitié avec son
+     propre mélange de même perte.
+  - Sinon : « non retenue », et la protection proposée reste la part en actions.
+- **Constats (pas des conditions)** :
+  - nombre de ventes par stop et par an ; frais ; part du temps passée en liquidités ;
+  - **compte-titres** : même calcul avec la flat tax (31,4 %, § 4.45), car un stop réalise les plus-values des lignes vendues ;
+  - comportement dans chaque crise : perte pendant la chute, et rentabilité dans les 12 mois après le creux du marché ;
+  - écart de rentabilité mensuelle avec la référence : t (EWC, § 4.12 règle 3), et Holm sur les 6 règles.
+- **Seuil appris pour chaque action (question de l'utilisateur)** : constat, aucune décision.
+  - Titre par titre, sur des fenêtres de 6 mois commençant à chaque révision (janvier, juillet), pour tous les membres du S&P 500 de
+    la date.
+  - Gain d'une fenêtre avec un seuil θ : si le cours touche −θ, sortie à la clôture du jour suivant ; sinon, fin de la fenêtre.
+  - Grille : 10, 15, 20, 25, 30, 40 et 50 %, ou aucun stop.
+  - **Apprentissage** sur 2006-2015, de trois façons :
+    1. le meilleur seuil **pour chaque action** ;
+    2. le meilleur seuil **commun** à toutes ;
+    3. le meilleur multiple k de la volatilité de chaque action (k parmi 0,5 ; 1 ; 1,5 ; 2 ; 3), c'est-à-dire le seuil « régressé » sur
+       le risque du titre.
+  - **Vérification** sur 2016-2026, données jamais vues : gain moyen par fenêtre et moyenne des 5 % pires fenêtres, pour chaque façon
+    et sans stop.
+  - **Lecture écrite à l'avance** :
+    - si le seuil par action ne fait pas mieux hors échantillon que le seuil commun ou que k × volatilité, c'était du sur-apprentissage :
+      chaque action n'a connu que 2 ou 3 grandes chutes en 10 ans, trop peu pour lui apprendre un seuil ;
+    - s'il fait mieux, c'est une piste (§ 4.12, règle 7) à confirmer par un protocole séparé, jamais une adoption directe.
+- **Mise en œuvre** :
+  - `backtest_risque.backtest_reel` reçoit une règle de stop optionnelle (sans règle : calcul identique à aujourd'hui, vérifié par les
+    tests existants) et les liquidités rémunérées ;
+  - `backtest_risque.melange_meme_perte` ;
+  - `backtest_risque.seuils_par_titre` ;
+  - examen `examen_stop_loss`, lancé à la main (pas dans le re-test mensuel).
+  - L'appli ne change qu'après le résultat, selon la décision.
+- **Limites** :
+  - pas de choix du moment pour revenir avant la révision (le rachat est fixé à la révision) ;
+  - un ordre stop réel peut s'exécuter encore plus bas lors d'un krach d'ouverture ;
+  - les fonds sous-jacents de la poche sans risque (livret, fonds euros) sont approchés par les bons du Trésor américains.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
