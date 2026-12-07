@@ -2052,6 +2052,8 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
     contrôlées par leurs fondateurs y pèsent un peu moins.
   - **Publication** : chaque semaine avec les comptes SEC, dans `sector_medians.poids_indice`. Seulement si au moins 90 % des membres
     du S&P 500 ont une capitalisation. Sinon, pas de repère, et l'appli n'affiche que la part du portefeuille.
+  - **Colonne à créer** (migration V21 de `supabase_schema.sql`) : tant qu'elle n'existe pas, les médianes sont publiées sans le
+    repère et le passage est marqué « partiel » avec un avertissement, pour que l'oubli se voie.
 - **Contrôle à la mise en ligne** : au premier passage, les poids sont écrits dans le journal et relus, avec les plus grosses
   capitalisations. Une invraisemblance, par exemple une société comptée deux fois, est corrigée avant que le repère soit gardé.
 
