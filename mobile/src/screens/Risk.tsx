@@ -10,6 +10,7 @@ import { zonesZScore } from "../titres";
 import { fmt } from "../ranges";
 import { desaccords, listeMethodes, tonEnsemble } from "../methodes";
 import { CLASSES_RISQUE, resumeSeuilsHorizon, resumeStopLoss, texteSeuil, texteSeuilsHorizon, texteStopLoss } from "../stops";
+import { celluleReprise, celluleRetour, etiquettePatterns, resumePatterns, textePatterns } from "../chutes";
 
 export function Risk({ tab, go }: { tab: "credit" | "ia"; go: (h: string) => void }) {
   return (
@@ -316,6 +317,18 @@ function ExamenApprofondi() {
               <tbody>{resumeSeuilsHorizon(d).horizons.map((h) => (
                 <tr><td>{h.label}</td>{h.seuils.map((x) => <td>{texteSeuil(x)}</td>)}</tr>))}</tbody>
             </table>))}
+        {ligne("examen_patterns_court_terme", "Après une chute : rebond ou poursuite ?",
+          (_, d) => (resumePatterns(d).confirmes.length ? "good" : "neutral"), (d) => textePatterns(resumePatterns(d)),
+          (_, d) => etiquettePatterns(resumePatterns(d)), (d) => (
+            <>
+              <table class="table small">
+                <thead><tr><th>Chute propre à l'action</th><th>Reprise en 5 séances</th><th>en 21 séances</th><th>Revenue en 21 séances (normal)</th></tr></thead>
+                <tbody>{resumePatterns(d).lignes.map((l) => (
+                  <tr><td>{l.label}</td><td>{celluleReprise(l.r5)}</td><td>{celluleReprise(l.r21)}</td><td>{celluleRetour(l)}</td></tr>))}</tbody>
+              </table>
+              <p class="hint">Reprise : rendement moyen depuis la clôture du jour de la chute (2006-2026). Revenue : le cours d'avant la
+                chute est retrouvé. Normal : la même hausse atteinte par la même action à des dates tirées au hasard.</p>
+            </>))}
       </ul>
       {eu && <p class="hint">Les autres épreuves (méthodes reconnues, placebo, crises, autre marché, frais réels…) n'ont été faites
         qu'aux États-Unis.</p>}
