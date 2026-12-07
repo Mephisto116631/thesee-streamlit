@@ -229,7 +229,7 @@ def test_revision_sans_prevision_completee_une_fois(monkeypatch):
 @pytest.mark.parametrize("ligne, vol, date", [
     (_revision(vol_ia=[0.2, None, None]), VOL, "2026-12-04"),        # déjà une prévision (cas américain du 19/11/2026)
     (_revision(vol_ia=[]), VOL, "2026-12-04"),                       # clé présente : jamais modifiée
-    (_revision(date="2026-06-15"), VOL, "2026-12-04"),               # révision d'un autre semestre
+    (_revision(date="2026-03-15"), VOL, "2026-12-04"),               # liste qui n'est plus en vigueur (§ 4.51)
     (_revision(), None, "2026-12-04"),                               # rien de publié
     (_revision(), pd.Series({"ASML.AS": 0.3}), "2026-12-04"),        # aucun titre de la révision prévu
     (None, VOL, "2026-12-04"),                                       # pas encore de révision
@@ -239,3 +239,10 @@ def test_revision_jamais_modifiee_sinon(monkeypatch, ligne, vol, date):
     monkeypatch.setattr(publish.db, "get_client", lambda: base)
     assert publish.completer_revision_vol(vol, date, "revisions_portefeuille_eu") is False
     assert base.ecrit == []
+
+
+def test_liste_de_novembre_toujours_en_vigueur_en_janvier(monkeypatch):
+    """§ 4.51 : la liste du 19/11/2026 couvre le premier semestre 2027 ; sans prévision, elle la reçoit encore en janvier."""
+    base = _Revisions(_revision(date="2026-11-19"))
+    monkeypatch.setattr(publish.db, "get_client", lambda: base)
+    assert publish.completer_revision_vol(VOL, "2027-01-05", "revisions_portefeuille_eu") is True

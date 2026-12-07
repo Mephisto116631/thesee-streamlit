@@ -84,7 +84,7 @@ export interface SpreadPoint { serie_id: string; date: string; valeur: number }
 // Cache local : la dernière réponse de chaque requête est gardée sur le
 // téléphone -> l'appli s'ouvre instantanément et reste consultable hors ligne.
 // ---------------------------------------------------------------------------
-const CACHE_PREFIX = "thesee:v1:";
+export const CACHE_PREFIX = "thesee:v1:";
 interface Cached<T> { at: number; data: T }
 
 function readCache<T>(key: string): Cached<T> | null {

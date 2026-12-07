@@ -6,7 +6,7 @@ import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
 import { choisirMarge, seuilRentabilite, choisirPoint, choisirPointRisque, HORIZON_DEFAUT, HORIZONS, melangePoche, planAchat, projection } from "../strategy";
 import { libelleSource, mentionSurvivants, univers as universFiable, useFiabiliteVol, type FiabiliteVol } from "../fiabilite";
-import { choisirRevision, prochaineRevision } from "../revision";
+import { choisirRevision, prochaineRevision, revisionSautee } from "../revision";
 import { MonteCarlo } from "./MonteCarlo";
 import { PlanAchat } from "./PlanAchat";
 import { FaceAuxChocs, type UniversJour } from "./FaceAuxChocs";
@@ -116,7 +116,8 @@ export function usePortefeuilleCible() {
       ...(marche === "us" && !vuEur ? { enDollars: true } : {}), ...(marche === "eu" ? { lien } : {}),
     });
   }, [marche, e.capital, melange?.partActions, melange?.volatilite, melange?.rendement, vuEur?.volatilite, vuEur?.rendement, lien?.correlation]);
-  const revisionInfo = { date: revision?.date ?? null, prochaine: prochaineRevision(params.rythmeRevision ?? 6) };
+  const revisionInfo = { date: revision?.date ?? null, prochaine: prochaineRevision(params.rythmeRevision ?? 6, new Date(), revision?.date),
+    sautee: revisionSautee(revision?.date) };   // § 4.51
   const margeInfo = { ...infoMarge, source: sourceMarge, depuis: margeRun?.diagnostics?.depuis as string | undefined, connue: Boolean(margeRun),
     // Europe (§ 4.47) : quel laboratoire a donné la marge retenue (la plus prudente des deux)
     labo: lireMarche() === "eu" ? (margeEU && margeRun === margeEU ? "eu" : "us") : null };
@@ -305,7 +306,9 @@ export function Portfolio() {
             <ChercherParcourir liste={liste} ligne={(t, zone, droite) => ligne(t.symbol, zone, droite)} />
             <button class="more primaire" onClick={() => allerA({ nom: "", haut: posSection("ordres"), cle: "ordres" })}>Passer les ordres ›</button>
             <p class="hint">{revisionInfo.date ? <>Révisé le <b>{dateFr(revisionInfo.date)}</b> · </> : null}prochaine révision le
-              {" "}<b>{dateFr(revisionInfo.prochaine.toISOString())}</b>. Entre deux révisions, on garde les titres.</p>
+              {" "}<b>{dateFr(revisionInfo.prochaine.toISOString())}</b>. Entre deux révisions, on garde les titres.
+              {revisionInfo.sautee && revisionInfo.date && <> Pas de révision le {dateFr(revisionInfo.sautee.toISOString())}  : la liste
+                du {dateFr(revisionInfo.date)}, figée moins de 3 mois avant, vaut aussi pour ce semestre.</>}</p>
           </Card>
 
           {/* Juste sous la réponse : les probabilités (Monte Carlo), complément des scénarios */}
