@@ -35,3 +35,21 @@ def test_pas_de_repere_si_trop_peu_de_capitalisations():
     poids, couv = publish.poids_secteurs_indice(snap.set_index("symbol")["close"], n, snap)
     assert poids == {} and couv == pytest.approx(0.5)
     assert publish.poids_secteurs_indice(snap.set_index("symbol")["close"], n, snap.iloc[0:0]) == ({}, 0.0)
+
+
+def test_medianes_publiees_meme_sans_la_colonne(monkeypatch):
+    """Migration V21 pas encore appliquée : les médianes sont publiées sans le repère, avec un avertissement."""
+    appels = []
+
+    def upsert(table, lignes, on_conflict=None):
+        appels.append(lignes)
+        if any("poids_indice" in l for l in lignes):
+            raise RuntimeError("Could not find the 'poids_indice' column of 'sector_medians' in the schema cache")
+    monkeypatch.setattr(publish.db, "upsert_rows", upsert)
+    import pandas as pd
+    med = pd.DataFrame([{"secteur": "Tech", "per": 30.0, "poids_indice": 0.3}])
+    avant = len(publish.AVERTISSEMENTS)
+    publish.publier_medianes_secteurs(med)
+    assert len(appels) == 2 and "poids_indice" not in appels[1][0]
+    assert "V21" in publish.AVERTISSEMENTS[-1]
+    del publish.AVERTISSEMENTS[avant:]

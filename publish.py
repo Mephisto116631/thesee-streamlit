@@ -406,6 +406,18 @@ COLONNES_MEDIANES_SEC = {"per": "per", "cours_vc": "cours_vc", "roe_sec": "roe_s
 MEMBRES_MIN_CAPI = 0.90      # § 4.55 : part minimale des membres du S&P 500 avec une capitalisation pour publier le repère
 
 
+def publier_medianes_secteurs(med: pd.DataFrame) -> None:
+    """Écrit `sector_medians`. Si la colonne poids_indice manque encore (migration V21 pas appliquée),
+    les médianes sont publiées sans le repère de concentration, avec un avertissement (passage « partiel »)."""
+    try:
+        db.upsert_rows("sector_medians", _records(med), on_conflict="secteur")
+    except Exception as e:
+        if "poids_indice" not in med or "poids_indice" not in str(e):
+            raise
+        avertir("Poids des secteurs non publiés : colonne sector_medians.poids_indice absente (migration V21 à appliquer)")
+        db.upsert_rows("sector_medians", _records(med.drop(columns=["poids_indice"])), on_conflict="secteur")
+
+
 def poids_secteurs_indice(prix: pd.Series, n_actions: pd.Series, snap: pd.DataFrame) -> tuple[dict, float]:
     """§ 4.55 : poids estimé de chaque secteur dans le S&P 500 = somme des capitalisations (cours × nombre d'actions SEC)
     du secteur ÷ somme totale. Une société cotée sous deux symboles (même secteur, même nombre d'actions) compte une fois.
@@ -498,7 +510,7 @@ def publier_valorisation_sec(snap: pd.DataFrame, force: bool = False) -> int:
               + " ; ".join(f"{k} {v:.1%}" for k, v in sorted(poids.items(), key=lambda x: -x[1])))
     else:
         print(f"[PUBLISH][SEC] Poids des secteurs non publiés : {couv:.0%} des membres avec une capitalisation (< 90 %)")
-    db.upsert_rows("sector_medians", _records(med), on_conflict="secteur")
+    publier_medianes_secteurs(med)
     print(f"[PUBLISH] Valorisation SEC : {valo['bpa_sec'].notna().sum()} PER, "
           f"{valo['roe_sec'].notna().sum()} ROE, {lignes['z_score'].notna().sum()} Z-Scores sur {len(valo)} entreprises")
     return len(valo)
