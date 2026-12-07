@@ -2406,8 +2406,23 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   sur les grandes valeurs et souvent mangé par les frais. Un résultat « aucun pattern exploitable » serait donc attendu, pas une
   surprise.
 - **Essais comptés** : 54.
+- **Amendement du 07/12/2026, écrit avant tout résultat : la question précisée par l'utilisateur.**
+  - Sa demande : « identifier un pattern du type : après une baisse de x, rebond en y jours ; reprise moyenne après une baisse
+    seuil de z % ».
+  - La famille et la décision ci-dessus ne changent pas : le test du pattern reste l'écart anormal mesuré à partir du lendemain.
+  - On ajoute des **constats**, mesurés depuis la **clôture du jour de la chute** (ce que vit celui qui détient l'action) :
+    1. **Reprise moyenne** en y = 5, 10 et 21 séances : rendement brut moyen et médian, décomposé en part du marché (β × S&P 500)
+       et part propre à l'action.
+    2. **Rebond en y jours** : part des chutes dont le cours retrouve son niveau d'avant la chute en 5, 10 et 21 séances, délai
+       médian de ce retour, et part de la chute reprise (médiane).
+    3. **Chance normale** : pour la même action, 3 jours tirés au hasard (graine 0), avec la part des cas où elle monte d'autant en
+       y séances. « D'autant », c'est la hausse qu'il faudrait pour effacer la chute. Un rebond n'est un pattern que s'il dépasse
+       nettement cette chance normale.
+    4. **Reprise de l'indice** après ses propres chutes (S&P 500, mêmes seuils), comparée aux liquidités. Il y a peu d'épisodes :
+       c'est un constat seulement.
+  - Ces constats sont donnés sur 2006-2026, puis sur chaque moitié, par type de chute, nature et classe de risque.
 - **Mise en œuvre** :
-  - module `patterns.py` : `preparer`, `evenements`, `resultats`, `tester_cellules`, `decision_patterns` ;
+  - module `patterns.py` : `preparer`, `evenements`, `tester_cellules`, `decision_patterns`, `reprises`, `reprise_indice` ;
   - examen `examen_patterns_court_terme`, lancé à la main.
 
 ---
