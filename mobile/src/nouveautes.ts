@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 20, date: "2026-12-07", titre: "Toutes les méthodes jugées ensemble", lien: "#/risque",
+    texte: "Chaque mois, la prévision publiée est comparée à toutes les autres méthodes en même temps, et plus seulement deux par "
+      + "deux. Résultat dans « Examen approfondi » ; aucune décision ne change sans un examen écrit d'avance." },
   { n: 19, date: "2026-12-07", titre: "Concentration du portefeuille", lien: "#/portefeuille",
     texte: "Dans « Détail des titres » : la part des 3 premières sociétés et du plus gros secteur, comparée à son poids estimé dans "
       + "le S&P 500. Deux catégories d'actions d'une même société (GOOG et GOOGL) sont signalées." },

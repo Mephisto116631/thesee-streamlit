@@ -9,7 +9,7 @@ on:
   schedule:
     - cron: "17 4 2 * *"   # le 2 de chaque mois, 4 h 17 UTC
   pull_request:
-    paths: ["requirements-lock.txt", "experiences.py", "examen_risque.py", "modele_horizon.py", "modele_risque.py", "backtest_risque.py", "modele_regime.py", "modele_cnn.py", "fondamentaux_sec.py", ".github/workflows/experiences.yml"]
+    paths: ["requirements-lock.txt", "experiences.py", "examen_risque.py", "modele_horizon.py", "modele_risque.py", "backtest_risque.py", "modele_regime.py", "modele_cnn.py", "fondamentaux_sec.py", "inference.py", ".github/workflows/experiences.yml"]
   workflow_dispatch:
     inputs:
       experiences:
@@ -42,7 +42,7 @@ jobs:
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
           # Sur une PR et chaque mois : re-test de l'IA de volatilité et de l'hybride IA + HAR (docs/METHODE.md § 4.9),
           # et audit des biais (§ 4.21) ; mêmes re-tests en Europe, qui décident de la publication européenne (§ 4.49)
-          EXPERIENCES: ${{ inputs.experiences || 'risque_volatilite,examen_hybride,examen_ia_contre_har,examen_harx_1m_v2,examen_audit_biais,risque_volatilite_eu,examen_hybride_eu,examen_ia_contre_har_eu' }}
+          EXPERIENCES: ${{ inputs.experiences || 'risque_volatilite,examen_hybride,examen_ia_contre_har,examen_mcs,examen_harx_1m_v2,examen_audit_biais,risque_volatilite_eu,examen_hybride_eu,examen_ia_contre_har_eu,examen_mcs_eu' }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: python experiences.py
