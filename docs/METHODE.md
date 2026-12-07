@@ -1736,6 +1736,11 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
     - pas de Z-Score, car il n'est calculé que pour les titres américains.
   - Accueil, « Humeur du marché » : le crédit compté est celui de la zone euro.
 - **Aucune décision du portefeuille n'en dépend** : ces indicateurs sont affichés, jamais utilisés par l'optimisation.
+- **Amendement du 07/12/2026 (lecture, écrit avant le code ; UX § 21)** : la zone « Tendu » ne parle plus de « stress sur le
+  crédit », mais d'un crédit « plus cher qu'à l'habitude récente ». Le rang ne porte que sur environ 3 ans : il situe le spread
+  dans cette période, il ne mesure pas un stress au sens historique. La jauge montre le rang en % (« jours où le crédit coûtait
+  moins cher ») et non plus une médiane du rang, qui vaut 50 par construction. La vraie médiane du spread s'écrit sous chaque
+  spread. Seuils et calculs inchangés.
 
 ---
 
