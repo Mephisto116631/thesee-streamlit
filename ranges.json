@@ -232,7 +232,7 @@
         "aide": "Faible probabilité de défaillance."
       }
     ],
-    "definition": "Score de risque de faillite d'Altman, calculé à partir de 5 ratios du bilan : au-dessus de 2,99 sain, sous 1,81 en difficulté. Peu adapté aux banques et assureurs."
+    "definition": "Score de risque de faillite d'Altman, calculé chaque semaine sur les comptes officiels (SEC) à partir de 5 ratios : au-dessus de 2,99 sain, sous 1,81 en difficulté. Pas de score pour les banques et assureurs. Construit sur des entreprises industrielles : services collectifs et foncières ont souvent un score bas sans être en difficulté."
   },
   "proba_hausse": {
     "label": "Signal IA",

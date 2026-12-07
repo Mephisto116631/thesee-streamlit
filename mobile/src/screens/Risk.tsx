@@ -6,6 +6,7 @@ import { Relance } from "./Relance";
 import { isIG } from "./Stock";
 import { mentionSurvivants, periodeTest, useFiabiliteVol } from "../fiabilite";
 import { lireMarche } from "../marche";
+import { zonesZScore } from "../titres";
 import { fmt } from "../ranges";
 
 export function Risk({ tab, go }: { tab: "credit" | "ia"; go: (h: string) => void }) {
@@ -59,7 +60,9 @@ function Credit({ go }: { go: (h: string) => void }) {
   }, [sp.data, eu]);
   const depuis = o?.credit_depuis ? `depuis ${moisAn(o.credit_depuis)}` : "sur la période disponible";
 
-  const z = (snap.data ?? []).filter((s) => s.z_score !== null || s.rating_sp).sort((a, b) => (a.z_score ?? 99) - (b.z_score ?? 99));
+  // Z-Score d'Altman depuis les comptes SEC (METHODE § 4.52) : fragiles d'abord, par 15
+  const zz = zonesZScore((snap.data ?? []).filter((s) => !s.is_etf));
+  const [nz, setNz] = useState(15);
 
   return (
     <>
@@ -90,20 +93,29 @@ function Credit({ go }: { go: (h: string) => void }) {
         {sp.loading && !sp.data?.length ? <Loading /> : sp.data?.length ? <ChartBox config={cfg} height={230} label={eu ? "Spreads de crédit High Yield zone euro et États-Unis sur 3 ans" : "Spreads de crédit High Yield et Investment Grade sur 3 ans"} /> : <p class="hint">Pas de données FRED (clé FRED_API_KEY absente du cron ?).</p>}
       </Card>
       {!eu && <Card title="Quelles entreprises sont fragiles ?" repliable ouvert={false}>
-        {!z.length ? <p class="hint">Aucun Z-Score publié.</p> : (
+        {!zz.tries.length ? <p class="hint">Aucun Z-Score publié pour l'instant : il est calculé chaque semaine depuis les comptes
+          officiels (SEC).</p> : (<>
+          <p>Sur <b>{zz.tries.length}</b> entreprises américaines (hors banques et assurances) : <b class="down">{zz.detresse}</b> en
+            détresse, <b>{zz.grise}</b> en zone grise, <b class="up">{zz.sain}</b> saines.</p>
           <table class="table">
-            <thead><tr><th>Titre</th><th>Z-Score</th><th>Note S&P</th></tr></thead>
-            <tbody>{z.map((s) => (
+            <thead><tr><th>Titre</th><th>Z-Score</th><th>Secteur</th></tr></thead>
+            <tbody>{zz.tries.slice(0, nz).map((s) => (
               <tr onClick={() => go(`#/titre/${s.symbol}`)} class="clickable">
-                <td><b>{s.symbol}</b></td>
+                <td><b>{s.symbol}</b>{s.rating_sp && <> <small class={isIG(s.rating_sp) ? "up" : "down"}>{s.rating_sp}</small></>}</td>
                 <td>{num(s.z_score, 2)} <ZoneBadge k="z_score" v={s.z_score} /></td>
-                <td>{s.rating_sp ?? "—"} {s.rating_sp && <small class={isIG(s.rating_sp) ? "up" : "down"}>{isIG(s.rating_sp) ? "IG" : "HY"}</small>}</td>
+                <td><small>{s.secteur}</small></td>
               </tr>
             ))}</tbody>
           </table>
-        )}
-        <p class="hint">Le Z-Score d'Altman combine 5 ratios du bilan pour estimer le risque de faillite : au-dessus de 2,99 sain,
-          de 1,81 à 2,99 zone grise, sous 1,81 détresse. Peu pertinent pour les banques (JPM, V, MA).</p>
+          {nz < zz.tries.length && <button class="more" onClick={() => setNz(nz + 15)}>Voir {Math.min(15, zz.tries.length - nz)} de plus</button>}
+        </>)}
+        <p class="hint">Le Z-Score d'Altman combine 5 ratios des comptes officiels (SEC) pour estimer le risque de faillite : au-dessus
+          de 2,99 sain, de 1,81 à 2,99 zone grise, sous 1,81 détresse. Il n'écarte aucun titre du portefeuille pour l'instant : ce
+          filtre est en test.
+          <Info>Calculé chaque semaine avec le cours du jour. Pas de score pour les banques et assurances, ni quand les comptes ont plus
+            de 15 mois. Le modèle a été construit sur des entreprises industrielles : les services collectifs (Utilities) et les
+            foncières (Real Estate) ont souvent un score bas par construction (beaucoup d'actifs et de dettes), sans être en
+            difficulté. Le portefeuille n'en tiendra compte que si l'essai en cours le justifie (METHODE § 4.52).</Info></p>
       </Card>}
     </>
   );

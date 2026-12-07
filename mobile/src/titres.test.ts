@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chercherTitres, etatTitre, filtrerTrier, motRisque, normaliser, RAISON_DETRESSE, RAISON_HISTORIQUE, raisonHorsCalcul, reglerTitre, secteursDe, type TitreListe } from "./titres";
+import { chercherTitres, etatTitre, filtrerTrier, motRisque, normaliser, RAISON_DETRESSE, RAISON_HISTORIQUE, raisonHorsCalcul, reglerTitre, secteursDe, type TitreListe, zonesZScore } from "./titres";
 
 // Chercher, parcourir, inclure ou exclure un titre depuis « Ce que j'achète » (docs/UX_2026-12.md § 13)
 const T = (symbol: string, nom: string, secteur: string | null, risque: number | null, chg1a: number | null, dansCalcul = true): TitreListe =>
@@ -62,11 +62,19 @@ describe("inclure, exclure, auto", () => {
 });
 
 describe("titre hors du calcul", () => {
-  it("raison : Z-Score bas hors finance (METHODE § 4.42), sinon historique trop court", () => {
-    expect(raisonHorsCalcul(0.6, "Industrials")).toBe(RAISON_DETRESSE);
-    expect(raisonHorsCalcul(0.6, "Financials")).toBe(RAISON_HISTORIQUE);   // Z-Score non adapté aux banques
-    expect(raisonHorsCalcul(null, "Industrials")).toBe(RAISON_HISTORIQUE);
-    expect(raisonHorsCalcul(2.5, "Industrials")).toBe(RAISON_HISTORIQUE);
+  it("filtre de détresse suspendu (METHODE § 4.52) : jamais « écarté pour son Z-Score »", () => {
+    expect(raisonHorsCalcul(0.6, "Industrials")).toBe(RAISON_HISTORIQUE);
+  });
+  it("filtre actif : Z-Score bas hors finance (METHODE § 4.42), sinon historique trop court", () => {
+    expect(raisonHorsCalcul(0.6, "Industrials", true)).toBe(RAISON_DETRESSE);
+    expect(raisonHorsCalcul(0.6, "Financials", true)).toBe(RAISON_HISTORIQUE);   // Z-Score non adapté aux banques
+    expect(raisonHorsCalcul(null, "Industrials", true)).toBe(RAISON_HISTORIQUE);
+    expect(raisonHorsCalcul(2.5, "Industrials", true)).toBe(RAISON_HISTORIQUE);
+  });
+  it("zones du Z-Score : fragiles d'abord, titres sans score ignorés", () => {
+    const z = zonesZScore([{ z_score: 3.5 }, { z_score: null }, { z_score: 1.2 }, { z_score: 2.0 }, { z_score: 2.99 }]);
+    expect([z.detresse, z.grise, z.sain]).toEqual([1, 2, 1]);
+    expect(z.tries.map((s) => s.z_score)).toEqual([1.2, 2.0, 2.99, 3.5]);
   });
 });
 

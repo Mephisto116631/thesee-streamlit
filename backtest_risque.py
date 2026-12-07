@@ -17,6 +17,8 @@
 # Deux portefeuilles : variance minimale (test pur du risque) et Sharpe maximal
 # (le portefeuille « Hold » de l'appli).
 # ==============================================================================
+import bisect
+
 import numpy as np
 import pandas as pd
 
@@ -87,8 +89,10 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
              debut: str = "2013-01-01", pas_semaines: int = 4, base: str | list[str] = "momentum40",
              variantes: list[str] | None = None, secteurs: dict | None = None,
              portefeuilles: dict | None = None, garder_poids: bool = False,
-             garder_frontieres: bool = False, rf: float | None = None) -> pd.DataFrame:
-    """`rf` : taux sans risque du CAPM et du ratio de Sharpe (défaut : celui des États-Unis ; Europe : 2 %, METHODE § 4.47)."""
+             garder_frontieres: bool = False, rf: float | None = None, exclus: dict | None = None) -> pd.DataFrame:
+    """`rf` : taux sans risque du CAPM et du ratio de Sharpe (défaut : celui des États-Unis ; Europe : 2 %, METHODE § 4.47).
+    `exclus` : {date: titres écartés} pour la base « sp500_sans_detresse » (METHODE § 4.52) ; à chaque date de
+    rééquilibrage, on prend la dernière date de `exclus` qui ne la dépasse pas (aucune information future)."""
     rf = pf.RF if rf is None else rf
     variantes = variantes or VARIANTES
     portefeuilles = portefeuilles or PORTEFEUILLES
@@ -113,6 +117,7 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
     ret = tr.reindex(columns=px_tout.columns).pct_change()
     marche = tr[mh.INDICE].pct_change() if mh.INDICE in tr else pd.Series(dtype=float)
     lignes = []
+    cles_exclus = sorted(exclus) if exclus else []
     for d in dates_rebal:
         membres = data.loc[data["date"] == d, "symbol"].tolist() if composition is not None else list(px_tout.columns)
         i = px_tout.index.get_loc(d)
@@ -129,6 +134,9 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
             if base == "momentum40":
                 # Ancienne présélection : momentum 12-1 / volatilité 1 an
                 cand = pf.score_momentum(px_tout.iloc[i - pf.JOURS:i + 1][passe.columns]).index[:pf.N_CANDIDATS].tolist()
+            elif base == "sp500_sans_detresse":
+                ecartes = exclus_a_date(exclus, cles_exclus, d)
+                cand = [s for s in passe.columns if s not in ecartes]
             else:
                 cand = list(passe.columns)
             if len(cand) < 10:
@@ -167,7 +175,7 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
                     poids_sect = (pd.Series(wv, index=cand).groupby(lambda s: (secteurs or {}).get(s, "?")).sum()
                                   if secteurs else pd.Series(dtype=float))
                     lignes.append({"date": d, "variante": variante, "portefeuille": nom_pf, "base": base,
-                                   "vol_reelle": float(r.std() * np.sqrt(pf.JOURS)),
+                                   "n_candidats": len(cand), "vol_reelle": float(r.std() * np.sqrt(pf.JOURS)),
                                    "vol_prevue": float(np.sqrt(pf.variance(B, D, wv))),
                                    "rendement": float(np.prod(1 + r) - 1), "n_lignes": int((wv > 1e-6).sum()),
                                    "poids_secteur_max": float(poids_sect.max()) if len(poids_sect) else None,
@@ -184,6 +192,14 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
     if garder_frontieres:
         out.attrs["frontieres"] = frontieres
     return out
+
+
+def exclus_a_date(exclus: dict | None, cles: list, d) -> set:
+    """Titres écartés à la date d : ceux de la dernière date de `exclus` qui ne dépasse pas d."""
+    if not exclus or not cles:
+        return set()
+    i = bisect.bisect_right(cles, pd.Timestamp(d)) - 1
+    return exclus[cles[i]] if i >= 0 else set()
 
 
 def _choisir(pts: list[dict], cible) -> dict:
