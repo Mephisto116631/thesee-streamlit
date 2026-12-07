@@ -140,6 +140,8 @@ EXPERIENCES_EXAMEN = {
     "examen_stop_loss": "Stop-loss (§ 4.58) : 6 règles (titre −20/−30 %, 1 et 1,5 σ, portefeuille −15/−20 %) contre le mélange "
                         "référence + liquidités de même perte maximale, sur les deux portefeuilles et les deux moitiés ; "
                         "seuil appris par action vérifié après 2016",
+    "examen_seuils_horizon": "Seuils par horizon (§ 4.59) : achats au hasard, temps passé sous le prix d'achat (1, 3, 6 mois, "
+                             "1 an ; 3 classes de risque) ; vendre quand le cours tient 10 séances sous le seuil aide-t-il ?",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
     "examen_ia_informee": "IA plus informée (+ volatilités 1 jour, 1 semaine, 1 mois, part baissière) contre l'IA actuelle sur l'ordre des titres, placebo (§ 4.24)",
     "examen_har_protege": "HAR relatif protégé en crise (le plus élevé du relatif et de HAR quand v22 > 2 × risque habituel) contre HAR (§ 4.25)",
@@ -864,6 +866,54 @@ def _examen_stop_loss(ctx: Contexte, nom: str):
     _inserer(ctx.cli, ctx.lot, nom, dec["texte"], c, n_essais=len(bt.REGLES_STOP))
 
 
+def _examen_seuils_horizon(ctx: Contexte, nom: str):
+    """METHODE § 4.59 : carte du temps sous le prix d'achat (partie A), seuils tenus appris avant 2016, règle jugée après
+    sur les achats au hasard (B1) puis sur le vrai portefeuille (B2)."""
+    px = mh.cours_ajustes(ctx.raw)
+    rc, source_rf = _rf_quotidien_us()
+    prep = bt.preparer_achats(px, ctx.compo, rf_jour=rc)
+    fin_app = pd.Timestamp(bt.FIN_APPRENTISSAGE)
+    i_fin = int(prep["index"].searchsorted(fin_app))
+    carte, seuils, b1 = {}, {}, {}
+    for nom_h, h in bt.HORIZONS_SEUILS.items():
+        tir = bt.tirages_achats(prep, h)
+        r = bt.resumer_achats(prep, tir, h)
+        app = r[r["jour"] + h < i_fin]
+        ver = r[r["date"] >= fin_app]
+        carte[nom_h] = {"complete": bt.carte_temps_sous(r, h), "2006-2015": bt.carte_temps_sous(app, h),
+                        "2016-2026": bt.carte_temps_sous(ver, h)}
+        appris = bt.seuils_tenus(app)
+        seuils[nom_h] = {"appris_2006_2015": appris, "complet": bt.seuils_tenus(r), "2016-2026": bt.seuils_tenus(ver),
+                         "a_5pc": bt.seuils_tenus(r, 0.05)}
+        b1[nom_h] = bt.juger_regle_tenue(bt.regle_tenue(prep, tir.loc[ver.index], h, appris), h)
+        del r, tir
+    # B2 : le vrai portefeuille, seuils de 6 mois appris avant 2016, jugé sur 2016-2026
+    b2, b2_detail = {}, {}
+    s6 = {k: v for k, v in seuils["6m"]["appris_2006_2015"].items() if k != "toutes"}
+    if len(s6) == 3:
+        pfs = {"sharpe_max": None, "risque_15": 0.15}
+        res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut="2006-01-01", base="sp500", variantes=["hybride"],
+                          secteurs=ctx.secteurs, portefeuilles=pfs, garder_poids=True)
+        regle = {"type": "titre_tenu", "jours": bt.JOURS_TENUS, "seuils": s6}
+        for nom_pf in pfs:
+            ref = bt.backtest_reel(res, px, nom_pf, "hybride", revision_mois=6, rf_jour=rc, garder_serie=True)
+            st = bt.backtest_reel(res, px, nom_pf, "hybride", revision_mois=6, stop=regle, rf_jour=rc, garder_serie=True)
+            c = bt.comparer_stop(st.pop("_valeurs"), ref.pop("_valeurs"), rc, moities=(("2016-01-01", "2099-12-31"),))
+            b = c["moities"][0]
+            s, rr, m = b.get("stop") or {}, b.get("reference") or {}, b.get("melange") or {}
+            ok = None not in (s.get("perte_max"), rr.get("perte_max"), s.get("rendement_net"), m.get("rendement_net"))
+            b2[nom_pf] = {"S1": bool(ok and s["perte_max"] - rr["perte_max"] >= bt.REDUCTION_PERTE_MIN),
+                          "S2": bool(ok and s["rendement_net"] > m["rendement_net"])}
+            b2_detail[nom_pf] = {"2016_2026": b, "ventes_stop_par_an": st.get("ventes_stop_par_an"),
+                                 "part_liquidites": st.get("part_liquidites"), "frais_par_an": st.get("frais_par_an"),
+                                 "frais_par_an_reference": ref.get("frais_par_an")}
+    dec = bt.decision_seuils_horizon(b1, b2)
+    c = {"decision": dec, "seuils_tenus": seuils, "carte": carte, "b1": b1, "b2": b2, "b2_detail": b2_detail,
+         "jours_tenus": bt.JOURS_TENUS, "centile": bt.CENTILE_TENU, "taux_liquidites": source_rf,
+         "classes": {n: [a, None if not np.isfinite(b) else b] for n, a, b in bt.CLASSES_RISQUE}}
+    _inserer(ctx.cli, ctx.lot, nom, dec["texte"], c, n_essais=5)
+
+
 DEBUT_DETRESSE = "2012-01-01"     # comptes XBRL de toutes les grandes entreprises (§ 4.52)
 TOLERANCES_DETRESSE = {"volatilite": 0.005, "perte_max": 0.02, "rendement_net": 0.005}
 
@@ -1160,6 +1210,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_suivi": (_examen_suivi, False),
     "examen_fiscal": (_examen_fiscal, False),
     "examen_stop_loss": (_examen_stop_loss, False),
+    "examen_seuils_horizon": (_examen_seuils_horizon, False),
     "examen_detresse": (_examen_detresse, False),
     "examen_plafond_secteur": (_examen_plafond_secteur, False),
     "examen_audit_biais": (_examen_audit_biais, True),
