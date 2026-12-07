@@ -261,8 +261,8 @@
     "definition": "Probabilité, estimée par le modèle XGBoost, que le prochain mouvement significatif (> 0,3 %) soit une hausse. À lire avec le verdict de fiabilité du modèle."
   },
   "spread_pct": {
-    "label": "Spread vs période disponible",
-    "unite": "pts",
+    "label": "Jours où le crédit coûtait moins cher",
+    "unite": "pctpts",
     "bornes": [
       25,
       75
@@ -271,7 +271,7 @@
       {
         "nom": "Serré",
         "ton": "info",
-        "aide": "Le crédit est bon marché : marché confiant (parfois complaisant)."
+        "aide": "Plus bas que les trois quarts des jours de la période : le crédit est bon marché, marché confiant (parfois complaisant)."
       },
       {
         "nom": "Normal",
@@ -281,10 +281,10 @@
       {
         "nom": "Tendu",
         "ton": "bad",
-        "aide": "Les investisseurs exigent une prime de risque élevée : stress sur le crédit."
+        "aide": "Plus haut que les trois quarts des jours de la période : le crédit coûte plus cher qu'à l'habitude récente."
       }
     ],
-    "definition": "Place du coût d'emprunt des entreprises d'aujourd'hui parmi tous les jours de la période disponible (FRED n'en sert qu'environ 3 ans ; elle s'allonge chaque jour, jusqu'à 10 ans) : 0 % = le plus bas, 100 % = le plus haut."
+    "definition": "Part des jours de la période disponible où le spread High Yield était plus bas qu'aujourd'hui (FRED n'en sert qu'environ 3 ans ; la période s'allonge chaque jour, jusqu'à 10 ans) : 0 % = le plus bas de la période, 100 % = le plus haut. Il situe le spread dans cette période, pas dans l'histoire longue."
   },
   "vix": {
     "label": "VIX (volatilité attendue)",
