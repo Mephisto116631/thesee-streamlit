@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frontiere, projeterSimplexePlafonne, rendementsAttendus, resoudre, tangent, type Univers } from "./optim";
+import { avecHorsIndice, capaciteSecteurs, codesSecteurs, frontiere, projeterSimplexePlafonne, rendementsAttendus, resoudre, sousUnivers, tangent, type Univers } from "./optim";
 import fx from "./fixtures/univers-test.json";
 
 const u = fx.univers as Univers;
@@ -137,5 +137,87 @@ describe("covariance factorielle (tout le S&P 500)", () => {
     expect(f.length).toBeGreaterThanOrEqual(4);
     for (const p of f) expect(p.lignes.length).toBeLessThanOrEqual(h.nMaxLignes);
     expect(ms).toBeLessThan(2000);
+  });
+});
+
+describe("plafond par secteur (METHODE § 4.53)", () => {
+  // Cas calculés par le serveur (portefeuille.projeter) : l'appli doit tomber sur les mêmes poids
+  const cas: [number[], number[], number[] | null, number[]][] = [
+    [[0.0802, 0.1248, 0.0389, -0.0536, 0.0118, -0.0687, 0.089, 0.281, 0.0062, -0.0131], [0, 0, 0, 0, 1, 1, 2, 3, 4, 5], null,
+      [0.0989, 0.1435, 0.0576, 0.0, 0.10676, 0.02626, 0.18396, 0.2, 0.10116, 0.08186]],
+    [[0.4535, 0.4335, 0.3958, 0.2404, 0.0756, 0.1843, -0.1216, 0.0114, -0.2052, -0.1134], [0, 0, 0, 0, 1, 1, 2, 3, 4, 5],
+      [0.2, 0.15, 0, 0, 0, 0, 0, 0, 0, 0], [0.2, 0.15, 0.0, 0.0, 0.1, 0.2, 0.0709, 0.2, 0.0, 0.0791]],
+    [[-0.1963, 0.0447, -0.1101, 0.1207, 0.1035, 0.052, -0.2975, -0.0008, 0.0727, 0.097], [0, 0, 0, 1, 1, 1, 2, 2, 3, 3], null,
+      [0.0, 0.2, 0.04535, 0.1286333333, 0.1114333333, 0.0599333333, 0.0, 0.15465, 0.13785, 0.16215]],
+  ];
+  it.each(cas)("même projection que le serveur (%#)", (v, g, mn, attendu) => {
+    const w = projeterSimplexePlafonne(Float64Array.from(v), 0.2, mn ? Float64Array.from(mn) : undefined, g, 0.3);
+    attendu.forEach((x, i) => expect(w[i]).toBeCloseTo(x, 8));
+  });
+
+  it("sans groupes, projection inchangée ; plafonds impossibles ignorés", () => {
+    const v = Float64Array.from([0.3, 0.2, 0.1, 0.0, 0.0, 0.0]);
+    const libre = projeterSimplexePlafonne(v, 0.2);
+    expect([...projeterSimplexePlafonne(v, 0.2, undefined, [0, 0, 0, 1, 1, 1], 0.3)]).toEqual([...libre]);   // 2 secteurs : 60 % au plus
+  });
+
+  it("codes : un secteur inconnu forme un groupe à lui seul", () => {
+    const c = codesSecteurs(["Tech", "Tech", null, null, "Santé"]);
+    expect(c[0]).toBe(c[1]);
+    expect(new Set([c[0], c[2], c[3], c[4]]).size).toBe(4);
+    expect(capaciteSecteurs(c, 0.2, 0.3)).toBeCloseTo(0.3 + 0.2 + 0.2 + 0.2, 12);
+  });
+
+  // Univers simulé : les 12 premiers titres (« Tech ») promettent le plus ; sans plafond, ils dominent
+  const n = 40;
+  const uS: Univers = {
+    symbols: Array.from({ length: n }, (_, i) => `T${i}`),
+    mu_hist: Array.from({ length: n }, (_, i) => (i < 12 ? 0.25 : 0.06)),
+    beta: Array.from({ length: n }, (_, i) => 0.8 + (i % 5) * 0.1),
+    jours: 756,
+    facteurs: Array.from({ length: n }, (_, i) => [0.12 + (i % 5) * 0.01, ((i * 7) % 11) * 0.004 - 0.02]),
+    idio: Array.from({ length: n }, (_, i) => 0.02 + (i % 7) * 0.003),
+    secteurs: Array.from({ length: n }, (_, i) => (i < 12 ? "Tech" : `S${i % 7}`)),
+  };
+  const hS = { ...h, poidsHistorique: 0.6, poidsMax: 0.2, nMaxLignes: 12, poidsMin: 0.03 };
+  const parSecteur = (lignes: { symbol: string; poids: number }[]) => {
+    const s = new Map<string, number>();
+    for (const l of lignes) { const k = uS.secteurs![uS.symbols.indexOf(l.symbol)]!; s.set(k, (s.get(k) ?? 0) + l.poids); }
+    return Math.max(...s.values());
+  };
+
+  it("sans plafond demandé, rien ne change (la révision en vigueur ne le porte pas)", () => {
+    const f = frontiere(uS, hS);
+    expect(f.some((p) => parSecteur(p.lignes) > 0.3 + 1e-6)).toBe(true);
+    expect(frontiere(uS, { ...hS, plafondSecteur: null })).toEqual(f);
+  });
+
+  it("avec plafond : chaque point de la frontière tient 30 % par secteur, 12 lignes et 20 % par ligne", () => {
+    const f = frontiere(uS, { ...hS, plafondSecteur: 0.3 });
+    expect(f.length).toBeGreaterThan(0);
+    for (const p of f) {
+      expect(parSecteur(p.lignes)).toBeLessThanOrEqual(0.3 + 1e-6);
+      expect(p.lignes.length).toBeLessThanOrEqual(12);
+      expect(Math.max(...p.lignes.map((l) => l.poids))).toBeLessThanOrEqual(0.2 + 1e-6);
+    }
+  });
+
+  it("titres inclus au-delà de 30 % dans un secteur : le plafond de ce secteur monte à leur total (lignes en plus si besoin)", () => {
+    const imposes = ["T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10"];   // 11 × 3 % = 33 % au moins
+    const f = frontiere(uS, { ...hS, plafondSecteur: 0.3, imposes });
+    expect(f.length).toBeGreaterThan(0);
+    for (const p of f) {
+      for (const s of imposes) expect(p.lignes.find((l) => l.symbol === s)?.poids ?? 0).toBeGreaterThanOrEqual(0.03 - 1e-6);
+      expect(parSecteur(p.lignes)).toBeLessThanOrEqual(0.33 + 1e-6);
+    }
+  });
+
+  it("sousUnivers et avecHorsIndice gardent les secteurs alignés sur les titres", () => {
+    const s = sousUnivers(uS, ["T0", "T15"]);
+    expect(s.secteurs).toHaveLength(s.symbols.length);
+    expect(s.secteurs![s.symbols.indexOf("T1")]).toBe("Tech");
+    const avec = avecHorsIndice({ ...uS, hors_sp500: { symbols: ["X"], mu_hist: [0.1], beta: [1], facteurs: [[0.1, 0]], idio: [0.02] } });
+    expect(avec!.secteurs).toHaveLength(n + 1);
+    expect(avec!.secteurs![n]).toBeNull();
   });
 });

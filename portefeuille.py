@@ -322,7 +322,7 @@ def frontiere_lambdas(B: np.ndarray, D: np.ndarray, mu: np.ndarray, n_points: in
     if n == 0 or poids_max * min(n, N_MAX_LIGNES) < 1 - 1e-9:
         return []
     if groupes is not None and plafond_groupe is not None and capacite_groupes(groupes, poids_max, plafond_groupe) < 1 - 1e-9:
-        return []
+        groupes = plafond_groupe = None        # trop peu de secteurs pour faire 100 % sous le plafond : plafond ignoré
     diag = (B ** 2).sum(axis=1) + D
     echelle = diag.mean() / (np.abs(mu).max() or 1)
     lambdas = [0.0] + [echelle * 10 ** (-2 + 3.5 * k / (n_points - 2)) for k in range(n_points - 1)]
@@ -344,10 +344,11 @@ def frontiere_lambdas(B: np.ndarray, D: np.ndarray, mu: np.ndarray, n_points: in
     return out
 
 
-def optimiser(mu: np.ndarray, B: np.ndarray, D: np.ndarray, colonnes, cible, rf: float = RF) -> pd.Series | None:
+def optimiser(mu: np.ndarray, B: np.ndarray, D: np.ndarray, colonnes, cible, rf: float = RF,
+              groupes: np.ndarray | None = None, plafond_groupe: float | None = None) -> pd.Series | None:
     """Portefeuille épuré : cible=None -> meilleur ratio de Sharpe de la frontière ;
-    cible non finie (nan, -inf) -> variance minimale."""
-    pts = frontiere_lambdas(B, D, mu, rf=rf)
+    cible non finie (nan, -inf) -> variance minimale. `groupes`, `plafond_groupe` : plafond par secteur (§ 4.53)."""
+    pts = frontiere_lambdas(B, D, mu, rf=rf, groupes=groupes, plafond_groupe=plafond_groupe)
     if not pts:
         return None
     if cible is None:
@@ -422,13 +423,14 @@ def markowitz_tangent(R: pd.DataFrame, poids_max: float = POIDS_MAX, marche: pd.
     return w if w is not None else pd.Series(1 / R.shape[1], index=R.columns)
 
 
-def frontiere_efficiente(R: pd.DataFrame, marche: pd.Series | None = None, rf: float = RF) -> list[dict]:
+def frontiere_efficiente(R: pd.DataFrame, marche: pd.Series | None = None, rf: float = RF,
+                         groupes: np.ndarray | None = None, plafond_groupe: float | None = None) -> list[dict]:
     """Frontière publiée : {cible, rendement, volatilite, sharpe, lignes: [{symbol, poids}]}."""
     mu, cov = estimations(R, marche, rf)
     B, D = facteurs(cov)
     cols = list(R.columns)
     out = []
-    for p in frontiere_lambdas(B, D, mu, rf=rf):
+    for p in frontiere_lambdas(B, D, mu, rf=rf, groupes=groupes, plafond_groupe=plafond_groupe):
         w = _nettoyer(pd.Series(p["w"], index=[cols[i] for i in p["idx"]]))
         out.append({"cible": p["rendement"], "rendement": p["rendement"], "volatilite": p["volatilite"],
                     "sharpe": p["sharpe"], "lignes": [{"symbol": k, "poids": float(v)} for k, v in w.items()]})
@@ -466,10 +468,12 @@ def stats_portefeuille(R: pd.DataFrame, w: pd.Series, rf: float = RF) -> dict:
 
 def portefeuille_recommande(market_raw: pd.DataFrame, snapshot: pd.DataFrame, rf: float = RF,
                             date_rf: str | None = None, indice: str = INDICE_MARCHE,
-                            filtre_indice: str | None = "S&P 500", libelle: str = "S&P 500") -> dict | None:
+                            filtre_indice: str | None = "S&P 500", libelle: str = "S&P 500",
+                            plafond_secteur: float | None = None) -> dict | None:
     """Retourne {lignes: [...], stats: {...}, methode: str} ou None si données insuffisantes.
     rf : taux sans risque du jour (docs/METHODE.md § 2.1), date_rf : sa date (None = valeur de repli).
-    indice, filtre_indice, libelle : marché (valeurs par défaut : États-Unis ; Europe : § 4.40)."""
+    indice, filtre_indice, libelle : marché (valeurs par défaut : États-Unis ; Europe : § 4.40).
+    plafond_secteur : poids maximal d'un secteur dans le conseil (§ 4.53 ; None : pas de plafond)."""
     if market_raw.empty or snapshot.empty:
         return None
     cands = candidats(market_raw, snapshot, filtre_indice=filtre_indice)
@@ -485,11 +489,14 @@ def portefeuille_recommande(market_raw: pd.DataFrame, snapshot: pd.DataFrame, rf
 
     mu, cov = estimations(R, marche, rf)
     B, D = facteurs(cov)
-    w = optimiser(mu, B, D, list(R.columns), None, rf=rf)
+    infos = snapshot.set_index("symbol")
+    secteurs_titres = {s: (infos.at[s, "secteur"] if s in infos.index and "secteur" in infos else None) for s in R.columns}
+    plafond = ({"groupes": codes_secteurs(list(R.columns), secteurs_titres), "plafond_groupe": plafond_secteur}
+               if plafond_secteur else {})
+    w = optimiser(mu, B, D, list(R.columns), None, rf=rf, **plafond)
     if w is None:
         return None
     wv = w.reindex(R.columns).fillna(0).values
-    infos = snapshot.set_index("symbol")
     # Autres titres suivis (Nasdaq-100, ETF) : publiés à part, sur les facteurs du S&P 500, pour que l'utilisateur
     # puisse en imposer un dans l'appli ; l'univers du S&P 500 et le conseil du serveur ne changent pas (§ 4.39)
     # (Europe : tout l'univers est déjà candidat, pas de bloc à part)
@@ -529,7 +536,7 @@ def portefeuille_recommande(market_raw: pd.DataFrame, snapshot: pd.DataFrame, rf
             "rendement_attendu": float(wv @ mu),
             "volatilite_attendue": float(np.sqrt(variance(B, D, wv))),
         },
-        "frontiere": frontiere_efficiente(R, marche=marche, rf=rf),
+        "frontiere": frontiere_efficiente(R, marche=marche, rf=rf, **plafond),
         "titres": titres,
         # Nouveau format (forme factorielle) sous une nouvelle clé : les anciennes versions de l'appli,
         # qui attendent `univers.cov`, voient `univers` vide et affichent la frontière du serveur.
@@ -537,7 +544,8 @@ def portefeuille_recommande(market_raw: pd.DataFrame, snapshot: pd.DataFrame, rf
         "univers_facteurs": ingredients(R, marche, R_hors) | {"taux_sans_risque": float(rf), "taux_sans_risque_date": date_rf},
         "methode": (f"Markowitz (meilleur ratio de Sharpe) parmi les {R.shape[1]} titres {'du ' + libelle if libelle == 'S&P 500' else 'de la ' + libelle} "
                     f"ayant 3 ans d'historique, plafond {int(POIDS_MAX * 100)} % par ligne, "
-                    f"au plus {N_MAX_LIGNES} lignes d'au moins {int(POIDS_MIN * 100)} %, "
+                    + (f"{int(round(plafond_secteur * 100))} % par secteur, " if plafond_secteur else "")
+                    + f"au plus {N_MAX_LIGNES} lignes d'au moins {int(POIDS_MIN * 100)} %, "
                     f"covariance Ledoit-Wolf sur 3 ans ({N_FACTEURS} facteurs), rendements attendus = 90 % CAPM "
                     f"(taux sans risque de {rf:.2%}" + (f" au {date_rf}" if date_rf else ", valeur de repli")
                     + f" + bêta x prime de risque de {int(PRIME_RISQUE * 100)} %) + 10 % historique."),

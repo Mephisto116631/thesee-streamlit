@@ -81,9 +81,12 @@ export function usePortefeuilleCible() {
   // Frontière recalculée sur le téléphone avec les hypothèses de la page Paramètres
   // (repli : celle du serveur si l'univers n'est pas encore publié).
   // Titres exclus / imposés par l'utilisateur : même optimiseur, sur le sous-univers
-  const frontiere = useMemo(() => (u ? calculerFrontiere(sousUnivers(u, [...e.exclus, ...horsIndiceNonImposes(u, e.imposes)]), { ...params, imposes: e.imposes })
+  // Plafond par secteur (METHODE § 4.53) : seulement si la révision en vigueur le porte (Europe, à partir de juillet 2027)
+  const plafondSecteur = (revision?.univers_facteurs as Univers | undefined)?.plafond_secteur ?? null;
+  const frontiere = useMemo(() => (u ? calculerFrontiere(sousUnivers(u, [...e.exclus, ...horsIndiceNonImposes(u, e.imposes)]),
+    { ...params, imposes: e.imposes, plafondSecteur })
     : reco.data?.frontiere ?? []),
-    [u, revision?.date, reco.data?.frontiere, params.tauxSansRisque, params.primeRisque, params.poidsHistorique, params.poidsMax, params.nMaxLignes,
+    [u, revision?.date, plafondSecteur, reco.data?.frontiere, params.tauxSansRisque, params.primeRisque, params.poidsHistorique, params.poidsMax, params.nMaxLignes,
       params.poidsMin, params.sourceVol, fiab.probant, e.exclus.join(","), e.imposes.join(",")]);
   const modifies = nbModifies(params);
   const choix = e.mode === "risque" ? choisirPointRisque(frontiere, e.volMax * marge) : choisirPoint(frontiere, e.cible);
@@ -123,14 +126,15 @@ export function usePortefeuilleCible() {
     labo: lireMarche() === "eu" ? (margeEU && margeRun === margeEU ? "eu" : "us") : null };
   return { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
     revisionInfo, margeInfo, melange, capitalActions, uJour, uRevision, surRevision: Boolean(uRevision) && uBase === uRevision,
-    change, vuEur,
+    change, vuEur, plafondSecteur,
     // Courbe passée : celle du marché affiché seulement (l'Europe n'en a pas tant que son laboratoire n'a rien publié)
     courbesPassees: (lireMarche() === "eu" ? margeEU : margeUS)?.diagnostics?.courbes as CourbesPassees | undefined };
 }
 
 export function Portfolio() {
   const { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
-    revisionInfo, margeInfo, melange, capitalActions, courbesPassees, uJour, uRevision, surRevision, change, vuEur } = usePortefeuilleCible();
+    revisionInfo, margeInfo, melange, capitalActions, courbesPassees, uJour, uRevision, surRevision, change, vuEur,
+    plafondSecteur } = usePortefeuilleCible();
   const poche = melange && melange.partActions < 1 ? melange : null;
   // Scénarios de marché bull / flat / bear par le bêta (METHODE § 4.35)
   const sc = scenariosDe(params);
@@ -293,7 +297,8 @@ export function Portfolio() {
                   label={`Portefeuille : scénarios bull, flat et bear sur ${h.label}`} />
               </>
             )}
-            <h3 class="h3">Ce que j'achète <small class="muted">· touche une ligne pour ses scénarios, ⋯ pour l'inclure ou l'exclure</small></h3>
+            <h3 class="h3">Ce que j'achète <small class="muted">· {plafondSecteur != null && <>au plus {pct(plafondSecteur, 0, false)} par secteur · </>}touche
+              une ligne pour ses scénarios, ⋯ pour l'inclure ou l'exclure</small></h3>
             <ul class="achats">
               {lignes.map((l) => ligne(l.symbol, "conseil", <>{num(l.poids * capitalActions, 0)} €</>))}
               {poche && (

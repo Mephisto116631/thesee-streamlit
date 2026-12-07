@@ -65,15 +65,31 @@ def ligne_overview(snap: pd.DataFrame, vix: float | None, hy: pd.DataFrame | Non
     })
 
 
+def ajouter_plafond_secteur(u: dict, snap: pd.DataFrame, plafond: float | None) -> None:
+    """§ 4.53 : l'univers publié porte le plafond par secteur et le secteur de chaque titre. Une révision enregistrée à partir
+    de cet univers porte donc le plafond ; l'appli ne l'applique qu'aux révisions qui le portent."""
+    if not plafond or not u.get("symbols"):
+        return
+    sect = dict(zip(snap["symbol"], snap["secteur"])) if "secteur" in snap else {}
+    u["plafond_secteur"] = float(plafond)
+    u["secteurs"] = [sect.get(s) if isinstance(sect.get(s), str) and sect.get(s) else None for s in u["symbols"]]
+
+
 def calculer_portefeuille(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: pd.DataFrame) -> dict | None:
     """Portefeuille recommandé de la zone euro : même optimisation, indice européen, €STR ; crises rejouées sur
     l'EURO STOXX 50 ; « survivants seulement » écrit dans les données publiées."""
     rf, date_rf = publish.taux_du_jour(EU.serie_taux, EU.taux_repli)
+    # § 4.53 : plafond par secteur, seulement pour la liste qui le porte (à partir de la prochaine révision)
+    plafond = publish.plafond_en_vigueur(EU.table("revisions_portefeuille"), snap["date"].max(), EU.plafond_secteur)
     reco = portefeuille.portefeuille_recommande(raw, snap, rf=rf, date_rf=date_rf, indice=EU.indice,
-                                                filtre_indice=EU.filtre_indice, libelle=EU.libelle_indice)
+                                                filtre_indice=EU.filtre_indice, libelle=EU.libelle_indice,
+                                                plafond_secteur=plafond)
     if not reco:
         return None
     u = reco.get("univers_facteurs") or {}
+    ajouter_plafond_secteur(u, snap, EU.plafond_secteur)
+    print(f"[EUROPE] Plafond par secteur : {EU.plafond_secteur:.0%} pour les listes à venir ; "
+          f"{'appliqué' if plafond else 'pas encore appliqué'} au conseil du jour (§ 4.53)")
     u["marche"] = {"code": EU.code, "indice": EU.indice, "indice_crises": EU.indice_crises,
                    "vol_implicite": EU.vol_implicite, "survivants_seulement": True}
     ref = portefeuille.vol_reference(raw_long, EU.indice)           # repère de risque européen (§ 4.48)
