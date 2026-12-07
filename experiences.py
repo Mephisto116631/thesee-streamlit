@@ -130,6 +130,9 @@ EXPERIENCES_EXAMEN = {
     # Examen du 07/12/2026 (docs/METHODE.md § 4.52) : protocole et règles écrits avant le code et avant tout résultat
     "examen_detresse": "Filtre de détresse : le portefeuille sans les titres de Z-Score SEC < 1,81 (hors finance) fait-il "
                        "aussi bien que sans filtre ? (R0 à R3, conseil et risque 15 %, depuis 2012)",
+    # Examen du 07/12/2026 (docs/METHODE.md § 4.53) : protocole et règles écrits avant le code et avant tout résultat
+    "examen_plafond_secteur": "Plafond de 30 % par secteur : le portefeuille plafonné fait-il aussi bien que sans plafond ? "
+                              "(R0 à R3, conseil et risque 15 %, depuis 2006 avec les anciens membres)",
     "examen_fiscal": "Compte-titres : rentabilité après flat tax (31,4 %) des révisions tous les mois, 6 mois et 12 mois ; "
                      "la révision annuelle fait-elle 0,25 point par an de mieux dans les 4 cas ?",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
@@ -153,6 +156,8 @@ EXPERIENCES_EUROPE = {
     "examen_hybride_eu": "Europe : hybride (ordre de l'IA, niveau HAR) contre HAR et la volatilité 3 mois, mêmes règles (survivants seulement)",
     "examen_ia_contre_har_eu": "Europe : l'IA bat-elle HAR sur l'ordre des titres ? Backtest hybride contre HAR seul depuis 2011 (survivants seulement)",
     "examen_faisceau_eu": "Europe : faisceau des 3 signaux de cours (momentum, tendance, calme), constat affiché, jamais utilisé pour choisir",
+    "examen_plafond_secteur_eu": "Europe : plafond de 30 % par secteur, mêmes règles que les États-Unis, décision propre à "
+                                 "l'Europe (depuis 2011, survivants seulement)",
     **{k: v[1] for k, v in EXPERIENCES_RISQUE_EU.items()},
 }
 DEBUT_EUROPE = "2005-01-01"              # cours chargés ; l'indice EXSI.DE commence le 2 janvier 2008
@@ -781,11 +786,12 @@ def exclus_detresse(z: pd.DataFrame, seuil: float = pf.SEUIL_Z_SCORE) -> dict:
     return {pd.Timestamp(d): set(g["symbol"]) for d, g in b.groupby("date")}
 
 
-def decision_detresse(cas: dict, n_exclus_median: float | None, tol: dict = TOLERANCES_DETRESSE) -> dict:
-    """Règles du § 4.52, fixées avant le résultat. cas = {portefeuille: {"sans_filtre": {...}, "avec_filtre": {...}}}."""
-    regles = {"R0_ecarte_des_titres": bool(n_exclus_median is not None and n_exclus_median >= 1)}
+def regles_non_inferiorite(cas: dict, ref: str, essai: str, tol: dict) -> dict:
+    """R1 à R3 pour chaque portefeuille de `cas` = {portefeuille: {ref: {...}, essai: {...}}} : l'essai ne fait pas pire que la
+    référence au-delà des tolérances (volatilité, perte maximale, rentabilité nette). Une valeur manquante fait échouer la règle."""
+    regles = {}
     for nom_pf, c in cas.items():
-        a, f = c.get("sans_filtre") or {}, c.get("avec_filtre") or {}
+        a, f = c.get(ref) or {}, c.get(essai) or {}
         def ok(cle, sens):
             va, vf = a.get(cle), f.get(cle)
             if va is None or vf is None:
@@ -794,6 +800,13 @@ def decision_detresse(cas: dict, n_exclus_median: float | None, tol: dict = TOLE
         regles[f"R1_volatilite_{nom_pf}"] = ok("volatilite", "pas_plus")
         regles[f"R2_perte_max_{nom_pf}"] = ok("perte_max", "pas_moins")    # perte_max négative : -0,30 plus lourde que -0,25
         regles[f"R3_rendement_{nom_pf}"] = ok("rendement_net", "pas_moins")
+    return regles
+
+
+def decision_detresse(cas: dict, n_exclus_median: float | None, tol: dict = TOLERANCES_DETRESSE) -> dict:
+    """Règles du § 4.52, fixées avant le résultat. cas = {portefeuille: {"sans_filtre": {...}, "avec_filtre": {...}}}."""
+    regles = {"R0_ecarte_des_titres": bool(n_exclus_median is not None and n_exclus_median >= 1)}
+    regles.update(regles_non_inferiorite(cas, "sans_filtre", "avec_filtre", tol))
     garde = all(regles.values())
     echecs = [k for k, v in regles.items() if not v]
     return {"filtre_garde": garde, "regles": regles,
@@ -852,6 +865,84 @@ def _examen_detresse(ctx: Contexte, nom: str):
         print(f"[LABO] détresse {nom_pf} : sans filtre {v['sans_filtre']} ; avec filtre {v['avec_filtre']}")
     print(f"[LABO] détresse : {d['texte']} ; écartés par date {c.get('n_exclus')}")
     _inserer(ctx.cli, ctx.lot, nom, d["texte"], c, n_essais=0)
+
+
+PART_REVISIONS_PLAFOND = 0.20     # R0 : sans plafond, un secteur dépasse 30 % dans au moins 20 % des révisions (§ 4.53)
+TOLERANCES_PLAFOND = {"volatilite": 0.005, "perte_max": 0.02, "rendement_net": 0.005}
+
+
+def poids_par_secteur(poids: dict, secteurs: dict) -> pd.Series:
+    """Poids de chaque secteur ; un titre sans secteur compte à part (comme pour le plafond, pf.codes_secteurs)."""
+    s = pd.Series(poids, dtype=float)
+    return s.groupby([secteurs.get(k) or f"?{k}" for k in s.index]).sum().sort_values(ascending=False)
+
+
+def constats_plafond(res: pd.DataFrame, secteurs: dict, plafond: float = pf.PLAFOND_SECTEUR, revision_mois: int = 6,
+                     variante: str = "hybride") -> dict:
+    """Aux dates de révision (tous les `revision_mois` mois), pour chaque portefeuille et chaque base : part des révisions où le
+    plus gros secteur dépasse le plafond, secteurs en cause, poids du plus gros secteur (médiane, maximum)."""
+    out = {}
+    g = res[(res["variante"] == variante) & (res["portefeuille"] != "indice")]
+    if "poids" not in g:
+        return out
+    g = g.dropna(subset=["poids"])
+    for (nom_pf, base), gg in g.groupby(["portefeuille", "base"]):
+        revs = set(bt.dates_revision(gg["date"], revision_mois))
+        gg = gg[gg["date"].isin(revs)]
+        if gg.empty:
+            continue
+        par_sect = [poids_par_secteur(p, secteurs) for p in gg["poids"]]
+        tete = pd.Series([float(s.iloc[0]) for s in par_sect])
+        en_cause: dict = {}
+        for s in par_sect:
+            for sec, w in s.items():
+                if w > plafond + 1e-6:
+                    en_cause[sec] = en_cause.get(sec, 0) + 1
+        out.setdefault(nom_pf, {})[base] = {
+            "n_revisions": int(len(gg)),
+            "part_au_dessus": float((tete > plafond + 1e-6).mean()),
+            "secteurs_en_cause": dict(sorted(en_cause.items(), key=lambda x: -x[1])),
+            "secteur_max_mediane": float(tete.median()), "secteur_max_maximum": float(tete.max()),
+        }
+    return out
+
+
+def decision_plafond(cas: dict, part_au_dessus: float | None, tol: dict = TOLERANCES_PLAFOND,
+                     part_min: float = PART_REVISIONS_PLAFOND) -> dict:
+    """Règles du § 4.53, fixées avant le résultat, pour un marché. cas = {portefeuille: {"sans_plafond": {...},
+    "avec_plafond": {...}}} ; part_au_dessus : part des révisions du conseil sans plafond où un secteur dépasse 30 %."""
+    regles = {"R0_le_plafond_agit": bool(part_au_dessus is not None and part_au_dessus >= part_min)}
+    regles.update(regles_non_inferiorite(cas, "sans_plafond", "avec_plafond", tol))
+    adopte = all(regles.values())
+    echecs = [k for k, v in regles.items() if not v]
+    return {"plafond_adopte": adopte, "regles": regles,
+            "texte": (f"plafond de {pf.PLAFOND_SECTEUR:.0%} par secteur adopté" if adopte
+                      else "plafond non adopté (" + ", ".join(echecs) + ")")}
+
+
+def _examen_plafond_secteur(ctx: Contexte, nom: str):
+    """METHODE § 4.53 : au plus 30 % par secteur contre aucun plafond, même optimiseur, révision tous les 6 mois.
+    États-Unis (avec les anciens membres) ou Europe (contexte européen, suffixe _eu). Aucun essai compté."""
+    pfs = {"sharpe_max": None, "risque_15": 0.15}
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut=ctx.debut_backtest, base=["sp500", "sp500_plafond_secteur"],
+                      variantes=["hybride"], secteurs=ctx.secteurs, portefeuilles=pfs, garder_poids=True, rf=ctx.rf)
+    px = mh.cours_ajustes(ctx.raw)
+    cas = {}
+    for nom_pf in pfs:
+        cas[nom_pf] = {}
+        for base, cle in (("sp500", "sans_plafond"), ("sp500_plafond_secteur", "avec_plafond")):
+            r = bt.backtest_reel(res, px, nom_pf, "hybride", base=base, revision_mois=6)
+            cas[nom_pf][cle] = {k: r.get(k) for k in ("rendement_net", "volatilite", "perte_max", "ordres_par_an",
+                                                      "part_semestres_au_dessus", "annees", "debut", "fin")}
+    c = {"secteurs": constats_plafond(res, ctx.secteurs)}
+    part = ((c["secteurs"].get("sharpe_max") or {}).get("sp500") or {}).get("part_au_dessus")
+    d = decision_plafond(cas, part)
+    c.update({"decision": d, "cas": cas, "plafond": pf.PLAFOND_SECTEUR, "tolerances": TOLERANCES_PLAFOND,
+              "part_min": PART_REVISIONS_PLAFOND, "debut": str(pd.Timestamp(res["date"].min()).date()) if len(res) else None})
+    for nom_pf, v in cas.items():
+        print(f"[LABO] {nom} {nom_pf} : sans plafond {v['sans_plafond']} ; avec plafond {v['avec_plafond']}")
+    print(f"[LABO] {nom} : {d['texte']} ; secteurs {c['secteurs']}")
+    _inserer(ctx.cli, ctx.lot, nom, d["texte"], c, ic=part, n_essais=0)
 
 
 def _examen_backtest_reel(ctx: Contexte, nom: str):
@@ -980,6 +1071,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_suivi": (_examen_suivi, False),
     "examen_fiscal": (_examen_fiscal, False),
     "examen_detresse": (_examen_detresse, False),
+    "examen_plafond_secteur": (_examen_plafond_secteur, False),
     "examen_audit_biais": (_examen_audit_biais, True),
     "examen_har_relatif": (_examen_har_relatif, True),
     "examen_ia_informee": (_examen_ia_informee, True),
@@ -994,6 +1086,7 @@ EXAMENS_EUROPE = {
     "examen_hybride_eu": (_examen_hybride, True),
     "examen_ia_contre_har_eu": (_examen_ia_contre_har, True),
     "examen_faisceau_eu": (_examen_faisceau, False),
+    "examen_plafond_secteur_eu": (_examen_plafond_secteur, False),
 }
 
 
