@@ -1,4 +1,5 @@
 import { HelpButton, ReglagesButton } from "../components";
+import { useNonVues } from "../nouveautes";
 
 // Espace « Analyse » : tout ce qui sert à comprendre ou à vérifier, mais pas à décider au quotidien.
 const ENTREES: { h: string; titre: string; txt: string }[] = [
@@ -12,6 +13,7 @@ const ENTREES: { h: string; titre: string; txt: string }[] = [
 ];
 
 export function Analyse() {
+  const nonVues = useNonVues();
   return (
     <div class="screen">
       <header class="screen-head">
@@ -21,6 +23,10 @@ export function Analyse() {
         <ReglagesButton />
       </header>
       <nav class="hub">
+        <a href="#/nouveautes">
+          <span><b>Nouveautés{nonVues > 0 && <span class="badge-exp">{nonVues} nouvelle{nonVues > 1 ? "s" : ""}</span>}</b>
+            <small>Ce qui a changé dans l'appli, en mots simples, du plus récent au plus ancien.</small></span>
+          <span class="fl" aria-hidden="true">›</span></a>
         {ENTREES.map((x) => (
           <a href={x.h}>
             <span><b>{x.titre}</b><small>{x.txt}</small></span>

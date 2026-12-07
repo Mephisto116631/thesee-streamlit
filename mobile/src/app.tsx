@@ -12,6 +12,8 @@ import { Calculs } from "./screens/Calculs";
 import { Analyse } from "./screens/Analyse";
 import { Glossaire } from "./screens/Glossaire";
 import { Guide } from "./screens/Guide";
+import { Nouveautes } from "./screens/Nouveautes";
+import { useNonVues } from "./nouveautes";
 import { PositionsEcran } from "./screens/EcransSecondaires";
 import { Progression } from "./screens/Progression";
 import { Settings } from "./screens/Settings";
@@ -45,6 +47,8 @@ export function App() {
   const hash = useHash();
   // Bouton USA | Europe : changer de marché remonte l'écran, qui relit les données du marché choisi
   const marche = useMarche();
+  // Point sur l'onglet Analyse tant qu'il reste des nouveautés pas vues (UX § 25)
+  const nonVues = useNonVues();
   // Mise à jour (APK uniquement) : vérifiée une fois par lancement, proposée dans une fenêtre
   useEffect(() => { verifierAuLancement(); reprogrammerAuLancement(lireParametres().rythmeRevision ?? 6); }, []);
   // Connexion Google dans l'APK : retour par com.thesee.app://login-callback
@@ -69,11 +73,12 @@ export function App() {
     case "risque": screen = <Risk tab={arg === "ia" ? "ia" : "credit"} go={go} />; break;
     case "glossaire": screen = <Glossaire />; break;
     case "guide": screen = <Guide />; break;
+    case "nouveautes": screen = <Nouveautes />; break;
     case "parametres": screen = arg.startsWith("calculs") ? <Calculs section={arg.split("/")[1]} /> : <Settings />; break;
     default: screen = <Home go={go} />;
   }
   // Onglet actif : les écrans d'analyse (marché, risque, réglages…) sont rangés sous « Analyse »
-  const ANALYSE = ["marche", "titre", "risque", "parametres", "analyse", "glossaire", "guide"];
+  const ANALYSE = ["marche", "titre", "risque", "parametres", "analyse", "glossaire", "guide", "nouveautes"];
   const active = ANALYSE.includes(route ?? "") ? "#/analyse" : `#/${route ?? ""}`;
 
   return (
@@ -90,6 +95,7 @@ export function App() {
           return (
             <a href={t.h} class={on ? "on" : ""} aria-current={on ? "page" : undefined}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={t.icon} /></svg>
+              {t.h === "#/analyse" && nonVues > 0 && <i class="point-nouveau" aria-label={`${nonVues} nouveauté(s)`} />}
               <span>{t.label}</span>
             </a>
           );

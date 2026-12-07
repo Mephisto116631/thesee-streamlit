@@ -1,0 +1,101 @@
+// Nouveautés : ce qui change dans l'appli, en mots simples, du plus récent au plus ancien (docs/UX_2026-12.md § 25).
+// Règle : chaque PR qui change ce que l'on voit, ou la méthode, ajoute son entrée en tête de liste, dans la même PR.
+import { useEffect, useState } from "preact/hooks";
+import type { Marche } from "./marche";
+
+export interface Nouveaute {
+  n: number;           // numéro croissant : ce qui a été vu se repère par le plus grand numéro lu
+  date: string;        // AAAA-MM-JJ, jour de la mise en ligne
+  titre: string;
+  texte: string;       // une ou deux phrases : ce qui change pour toi
+  marche?: Marche;     // si un seul marché est concerné
+  lien?: string;       // écran où le voir
+}
+
+export const NOUVEAUTES: Nouveaute[] = [
+  { n: 17, date: "2026-12-07", titre: "Monte-Carlo : le temps au point touché", lien: "#/portefeuille",
+    texte: "Quand tu glisses le doigt sur le graphique des probabilités, le temps visé («\u00a06 mois · juin 2027\u00a0») s'affiche en bas et la "
+      + "valeur à gauche. Les graphiques de l'appli retrouvent aussi la hauteur prévue : ils étaient trop petits." },
+  { n: 16, date: "2026-12-07", titre: "Couleur des ratios comparée à l'indice", lien: "#/",
+    texte: "Sur l'Accueil, les cases « Rentabilité pour 1 % de risque » et « Ratio de Sharpe » sont vertes si ton portefeuille fait "
+      + "mieux que l'indice de son marché, dont la valeur est écrite dessous. Elles ne changent plus de couleur d'un marché à l'autre." },
+  { n: 15, date: "2026-12-07", titre: "Au plus 30 % par secteur en Europe", marche: "eu", lien: "#/portefeuille",
+    texte: "Testé sur le passé, ce plafond évite qu'un secteur pèse trop, sans coûter de rendement. Il s'appliquera à partir de la "
+      + "révision du 1er juillet 2027. Aux États-Unis, il n'a pas été retenu." },
+  { n: 14, date: "2026-12-07", titre: "Fragilité des entreprises : pour information", marche: "us", lien: "#/risque",
+    texte: "Le Z-Score est calculé pour tout le S&P 500 à partir des comptes officiels (SEC). Un filtre qui écartait les entreprises "
+      + "fragiles a été testé puis retiré : il n'améliorait pas le risque." },
+  { n: 13, date: "2026-12-07", titre: "Bilans : le passé en attendant le réel", lien: "#/risque/ia",
+    texte: "Tant que le premier bilan en conditions réelles n'est pas arrivé, l'appli rappelle le résultat du test sur le passé." },
+  { n: 12, date: "2026-12-07", titre: "Révision : une liste récente est gardée", lien: "#/portefeuille",
+    texte: "Au changement de semestre, une liste conseillée figée depuis moins de 3 mois est gardée au lieu d'être refaite : moins "
+      + "d'ordres, moins de frais." },
+  { n: 11, date: "2026-12-07", titre: "Carte du crédit plus juste", lien: "#/risque",
+    texte: "Elle compare au niveau habituel (la vraie médiane) sur la bonne période. En Europe, elle suit le High Yield de la zone euro." },
+  { n: 10, date: "2026-12-06", titre: "Onglet Risque selon le marché", lien: "#/risque/ia",
+    texte: "L'onglet Risque suit le marché choisi, et tous les examens du laboratoire sont de nouveau visibles, chacun avec sa date." },
+  { n: 9, date: "2026-12-06", titre: "Risque prévu par l'IA en Europe", marche: "eu", lien: "#/portefeuille",
+    texte: "Le choix « Risque mesuré avec : Historique 3 ans | Prévision IA + HAR » existe aussi en Europe, quand les tests européens "
+      + "le permettent." },
+  { n: 8, date: "2026-12-06", titre: "Mes deux portefeuilles", lien: "#/",
+    texte: "Sur l'Accueil : le total placé, la part de chaque marché et le risque de l'ensemble, en euros." },
+  { n: 7, date: "2026-12-06", titre: "Impôt des révisions et argent neuf", lien: "#/positions",
+    texte: "Dans Positions, sur le compte-titres, l'impôt estimé des ventes d'une révision est affiché. Le choix « Sans rien vendre » "
+      + "dit combien ajouter pour revenir au conseil sans vendre." },
+  { n: 6, date: "2026-12-06", titre: "Suivi depuis la révision", lien: "#/portefeuille",
+    texte: "Le Portefeuille montre ce qu'a fait le portefeuille conseillé depuis la dernière révision, à côté de l'indice." },
+  { n: 5, date: "2026-12-06", titre: "Le portefeuille américain vu d'euros", marche: "us", lien: "#/portefeuille",
+    texte: "Sous la jauge du risque : le risque et la rentabilité vus d'un compte en euros. Les pertes des crises comptent aussi le dollar." },
+  { n: 4, date: "2026-12-06", titre: "Chercher et inclure n'importe quel titre", lien: "#/portefeuille",
+    texte: "Dans « Ce que j'achète » : une recherche, la liste de tous les titres suivis, et un bouton ⋯ sur chaque ligne pour "
+      + "l'inclure ou l'exclure." },
+  { n: 3, date: "2026-12-05", titre: "Bouton USA | Europe", lien: "#/",
+    texte: "Deux portefeuilles séparés : actions américaines sur compte-titres, actions de la zone euro sur PEA. Le bouton en haut "
+      + "des écrans passe de l'un à l'autre." },
+  { n: 2, date: "2026-12-04", titre: "Scénarios et probabilité de gain", lien: "#/portefeuille",
+    texte: "Courbes de hausse, de stabilité et de baisse pour le portefeuille et chaque titre, et probabilité d'être en gain selon "
+      + "la durée de placement." },
+  { n: 1, date: "2026-12-04", titre: "Poche sans risque", lien: "#/portefeuille",
+    texte: "En mode « Je limite le risque », sous une certaine limite, l'appli garde les mêmes actions et place le reste sans risque." },
+];
+
+const CLE = "thesee:nouveautes:vu";
+const EVENEMENT = "thesee:nouveautes";
+
+/** Plus grand numéro déjà vu (null : écran jamais ouvert) */
+export function lireVu(): number | null {
+  try { const v = localStorage.getItem(CLE); return v == null ? null : Number(v); } catch { return null; }
+}
+
+/** Marque toute la liste comme vue (à l'ouverture de l'écran) */
+export function marquerVu(liste: Nouveaute[] = NOUVEAUTES): void {
+  const max = Math.max(0, ...liste.map((x) => x.n));
+  try { localStorage.setItem(CLE, String(max)); } catch { /* stockage indisponible : rien de grave */ }
+  try { dispatchEvent(new Event(EVENEMENT)); } catch { /* hors navigateur */ }
+}
+
+export const estNouvelle = (x: Nouveaute, vu: number | null): boolean => vu == null || x.n > vu;
+
+export const nombreNonVues = (vu: number | null, liste: Nouveaute[] = NOUVEAUTES): number =>
+  liste.filter((x) => estNouvelle(x, vu)).length;
+
+/** Regroupe par jour, dans l'ordre de la liste */
+export function parJour(liste: Nouveaute[] = NOUVEAUTES): { date: string; items: Nouveaute[] }[] {
+  const out: { date: string; items: Nouveaute[] }[] = [];
+  for (const x of liste) {
+    const g = out[out.length - 1];
+    if (g && g.date === x.date) g.items.push(x); else out.push({ date: x.date, items: [x] });
+  }
+  return out;
+}
+
+/** Nombre de nouveautés pas encore vues, mis à jour quand l'écran est ouvert */
+export function useNonVues(): number {
+  const [, maj] = useState(0);
+  useEffect(() => {
+    const f = () => maj((x) => x + 1);
+    addEventListener(EVENEMENT, f);
+    return () => removeEventListener(EVENEMENT, f);
+  }, []);
+  return nombreNonVues(lireVu());
+}
