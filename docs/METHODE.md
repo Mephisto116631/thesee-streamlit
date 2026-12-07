@@ -3609,5 +3609,79 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
 - L'idée d'un stop sur l'ensemble du portefeuille, évoquée dans la discussion avant l'essai, **n'est pas confirmée** : elle a
   fonctionné en 2008 et coûté sur 2016-2026.
 - Le résultat est affiché dans l'onglet Risque › Modèles IA › Examen approfondi (UX § 26), avec une entrée dans « Nouveautés ».
-- Le § 4.59 (seuils par horizon tirés du temps passé sous le prix d'achat) a été écrit **avant** ce résultat ; son essai est en
-  cours.
+- Le § 4.59 (seuils par horizon tirés du temps passé sous le prix d'achat) a été écrit **avant** ce résultat ; son résultat est
+  au § 46.
+
+## 46. Résultat des seuils par horizon (§ 4.59 ; lot du 07/12/2026 19:06 UTC, run n° 47894968405, PR #92)
+
+### 46.1 Décision : règle non retenue, les seuils servent de repères
+- **Verdict** : « règle non retenue : les seuils servent de repères seulement ».
+  - B1 ne retient **aucun** horizon. B2 échoue pour les deux portefeuilles.
+  - Liquidités au taux FRED DGS3MO.
+- Pour chaque horizon, 100 000 achats tirés au hasard. Il en reste de 49 756 à 51 951 à partir de 2016 pour la vérification.
+
+### 46.2 Partie A : le temps passé sous le prix d'achat (2006-2026, toutes classes)
+
+| Horizon | Passe sous le prix d'achat | Séances dessous (médiane / 90e centile) | Finit au-dessus du prix d'achat | Passe sous −10 % | … et finit au-dessus du prix d'achat | Passe sous −20 % | … et finit au-dessus |
+|---|---|---|---|---|---|---|---|
+| 1 mois (21 séances) | 85 % | 8 / 20 | 57 % | 15 % | 9 % | 3 % | 5 % |
+| 3 mois (63) | 91 % | 23 / 60 | 60 % | 33 % | 20 % | 11 % | 9 % |
+| 6 mois (126) | 93 % | 40 / 118 | 63 % | 44 % | 30 % | 21 % | 14 % |
+| 1 an (252) | 94 % | 68 / 234 | 66 % | 54 % | 42 % | 32 % | 24 % |
+
+- **Rendement moyen à l'horizon** : +1,1 % (1 mois), +3,1 % (3 mois), +6,2 % (6 mois), +12,6 % (1 an).
+- **Passer sous le prix d'achat est la règle, pas l'exception.** Plus de 8 achats sur 10 y passent, même sur un mois.
+  - Chez ceux qui y passent, la moitié finit tout de même au-dessus à 1 mois, et 64 % à 1 an.
+- **Selon le risque** (6 mois) : 27 % des actions calmes passent sous −10 %, contre 53 % des agitées. Sous −20 % : 8 % contre 30 %.
+- **Seuil tenu** (niveau sous le prix d'achat qu'un achat sur 10 tient 10 séances d'affilée), sur 2006-2026 :
+
+| Horizon | Action calme | Action moyenne | Action agitée | Toutes |
+|---|---|---|---|---|
+| 1 mois | −2,9 % | −4,9 % | −7,4 % | −5,0 % |
+| 3 mois | −8,2 % | −13,8 % | −20,1 % | −14,2 % |
+| 6 mois | −12,7 % | −22,1 % | −31,3 % | −22,5 % |
+| 1 an | −20,2 % | −33,6 % | −43,8 % | −33,4 % |
+
+  - **Un achat sur 20** : 1 mois −4,5 / −7,4 / −11,5 % ; 3 mois −11,5 / −18,7 / −28,4 % ; 6 mois −17,7 / −28,8 / −43,8 % ;
+    1 an −27,8 / −43,6 / −59,2 % (calme / moyenne / agitée).
+  - **Stabilité** (6 mois, appris en 2006-2015 puis mesurés en 2016-2026) : calme −10,7 puis −15,2 % ; moyenne −22,9 puis
+    −21,2 % ; agitée −37,9 puis −25,6 %. Les seuils bougent d'une période à l'autre : 2008 pèse sur la première.
+
+### 46.3 Partie B : vendre quand le seuil est tenu
+- **B1, achats au hasard à partir de 2016**, seuils appris avant 2016 :
+
+| Horizon | Ventes déclenchées | Gain moyen : règle / garder / mélange | 5 % pires : règle / garder | Écart avec le mélange (t EWC) | Après la vente : action / liquidités |
+|---|---|---|---|---|---|
+| 1 mois | 10,3 % | 1,23 / 1,24 / 1,20 % | −19,2 / −20,0 % | +0,03 point (t = 1,48 ; p = 0,17) | +0,24 / +0,04 % |
+| 3 mois | 9,5 % | 3,25 / 3,52 / 3,52 % | −29,7 / −29,2 % | −0,27 point (t = −1,99) | +4,4 / +0,2 % |
+| 6 mois | 8,7 % | 6,37 / 6,87 / 6,87 % | −39,5 / −37,1 % | −0,50 point (t = −1,59) | +10,1 / +0,4 % |
+| 1 an | 6,9 % | 13,34 / 13,96 / 13,96 % | −49,4 / −45,9 % | −0,62 point (t = −1,39) | +19,4 / +0,7 % |
+
+  - **1 mois** : seul écart positif, minuscule (+0,03 point par mois) et non significatif après Holm. Il n'est pas positif dans les
+    3 classes (moyenne : −0,01 point).
+  - **De 3 mois à 1 an**, la règle fait moins bien en moyenne **et** sur les 5 % pires achats. Le mélange est alors l'action gardée
+    entière (100 %).
+- **Constat, le « pattern » cherché** : après 10 séances d'affilée sous son seuil, une action n'a **pas** continué de baisser en
+  moyenne.
+  - À 1 mois, elle a fait à peine mieux que les liquidités sur le reste du mois.
+  - À 3 mois, 6 mois et 1 an, elle a nettement **rebondi** (colonne « après la vente »). Vendre revenait à encaisser la baisse et à
+    manquer la remontée.
+  - **Réserves** :
+    - 2016-2026 contient le krach de 2020 et son rebond très rapide, qui pèse lourd dans ces moyennes ;
+    - les titres sortis de la cote sans historique disponible manquent (environ 13 % des membres sur cette période), ce qui peut
+      flatter un peu le rebond.
+- **B2, le vrai portefeuille sur 2016-2026** (seuils de 6 mois appris avant 2016 : calme 10,7 %, moyenne 22,9 %, agitée 37,9 %) :
+  - meilleur ratio de Sharpe : 11,4 %/an, contre 13,2 % sans règle et 12,9 % pour le mélange de même perte (97 % en actions) ;
+    perte maximale −36,9 % contre −38,0 % (S1 : 1,1 point, il en faut 5) ;
+  - « Je limite le risque » à 15 % : 8,9 %/an, contre 10,2 % et 10,0 % (96 % en actions) ; perte maximale −33,7 % contre −34,9 % ;
+  - 2,4 à 2,5 ventes par an, 2,8 à 2,9 % du temps en liquidités.
+
+### 46.4 Ce qui change
+- **Rien dans le conseil.**
+- Les seuils tenus sont affichés comme **repères** dans Risque › Modèles IA › Examen approfondi (UX § 26), avec une entrée dans
+  « Nouveautés ». Ils disent ce qui est normal pour un horizon et un type d'action, pas quand vendre.
+- **Bilan des deux essais (§§ 45 et 46)** :
+  - sur ces données, aucune règle de vente sous un seuil ne bat le fait de garder moins d'actions, à aucun horizon de 1 mois à 1 an ;
+  - le seul pattern visible après une baisse prolongée va dans le sens du **rebond**.
+- **Suite possible** : un essai dédié aux patterns à court terme (§ 4.60), dont la liste sera fixée avec l'utilisateur avant de
+  regarder les données.
