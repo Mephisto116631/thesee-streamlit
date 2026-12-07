@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 21, date: "2026-12-07", titre: "Une société, une seule ligne", marche: "us", lien: "#/portefeuille",
+    texte: "Alphabet était conseillée deux fois (GOOGL et GOOG), soit 25,8 % à elle seule, au-dessus de la limite de 20 %. Le "
+      + "conseil ne garde plus qu'une catégorie d'actions par société, dès maintenant. Tu peux toujours inclure GOOG toi-même." },
   { n: 20, date: "2026-12-07", titre: "Toutes les méthodes jugées ensemble", lien: "#/risque/ia",
     texte: "Chaque mois, la prévision publiée est comparée à toutes les autres méthodes en même temps, et plus seulement deux par "
       + "deux. Résultat dans « Examen approfondi » ; aucune décision ne change sans un examen écrit d'avance." },

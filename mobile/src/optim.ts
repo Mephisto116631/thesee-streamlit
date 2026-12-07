@@ -11,6 +11,7 @@
 //   f(w) = wᵀΣw − λ·wᵀμ   sous   0 ≤ w ≤ plafond, Σw = 1
 // par gradient projeté accéléré (FISTA). Chaque λ donne un point de la frontière.
 // Puis épuration : au plus N lignes d'au moins p %, en ré-optimisant sur les lignes gardées.
+import { MEME_SOCIETE } from "./concentration";
 
 export interface Univers {
   symbols: string[]; mu_hist: number[]; beta: number[]; jours: number;
@@ -71,6 +72,13 @@ export function avecHorsIndice<U extends Univers>(u: (U & { hors_sp500?: HorsInd
 /** Titres hors S&P 500 que l'utilisateur n'a pas imposés : retirés du calcul (le conseil par défaut reste sur le S&P 500). */
 export function horsIndiceNonImposes(u: Univers, imposes: string[]): string[] {
   return u.sp500 ? u.symbols.filter((s, i) => u.sp500![i] === false && !imposes.includes(s)) : [];
+}
+
+/** § 4.56 : une société, une seule ligne. Catégorie d'actions secondaire (GOOG, FOX, NWS) retirée du calcul quand sa catégorie
+ *  principale est dans l'univers et n'est pas exclue, sauf si l'utilisateur l'a incluse. S'applique aussi à une liste figée. */
+export function secondairesNonImposees(u: Univers, imposes: string[], exclus: string[] = []): string[] {
+  const ici = new Set(u.symbols.filter((s) => !exclus.includes(s)));
+  return u.symbols.filter((s) => MEME_SOCIETE[s] !== undefined && ici.has(MEME_SOCIETE[s]) && !imposes.includes(s));
 }
 
 /** Univers sans les titres exclus par l'utilisateur (même ingrédients, mêmes calculs). */

@@ -1,7 +1,8 @@
 // Concentration du portefeuille (docs/METHODE.md § 4.55) : information seulement, le calcul du portefeuille ne change pas.
 // Part des 3 premières lignes et du plus gros secteur, sur la part en actions ; poids estimé du secteur dans l'indice si connu.
 
-/** Sociétés cotées sous deux symboles dans le S&P 500 (catégories d'actions) : symbole secondaire → symbole principal. */
+/** Sociétés cotées sous deux symboles dans le S&P 500 (catégories d'actions) : symbole secondaire → symbole principal.
+ *  Sert aussi au calcul : une seule catégorie par société dans le conseil (§ 4.56, `optim.secondairesNonImposees`). */
 export const MEME_SOCIETE: Record<string, string> = { GOOG: "GOOGL", FOX: "FOXA", NWS: "NWSA" };
 export const societe = (s: string): string => MEME_SOCIETE[s] ?? s;
 

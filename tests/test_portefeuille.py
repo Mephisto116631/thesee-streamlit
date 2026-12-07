@@ -193,3 +193,21 @@ def test_projection_hors_indice_conserve_variance_et_covariances():
     vraie = np.cov(R.values.T)[50:, :50] * pf.JOURS
     assert np.allclose((Bh ** 2).sum(axis=1) + Dh, hors.var().values * pf.JOURS, rtol=1e-4)
     assert np.abs(Bh @ B.T - vraie).max() / np.abs(vraie).max() < 0.05
+
+
+def test_une_ligne_par_societe():
+    """§ 4.56 : la catégorie secondaire sort quand la principale est là ; seule, ou incluse par l'utilisateur, elle reste."""
+    assert pf.une_ligne_par_societe(["AAPL", "GOOG", "GOOGL", "FOX", "NWS", "NWSA"]) == ["AAPL", "GOOGL", "FOX", "NWSA"]
+    assert pf.une_ligne_par_societe(["GOOG", "MSFT"]) == ["GOOG", "MSFT"]
+    assert pf.une_ligne_par_societe(["GOOG", "GOOGL"], imposes=["GOOG"]) == ["GOOG", "GOOGL"]
+
+
+def test_candidats_une_categorie_par_societe():
+    """§ 4.56 : GOOG hors du conseil mais dans la liste complète (autres titres, que l'utilisateur peut inclure)."""
+    raw, snap = _marche(n_titres=9, jours=800)
+    noms = {"T00": "GOOGL", "T01": "GOOG"}
+    raw["symbol"], snap["symbol"] = raw["symbol"].replace(noms), snap["symbol"].replace(noms)
+    snap["indice"], snap["is_etf"] = "S&P 500", False
+    c = pf.candidats(raw, snap)
+    assert "GOOGL" in c and "GOOG" not in c and len(c) == 8
+    assert "GOOG" in pf.candidats(raw, snap, tous=True)
