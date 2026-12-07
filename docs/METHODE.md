@@ -2098,6 +2098,20 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   l'impôt des plus-values).
 - **Contrôle à la mise en ligne** : calcul du conseil du jour avant et après la règle. Vérifier qu'Alphabet passe sous 20 %, que GOOG
   apparaît dans les autres titres et que les autres lignes bougent peu.
+- **Résultat du contrôle** (07/12/2026, calcul du téléphone sur la liste figée du 19/11/2026, réglages par défaut) :
+  - Les deux Alphabet n'apparaissaient que dans la partie **prudente** de la frontière, celle qu'atteint « Je limite le risque ». Le
+    meilleur ratio de Sharpe n'en contenait aucune, et le portefeuille publié par le serveur aujourd'hui non plus.
+
+| Risque visé (≈) | Avant : Alphabet | Après : Alphabet | Après : plus grosse société |
+|---|---|---|---|
+| 9 % | 13,7 % (GOOG 6,9 + GOOGL 6,8) | 8,5 % (GOOGL) | AME 14,2 % |
+| 10 à 11 % | **28,2 %** (14,2 + 14,0) | 18,7 % (GOOGL) | BNY 20,0 % |
+| 11 % | **25,8 %** (13,0 + 12,8) | 13,1 % (GOOGL) | BNY 20,0 % |
+| 15,6 % (meilleur Sharpe) | 0 | 0 | BNY 16,2 % (inchangé) |
+
+  - Aucune société ne dépasse plus 20 %. Au-dessus de 12 % de risque, les portefeuilles sont inchangés.
+  - **Coût mesuré** : le portefeuille le plus calme passe de 9,1 % à 9,3 % de risque. L'optimiseur traitait les petits écarts de cours
+    entre GOOG et GOOGL comme de la diversification. Ce n'en était pas : le coût est le prix d'une limite enfin respectée.
 
 ### 4.57 Toutes les méthodes jugées ensemble : StepM et MCS (protocole écrit le 07/12/2026, AVANT tout code et tout résultat ; § 4.12, règle 5)
 - **Origine** : la règle 5 du § 4.12 était restée « à faire » (point 5 du plan d'amélioration du 07/12/2026). Le point 6 du même plan, le test
