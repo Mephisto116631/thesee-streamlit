@@ -318,7 +318,8 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
     compte alors l'impôt payé en route ; rendement_apres_impot, aussi celui de la vente finale).
     stop (METHODE § 4.58, seulement avec revision_mois > 1) : {"type": "titre", "seuil": 0.2} (cours 20 % sous celui de la
     révision), {"type": "titre_vol", "k": 1.0} (k fois la volatilité 1 an du titre à la révision, bornée à [10 %, 60 %]) ou
-    {"type": "portefeuille", "seuil": 0.15} (valeur 15 % sous celle de la révision). Seuil constaté à la clôture, vente à la clôture
+    {"type": "portefeuille", "seuil": 0.15} (valeur 15 % sous celle de la révision) ou {"type": "titre_tenu", "jours": 10,
+    "seuils": {"calme": .., "moyenne": .., "agitee": ..}} (§ 4.59 : cours 10 séances d'affilée sous le seuil de sa classe). Seuil constaté à la clôture, vente à la clôture
     du jour suivant, argent en liquidités (rf_jour : taux quotidien) jusqu'à la révision suivante, jamais racheté avant.
     garder_serie : ajoute `_valeurs` (valeur nette chaque jour, pd.Series) pour les comparaisons ; à retirer avant d'enregistrer."""
     g = res[(res["portefeuille"] == nom_pf) & (res["variante"] == variante) & (res["base"] == base)]
@@ -348,6 +349,7 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
     rf_j = rf_jour.reindex(ret.index).ffill().fillna(0.0) if rf_jour is not None else None
     arrete, a_vendre = set(), set()      # lignes vendues par le stop (« * » : tout) ; ventes décidées pour la clôture du jour
     croissance, seuils = {}, {}          # cours / cours à la révision ; seuil de chaque ligne
+    series = {}                          # titre_tenu (§ 4.59) : séances consécutives sous le seuil
     ref_valeur, n_ventes_stop, part_liq = None, 0, 0.0
 
     def sans_liq(p: dict) -> dict:
@@ -394,10 +396,16 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
                 if actif_stop and change:
                     ref_valeur = valeur
                     croissance = {k: 1.0 for k in w if k != LIQUIDITES}
-                    if stop["type"] == "titre_vol":
+                    if stop["type"] in ("titre_vol", "titre_tenu"):
                         passe = ret.loc[:jour].iloc[-253:-1]
-                        seuils = {k: float(np.clip(stop["k"] * passe[k].std() * np.sqrt(252), 0.10, 0.60))
-                                  if k in passe and passe[k].notna().sum() > 120 else 0.60 for k in croissance}
+                        sig = {k: (float(passe[k].std() * np.sqrt(252)) if k in passe and passe[k].notna().sum() > 120
+                                   else None) for k in croissance}
+                    if stop["type"] == "titre_vol":
+                        seuils = {k: float(np.clip(stop["k"] * x, 0.10, 0.60)) if x is not None else 0.60
+                                  for k, x in sig.items()}
+                    elif stop["type"] == "titre_tenu":       # seuil de la classe de risque ; classe inconnue : pas de stop
+                        seuils = {k: float(stop["seuils"].get(classe_risque(x), np.inf)) for k, x in sig.items()}
+                        series = {k: 0 for k in croissance}
                     elif stop["type"] == "titre":
                         seuils = {k: float(stop["seuil"]) for k in croissance}
         rc = float(rf_j.at[jour]) if rf_j is not None else 0.0
@@ -429,6 +437,11 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
             if stop["type"] == "portefeuille":
                 if ref_valeur and "*" not in arrete and valeur <= (1 - stop["seuil"]) * ref_valeur:
                     a_vendre = {"*"}
+            elif stop["type"] == "titre_tenu":
+                for k, g_ in croissance.items():
+                    series[k] = series.get(k, 0) + 1 if g_ < 1 - seuils.get(k, np.inf) else 0
+                a_vendre = {k for k in croissance
+                            if k not in arrete and w.get(k, 0.0) > 1e-9 and series.get(k, 0) >= stop.get("jours", JOURS_TENUS)}
             else:
                 a_vendre = {k for k, g_ in croissance.items()
                             if k not in arrete and w.get(k, 0.0) > 1e-9 and g_ <= 1 - seuils.get(k, 1.0)}
@@ -742,6 +755,252 @@ def seuils_par_titre(fen: pd.DataFrame, debut_verif: str = DEBUT_VERIF_SEUILS, m
         "grille_verification": {c: _resume_gains(ver[c]) for c in cols_s + cols_k},
         "n_fenetres": {"apprentissage": int(app["date"].nunique()), "verification": int(ver["date"].nunique())},
     }
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Seuils par horizon (METHODE § 4.59) : achats au hasard, temps passé sous le prix d'achat, seuil « tenu » 10 séances
+# ---------------------------------------------------------------------------------------------------------------------
+HORIZONS_SEUILS = {"1m": 21, "3m": 63, "6m": 126, "1a": 252}
+SEUILS_SOUS = (0.0, 0.05, 0.10, 0.15, 0.20, 0.30)       # sous le prix d'achat (0 : le prix d'achat lui-même)
+CLASSES_RISQUE = (("calme", 0.0, 0.20), ("moyenne", 0.20, 0.35), ("agitee", 0.35, np.inf))
+JOURS_TENUS = 10
+CENTILE_TENU = 0.10
+N_ACHATS = 100_000
+PAQUET_ACHATS = 5000
+FIN_APPRENTISSAGE = "2016-01-01"
+
+
+def classe_risque(sigma: float) -> str | None:
+    """Classe de volatilité sur 1 an : calme (< 20 %), moyenne (20 à 35 %), agitée (≥ 35 %)."""
+    if sigma is None or not np.isfinite(sigma):
+        return None
+    for nom, a, b in CLASSES_RISQUE:
+        if a <= sigma < b:
+            return nom
+    return None
+
+
+def preparer_achats(px: pd.DataFrame, composition: pd.DataFrame | None, rf_jour: pd.Series | None = None) -> dict:
+    """Matrices partagées par tous les tirages : cours, appartenance au S&P 500 chaque jour (une ligne par société),
+    volatilité 1 an avant chaque jour, liquidités cumulées."""
+    px = px.sort_index()
+    cols = [c for c in px.columns if c != mh.INDICE]
+    idx = px.index
+    pos = {c: i for i, c in enumerate(cols)}
+    membre = np.zeros((len(idx), len(cols)), bool)
+    if composition is None:
+        membre[:] = True
+    else:
+        for s, d0, d1 in composition[["symbol", "debut", "fin"]].itertuples(index=False):
+            if s in pos:
+                a = idx.searchsorted(pd.Timestamp(d0))
+                b = len(idx) if pd.isna(d1) else idx.searchsorted(pd.Timestamp(d1))
+                membre[a:b, pos[s]] = True
+    for sec, princ in pf.MEME_SOCIETE.items():               # § 4.56 : la catégorie secondaire cède la place
+        if sec in pos and princ in pos:
+            membre[:, pos[sec]] &= ~membre[:, pos[princ]]
+    cours = px[cols].to_numpy(float)
+    ret = px[cols].pct_change(fill_method=None)
+    sigma = (ret.rolling(252, min_periods=120).std().shift(1) * np.sqrt(252)).to_numpy(float)
+    rc = rf_jour.reindex(idx).ffill().fillna(0.0).to_numpy(float) if rf_jour is not None else np.zeros(len(idx))
+    return {"index": idx, "cols": cols, "membre": membre, "cours": cours, "sigma": sigma, "cum_rf": np.cumprod(1 + rc)}
+
+
+def tirages_achats(prep: dict, h: int, n: int = N_ACHATS, graine: int = 0, debut: str = "2006-01-01") -> pd.DataFrame:
+    """n achats au hasard : une séance tirée uniformément (horizon complet dans les données), puis un membre de ce jour
+    avec un cours et une volatilité 1 an connue."""
+    idx = prep["index"]
+    i0, i1 = int(idx.searchsorted(pd.Timestamp(debut))), len(idx) - 1 - h
+    if i1 < i0:
+        return pd.DataFrame(columns=["jour", "col", "date", "sigma", "classe"])
+    rng = np.random.default_rng(graine)
+    jours = np.sort(rng.integers(i0, i1 + 1, n))
+    sortie_j, sortie_c = [], []
+    uniques, nombres = np.unique(jours, return_counts=True)
+    for j, c in zip(uniques, nombres):
+        ok = np.flatnonzero(prep["membre"][j] & np.isfinite(prep["cours"][j]) & (prep["cours"][j] > 0)
+                            & np.isfinite(prep["sigma"][j]))
+        if len(ok):
+            sortie_j.append(np.full(c, j))
+            sortie_c.append(rng.choice(ok, c))
+    if not sortie_j:
+        return pd.DataFrame(columns=["jour", "col", "date", "sigma", "classe"])
+    j, c = np.concatenate(sortie_j), np.concatenate(sortie_c)
+    sig = prep["sigma"][j, c]
+    return pd.DataFrame({"jour": j, "col": c, "date": idx[j], "sigma": sig, "classe": [classe_risque(s) for s in sig]})
+
+
+def _chemins(prep: dict, jours: np.ndarray, cols: np.ndarray, h: int) -> np.ndarray:
+    """Cours / cours d'achat, du jour d'achat (colonne 0) à la fin de l'horizon (colonne h) ; retiré de la cote : dernier cours."""
+    t = jours[:, None] + np.arange(h + 1)[None, :]
+    P = pd.DataFrame(prep["cours"][t, cols[:, None]]).ffill(axis=1).to_numpy(float)
+    return P / P[:, :1]
+
+
+def _series_sous(B: np.ndarray) -> np.ndarray:
+    """Longueur de la série en cours de jours consécutifs à True, jour par jour (lignes indépendantes)."""
+    cs = np.cumsum(B, axis=1)
+    reset = np.maximum.accumulate(np.where(~B, cs, 0), axis=1)
+    return cs - reset
+
+
+def resumer_achats(prep: dict, tir: pd.DataFrame, h: int, jours_tenus: int = JOURS_TENUS) -> pd.DataFrame:
+    """Pour chaque achat : rendement à l'horizon, séances sous chaque seuil, plus longue série sous chaque seuil,
+    profondeur tenue (niveau le plus bas sous lequel le cours est resté `jours_tenus` séances d'affilée)."""
+    from numpy.lib.stride_tricks import sliding_window_view
+    morceaux = []
+    for a in range(0, len(tir), PAQUET_ACHATS):
+        t = tir.iloc[a:a + PAQUET_ACHATS]
+        P = _chemins(prep, t["jour"].to_numpy(int), t["col"].to_numpy(int), h)
+        Q = P[:, 1:]
+        out = {"fin": P[:, -1] - 1}
+        for s in SEUILS_SOUS:
+            B = Q < 1 - s
+            out[f"temps_{round(s * 100)}"] = B.sum(axis=1)
+            out[f"serie_{round(s * 100)}"] = _series_sous(B).max(axis=1)
+        k = min(jours_tenus, Q.shape[1])
+        out["profondeur_tenue"] = 1 - sliding_window_view(Q, k, axis=1).max(axis=-1).min(axis=1)
+        morceaux.append(pd.DataFrame(out, index=t.index))
+    r = pd.concat(morceaux) if morceaux else pd.DataFrame()
+    return tir.join(r)
+
+
+def carte_temps_sous(r: pd.DataFrame, h: int) -> dict:
+    """Partie A : pour chaque classe (et toutes) et chaque seuil : part qui le franchit, séances passées dessous
+    (médiane, 75e, 90e centiles), plus longue série (90e centile), et, chez ceux qui l'ont franchi, part qui finit
+    au-dessus du prix d'achat et rendement moyen à la fin."""
+    out = {}
+    groupes = {"toutes": r, **{c: g for c, g in r.groupby("classe")}}
+    for nom, g in groupes.items():
+        if g.empty:
+            continue
+        d = {"n": int(len(g)), "rendement_fin_moyen": float(g["fin"].mean()),
+             "part_finit_au_dessus": float((g["fin"] >= 0).mean()), "seuils": {}}
+        for s in SEUILS_SOUS:
+            p = round(s * 100)
+            tps, ser = g[f"temps_{p}"], g[f"serie_{p}"]
+            touche = tps > 0
+            d["seuils"][str(p)] = {
+                "part_franchit": float(touche.mean()),
+                "seances_sous_mediane": float(tps.median()), "seances_sous_p75": float(tps.quantile(0.75)),
+                "seances_sous_p90": float(tps.quantile(0.90)),
+                "plus_longue_serie_p90": float(ser.quantile(0.90)),
+                "part_finit_au_dessus_si_franchi": float((g.loc[touche, "fin"] >= 0).mean()) if touche.any() else None,
+                "rendement_fin_si_franchi": float(g.loc[touche, "fin"].mean()) if touche.any() else None,
+            }
+        d["horizon_seances"] = h
+        out[nom] = d
+    return out
+
+
+def seuils_tenus(r: pd.DataFrame, centile: float = CENTILE_TENU) -> dict:
+    """Seuil tenu de chaque classe : niveau sous le prix d'achat que seuls `centile` des achats tiennent `JOURS_TENUS`
+    séances d'affilée (centile 1 − centile de la profondeur tenue)."""
+    out = {}
+    for c, g in r.groupby("classe"):
+        if len(g) >= 100:
+            out[c] = float(g["profondeur_tenue"].quantile(1 - centile))
+    if len(r) >= 100:
+        out["toutes"] = float(r["profondeur_tenue"].quantile(1 - centile))
+    return out
+
+
+def regle_tenue(prep: dict, tir: pd.DataFrame, h: int, seuils: dict, jours_tenus: int = JOURS_TENUS) -> pd.DataFrame:
+    """Partie B : pour chaque achat, gain en gardant jusqu'à l'horizon, et gain avec la règle « vendre si le cours reste
+    `jours_tenus` séances d'affilée sous le seuil de sa classe » (vente à la clôture suivante, liquidités ensuite),
+    rendement des liquidités sur l'horizon, et rendement restant après le déclenchement."""
+    morceaux = []
+    cum = prep["cum_rf"]
+    for a in range(0, len(tir), PAQUET_ACHATS):
+        t = tir.iloc[a:a + PAQUET_ACHATS]
+        j = t["jour"].to_numpy(int)
+        P = _chemins(prep, j, t["col"].to_numpy(int), h)
+        theta = t["classe"].map(seuils).astype(float).fillna(np.inf).to_numpy()
+        B = P[:, 1:] < (1 - theta)[:, None]
+        run = _series_sous(B)
+        dec = run >= jours_tenus
+        a_dec = dec.any(axis=1)
+        e = np.minimum(dec.argmax(axis=1) + 2, h)              # colonne de P : jour du déclenchement + 1
+        lignes = np.arange(len(t))
+        rf_h = cum[j + h] / cum[j] - 1
+        rf_reste = cum[j + h] / cum[j + e]
+        garder = P[:, -1] - 1
+        stop = np.where(a_dec, P[lignes, e] * rf_reste - 1, garder)
+        morceaux.append(pd.DataFrame({
+            "date": t["date"].to_numpy(), "classe": t["classe"].to_numpy(), "garder": garder, "stop": stop, "rf": rf_h,
+            "declenche": a_dec, "reste_titre": np.where(a_dec, P[:, -1] / P[lignes, e] - 1, np.nan),
+            "reste_liquidites": np.where(a_dec, rf_reste - 1, np.nan)}, index=t.index))
+    return pd.concat(morceaux) if morceaux else pd.DataFrame()
+
+
+def _pire5(x: np.ndarray) -> float:
+    q = np.quantile(x, 0.05)
+    return float(x[x <= q].mean())
+
+
+def melange_meme_pire(g: np.ndarray, rf: np.ndarray, cible: float) -> float:
+    """Part a ∈ [0, 1] du titre (le reste en liquidités) telle que la moyenne des 5 % pires achats vaille `cible`."""
+    if _pire5(g) >= cible:
+        return 1.0
+    lo, hi = 0.0, 1.0
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        if _pire5(mid * g + (1 - mid) * rf) < cible:
+            hi = mid
+        else:
+            lo = mid
+    return lo
+
+
+def juger_regle_tenue(r: pd.DataFrame, h: int) -> dict:
+    """B1 : gain moyen de la règle contre le mélange de même pire risque (5 % pires achats), pour tous les achats et par
+    classe ; t EWC sur l'écart moyen par mois d'achat (chevauchement de l'horizon pris en compte)."""
+    import inference as inf
+
+    def bloc(g):
+        if len(g) < 200:
+            return {"n": int(len(g))}
+        gs, gg, rf = g["stop"].to_numpy(), g["garder"].to_numpy(), g["rf"].to_numpy()
+        a = melange_meme_pire(gg, rf, _pire5(gs))
+        mel = a * gg + (1 - a) * rf
+        d = pd.Series(gs - mel, index=g.index).groupby(pd.to_datetime(g["date"]).dt.to_period("M")).mean()
+        rap = inf.rapport_dm(d.to_numpy(), h_dates=max(h / 21, 1.0))
+        dec = g["declenche"].to_numpy(bool)
+        return {"n": int(len(g)), "part_declenche": float(dec.mean()), "part_titre_melange": a,
+                "gain_moyen": {"regle": float(gs.mean()), "garder": float(gg.mean()), "melange": float(mel.mean())},
+                "pire_5pc": {"regle": _pire5(gs), "garder": _pire5(gg), "melange": _pire5(mel)},
+                "ecart": float(gs.mean() - mel.mean()), "t": rap.get("t"), "p_bilatere": rap.get("p_bilatere"),
+                "n_mois": rap.get("n_dates"),
+                "reste_apres_declenchement": {
+                    "titre": float(np.nanmean(g["reste_titre"])) if dec.any() else None,
+                    "liquidites": float(np.nanmean(g["reste_liquidites"])) if dec.any() else None}}
+
+    return {"toutes": bloc(r), **{c: bloc(g) for c, g in r.groupby("classe")}}
+
+
+def decision_seuils_horizon(b1: dict, b2: dict | None, alpha: float = 0.05) -> dict:
+    """§ 4.59 : B1 retient la règle à un horizon si l'écart est positif, significatif après Holm sur les horizons, et
+    positif dans les 3 classes ; option de l'appli seulement si B1 la retient à 6 mois et que B2 passe (S1 et S2 du
+    § 4.58 sur 2016-2026, deux portefeuilles)."""
+    import inference as inf
+    p = {k: v["toutes"].get("p_bilatere") for k, v in b1.items()}
+    holm = inf.holm({k: x for k, x in p.items() if x is not None}, alpha) if p else {}
+    horizons = {}
+    for k, v in b1.items():
+        t = v["toutes"]
+        classes = [v.get(c[0], {}).get("ecart") for c in CLASSES_RISQUE]
+        horizons[k] = {
+            "positif": t.get("ecart") is not None and t["ecart"] > 0,
+            "significatif": bool(holm.get(k, {}).get("rejete")),
+            "trois_classes": all(e is not None and e > 0 for e in classes)}
+        horizons[k]["retenue"] = all(horizons[k].values())
+    b2_ok = bool(b2) and all(x.get("S1") is True and x.get("S2") is True for x in b2.values()) and len(b2) == 2
+    option = bool(horizons.get("6m", {}).get("retenue")) and b2_ok
+    retenus = [k for k, v in horizons.items() if v["retenue"]]
+    texte = ("option retenue : vendre si le cours tient 10 séances sous le seuil de 6 mois" if option else
+             "règle non retenue" + (f" (B1 retient {', '.join(retenus)}, mais pas l'ensemble 6 mois + portefeuille)"
+                                    if retenus else "") + " : les seuils servent de repères seulement")
+    return {"horizons": horizons, "holm": holm, "b2_passe": b2_ok, "option": option, "texte": texte}
 
 
 LIMITES_MARGE = [0.08, 0.10, 0.12, 0.15, 0.18, 0.20, 0.22, 0.25, 0.28, 0.30, 0.35]   # grille affichée par l'appli (METHODE § 7.4)

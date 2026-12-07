@@ -2268,6 +2268,86 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - un ordre stop réel peut s'exécuter encore plus bas lors d'un krach d'ouverture ;
   - les fonds sous-jacents de la poche sans risque (livret, fonds euros) sont approchés par les bons du Trésor américains.
 
+
+### 4.59 Seuils par horizon : combien de temps le cours reste-t-il sous le prix d'achat ? (protocole écrit le 07/12/2026, AVANT tout code et AVANT de connaître le résultat du § 4.58 ; demande de l'utilisateur)
+- **Origine** :
+  - l'utilisateur veut un seuil (« strike ») **par horizon de détention**, exprimé **par rapport au prix d'achat** ;
+  - pour l'obtenir, il propose de tirer **au hasard le moment d'achat** et d'observer **combien de temps** le cours reste ensuite sous
+    un niveau donné.
+- **Idée** : un seuil franchi un seul jour ne dit presque rien, car les actions passent souvent un moment sous leur prix d'achat.
+  - Un seuil utile est un niveau sous lequel une action achetée au hasard **reste rarement longtemps** sur l'horizon choisi.
+  - La partie A mesure ce « normal ». La partie B vérifie si vendre quand on en sort aide vraiment.
+- **Ce que dit la littérature (à confirmer ici)** : Kaminski et Lo (2014, *Journal of Financial Markets*, « When do stop-loss rules
+  stop losses? ») montrent qu'une règle de vente sous un seuil ne rapporte plus que si les rendements ont de l'inertie. Si les cours se
+  comportent comme une marche au hasard, elle coûte en rendement moyen. Le résultat n'est donc pas joué d'avance dans un sens ou dans
+  l'autre.
+- **Données** :
+  - membres du S&P 500 à chaque date (§ 4.22), une seule ligne par société (§ 4.56) ;
+  - cours dividendes compris ; un titre retiré de la cote garde son dernier cours ;
+  - achats du 01/01/2006 à la dernière date possible.
+- **Tirages au hasard** (graine fixée à 0) :
+  - pour chaque horizon, **100 000 achats** : une date tirée uniformément parmi les séances, puis un titre tiré uniformément parmi les
+    membres de ce jour ;
+  - un titre doit avoir un cours ce jour-là et au moins 120 séances de cours sur l'année précédente, pour mesurer sa volatilité.
+- **Horizons** : 1 mois (21 séances), 3 mois (63), 6 mois (126) et 1 an (252).
+- **Seuils examinés** : le prix d'achat lui-même, puis 5, 10, 15, 20 et 30 % en dessous.
+- **Classes de risque**, selon la volatilité sur 1 an avant l'achat : calme (moins de 20 %), moyenne (20 à 35 %), agitée (35 % et plus).
+
+**Partie A, la carte du temps sous le prix (constat, aucune décision)**
+- Pour chaque horizon, classe et seuil :
+  - part des achats qui passent sous le seuil au moins une fois ;
+  - nombre de séances passées sous le seuil : médiane, 75e et 90e centiles ;
+  - **plus longue série** de séances consécutives sous le seuil : 90e centile ;
+  - chez ceux qui l'ont franchi, part qui finit l'horizon au-dessus du prix d'achat, et rendement moyen à la fin.
+- **« Seuil tenu » de l'horizon** (la réponse à « déterminer des seuils ») : le niveau sous lequel **seuls 10 % des achats au hasard
+  restent 10 séances d'affilée** (aussi donné pour 5 %).
+  - Calcul : pour chaque achat, on prend le niveau le plus bas sous lequel le cours est resté 10 séances consécutives (le minimum, sur
+    l'horizon, du plus haut de 10 séances glissantes). Le seuil est le 10e centile de ce niveau.
+  - Il est donné par horizon et par classe, sur toute la période puis sur chaque moitié (2006-2015, 2016-2026), pour voir s'il est
+    stable.
+
+**Partie B, vendre quand le seuil est tenu aide-t-il ? (décision)**
+- **Règle testée** (une seule par horizon, fixée ici) :
+  - vendre une ligne quand son cours reste **10 séances d'affilée** sous le seuil tenu de son horizon et de sa classe ;
+  - constat à la clôture de la 10e séance, vente à la clôture suivante ;
+  - liquidités au taux des bons du Trésor à 3 mois (comme le § 4.58) jusqu'à la fin de l'horizon.
+- **Apprentissage et vérification** :
+  - les seuils sont appris sur les achats dont l'horizon finit **avant le 01/01/2016** ;
+  - ils sont jugés sur les achats faits **à partir du 01/01/2016**, jamais vus.
+- **B1, achats au hasard** (pour chacun des 4 horizons) :
+  - on compare la règle à un **mélange de même pire risque** : garder le titre pour une part *a*, le reste en liquidités ;
+  - *a* est choisi pour que la moyenne des 5 % pires achats soit la même que celle de la règle (même idée que le mélange de même perte
+    du § 4.58).
+  - La règle est **retenue à cet horizon** si :
+    1. son gain moyen dépasse celui du mélange ;
+    2. l'écart est significatif : t EWC sur l'écart moyen par mois d'achat, chevauchement de l'horizon pris en compte (§ 4.12, règle 3),
+       Holm à 5 % sur les 4 horizons ;
+    3. l'écart est positif dans **chacune des 3 classes**, chaque classe avec son propre mélange.
+- **B2, le vrai portefeuille** (horizon 6 mois, celui de la révision) :
+  - même banc que le § 4.58 (hybride, révision tous les 6 mois, frais réels, deux portefeuilles) ;
+  - règle « titre tenu » : seuils de 6 mois de chaque classe appris avant 2016 ; prix de référence = cours à la révision, qui est le prix
+    d'achat de la période ;
+  - jugée sur **2016-2026 seulement**, contre le mélange de même perte, avec les règles S1 (au moins 5 points de perte maximale en
+    moins) et S2 (rentabilité nette au-dessus du mélange) du § 4.58, pour les deux portefeuilles.
+- **Décision** :
+  - la règle devient une **option** de l'appli, jamais par défaut, seulement si **B1 la retient à 6 mois et B2 passe** ;
+  - sinon : « non retenue ».
+  - Dans les deux cas, la carte de la partie A peut servir de **repère** (« une action calme achetée au hasard passe en général N jours
+    sous −X % en 6 mois »).
+  - Toute modification de Portefeuille ou d'Accueil fera d'abord l'objet de questions à l'utilisateur.
+- **Essais comptés** : 5 (4 horizons en B1, plus B2).
+- **Constats** (pas des conditions) :
+  - rendement restant après le déclenchement, comparé aux liquidités sur la même durée ;
+  - si le titre continue en moyenne de monter après la vente, vendre coûte.
+- **Limites** :
+  - les achats au hasard se chevauchent : les centiles sont exacts sur l'échantillon, mais une seule période de crise pèse lourd ;
+  - les classes de risque sont fixées à 20 % et 35 % de volatilité, sans réglage ;
+  - la règle de 10 séances et le centile de 10 % sont des choix faits ici, avant le résultat, et ne seront pas ajustés après.
+- **Mise en œuvre** :
+  - `backtest_risque.tirages_achats`, `carte_temps_sous`, `seuils_tenus`, `regle_tenue` ;
+  - stop « titre_tenu » dans `backtest_reel` ;
+  - examen `examen_seuils_horizon`, lancé à la main.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
