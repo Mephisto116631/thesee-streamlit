@@ -568,11 +568,11 @@ Essai `examen_ia_contre_har`, 2008-2026, 919 dates, membres du S&P 500 à chaque
 | 2 | **Puissance a priori** : un essai dont le MDE dépasse l'effet plausible est déclaré « sans pouvoir de conclure » avant d'être lancé ; il ne peut alors produire qu'une piste | À appliquer dans chaque protocole |
 | 3 | **Variance de long terme EWC** (Lazarus et al. 2018) avec ν = min(0,4·T^(2/3), T/(2h)), loi de Student à ν degrés de liberté, au lieu de Newey-West avec loi normale | **Fait** (`inference.variance_long_terme_ewc`) |
 | 4 | **Panel** : l'écart de perte est déjà moyenné sur les titres à chaque date (estimateur de type Driscoll-Kraay). Le gain de puissance du panel est donc **déjà inclus** dans l'erreur-type de 0,058 | Constat : pas de gain restant de ce côté |
-| 5 | **Famille confirmatoire corrigée par Holm** (jamais moins puissant que Bonferroni) ; SPA / StepM quand on compare N variantes à une référence ; MCS pour le rapport | Holm **fait** (`inference.holm`) ; SPA/StepM/MCS à faire |
+| 5 | **Famille confirmatoire corrigée par Holm** (jamais moins puissant que Bonferroni) ; SPA / StepM quand on compare N variantes à une référence ; MCS pour le rapport | Holm **fait** (`inference.holm`) ; StepM et MCS : protocole § 4.57 (07/12/2026) |
 | 6 | **Compteur d'essais** : t maximal attendu par hasard pour N essais (`inference.t_max_attendu`) rapporté à côté du meilleur t | **Fait** |
 | 7 | **Deux niveaux de preuve** : *piste* = t ≥ 2 (p < 5 %), même signe sur ≥ 3 des 4 fenêtres ; *publication* = p corrigé < 0,5 % (t ≈ 3), effet ≥ minimum économique déclaré, **et réplication** sur des données non utilisées (autre période ou autre indice) avec t ≥ 2 | Règle écrite ; remplace « force ≥ 100 % » pour les essais futurs |
 | 8 | **Référence recalibrée** : toute IA de niveau est comparée à HAR direct à 126 jours remis à l'échelle (l'essai § 9) en plus de HAR brut | Essai § 9 |
-| 9 | **Test multi-horizon** (1, 5, 22, 63, 126 jours ; Quaedvlieg 2021) : la seule source nouvelle d'information (n effectif ≈ 200 à 1 mois). La décision produit reste à 126 jours | À faire (nouvel essai) |
+| 9 | **Test multi-horizon** (1, 5, 22, 63, 126 jours ; Quaedvlieg 2021) : la seule source nouvelle d'information (n effectif ≈ 200 à 1 mois). La décision produit reste à 126 jours | **Fait** : protocole § 4.13, résultat § 10 (sans pouvoir de conclure ; état corrigé le 07/12/2026) |
 | 10 | **Test d'équivalence** (TOST, marge déclarée) quand l'objectif est de montrer « pas pire » ; exige MDE < marge | À appliquer |
 | 11 | **Purge et embargo ≥ horizon (126 jours)**, placebos maintenus | Déjà en place pour l'embargo |
 | 12 | **Perte primaire QLIKE, secondaire MSE**, pré-déclarées | En place (MSE à ajouter) |
@@ -2056,6 +2056,63 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
     repère et le passage est marqué « partiel » avec un avertissement, pour que l'oubli se voie.
 - **Contrôle à la mise en ligne** : au premier passage, les poids sont écrits dans le journal et relus, avec les plus grosses
   capitalisations. Une invraisemblance, par exemple une société comptée deux fois, est corrigée avant que le repère soit gardé.
+
+### 4.57 Toutes les méthodes jugées ensemble : StepM et MCS (protocole écrit le 07/12/2026, AVANT tout code et tout résultat ; § 4.12, règle 5)
+- **Origine** : la règle 5 du § 4.12 était restée « à faire » (point 5 du plan d'amélioration du 07/12/2026). Le point 6 du même plan, le test
+  multi-horizon (règle 9), avait en fait déjà été mené (§ 4.13, résultat § 10) : seul l'état du tableau était resté faux, il est corrigé.
+- **Question** : les décisions en service (l'hybride est publié ; l'IA garde l'ordre des titres ; aux États-Unis et en Europe) tiennent-elles quand on
+  juge **toutes** les méthodes en même temps, au lieu de deux par deux avec un seuil corrigé ?
+- **Ce que l'essai ne fait pas** : il ne change aucune décision en service (non-rétroactivité, § 4.12). Il donne des constats et une seule alerte (ci-dessous).
+- **Données** : le walk-forward commun du re-test mensuel (le même que `examen_hybride` et `examen_ia_contre_har`, mêmes titres, mêmes dates ;
+  membres du S&P 500 à chaque date ; Europe : survivants seulement). Aucun nouvel apprentissage.
+- **Méthodes** : IA, hybride (publiée), HAR, volatilité 3 mois, EWMA, GARCH(1,1), sur les dates où toutes ont une prévision.
+- **Deux pertes, déclarées à l'avance** :
+  - **niveau** : QLIKE moyenne par date (perte primaire, § 4.12 règle 12) ;
+  - **ordre** : 1 − IC par date (IC = corrélation de rang entre la prévision et la volatilité réalisée, comme `examen_hybride`). L'hybride ayant l'ordre
+    de l'IA, l'IA est retirée de cette famille si ses IC sont identiques à ceux de l'hybride (à 10⁻⁹ près) ; sinon elle reste.
+- **Rééchantillonnage** : bootstrap par blocs circulaires, blocs de 25 dates (126 jours ÷ 5 jours entre deux dates : la durée du chevauchement des cibles),
+  2 000 tirages, graine fixe 0. Les erreurs-types viennent du même bootstrap.
+- **MCS, ensemble des meilleures méthodes (Hansen, Lunde et Nason 2011)** : statistique T_max (écart de chaque méthode à la moyenne des méthodes restantes,
+  divisé par son erreur-type). Tant que la p-value est < 10 %, la méthode au plus grand écart est éliminée. La p-value MCS d'une méthode est le maximum
+  des p-values jusqu'à son élimination. Rapport, pour chaque perte : l'ensemble à 90 % et la p-value MCS de chaque méthode.
+- **StepM (Romano et Wolf 2005)**, studentisé, unilatéral : famille « l'hybride publié bat la référence k », k ∈ {HAR, volatilité 3 mois, EWMA, GARCH},
+  pour chaque perte. Taux d'erreur de la famille contrôlé à 5 %. Rapport : les références battues, avec t et seuil bootstrap de chaque étape.
+  - Sa première étape est le « reality check » studentisé de White (2000) : elle répond à la question du SPA (« bat-il au moins une référence ? »).
+  - La recentration de Hansen (2005), plus puissante, n'est pas implémentée : le test est donc **plus prudent** que le SPA.
+- **Comparaison aux règles en service** : à côté de chaque résultat, le verdict actuel (« force de la preuve ≥ 100 % » avec seuil corrigé) et une ligne
+  « d'accord » ou « en désaccord ».
+- **Alerte (seule règle de l'essai)** :
+  - l'hybride publié est **hors** de l'ensemble à 90 % pour l'une des deux pertes : verdict « hybride hors de l'ensemble des meilleures (niveau | ordre) » ;
+  - deux re-tests mensuels de suite dans ce cas : verdict « à examiner ». Un examen est alors protocolé **avant** toute modification ;
+  - sinon : verdict « hybride parmi les meilleures ».
+  - En Europe, la même règle s'applique à l'hybride européen, qu'il soit publié ou non (son verdict est seulement informatif s'il n'est pas publié).
+- **Vérification de l'outil, avant toute donnée réelle** (simulation, comme au § 4.12) : 5 méthodes, 920 dates, pertes égales en moyenne avec un bruit
+  en moyenne mobile sur 25 dates (le chevauchement), plus un facteur commun.
+  - StepM doit rejeter à tort dans **au plus 7 %** des tirages (5 % nominal, tolérance de simulation) ;
+  - le MCS doit garder toutes les méthodes égales dans **au moins 85 %** des tirages (90 % nominal) ;
+  - une méthode nettement pire (écart de 3 erreurs-types) doit être éliminée dans la plupart des tirages.
+  - Si l'une des deux premières conditions échoue, l'outil n'est pas mis en service : on corrige d'abord. Les chiffres de la simulation sont ajoutés
+    ici avec le code.
+- **Puissance annoncée à l'avance (§ 4.12, règle 2)** : sur le niveau, l'ensemble sera probablement **large** (au § 10, l'écart minimal détectable était
+  de l'ordre de 0,16 de QLIKE). Un ensemble qui contient presque toutes les méthodes est donc attendu : ce n'est pas un échec, c'est la limite des
+  données déjà constatée. Sur l'ordre, les écarts d'IC entre méthodes sont plus nets : l'ensemble peut être plus étroit.
+- **Lecture, écrite à l'avance** :
+
+| Observation | Lecture |
+|---|---|
+| Hybride dans l'ensemble pour les deux pertes, StepM d'accord avec les règles en service | Les décisions tiennent aussi quand toutes les méthodes sont jugées ensemble |
+| Hybride dans l'ensemble, mais StepM ne retrouve pas une référence battue selon la règle en service | Écart entre les deux façons de corriger ; constat écrit, pas de changement |
+| Hybride hors de l'ensemble, un seul mois | Constat, à surveiller le mois suivant |
+| Hybride hors de l'ensemble deux mois de suite | « À examiner » : examen protocolé avant toute modification |
+| L'ensemble contient toutes les méthodes | Les données ne les départagent pas (cohérent avec §§ 8 à 10 sur le niveau) |
+
+- **Mise en œuvre** :
+  - `inference.py` : `moyennes_bootstrap` (blocs circulaires), `stepm`, `mcs` ;
+  - `examen_risque.controle_ensemble(t)` : pertes par date des deux familles, MCS, StepM, comparaison aux règles en service ;
+  - examens `examen_mcs` et `examen_mcs_eu`, ajoutés au re-test mensuel (aucun nouveau walk-forward : ils reprennent celui du mois) ;
+  - une ligne dans la carte « Examen approfondi » de l'écran Risque, repliée comme les autres.
+- **Limites** : bootstrap à blocs fixes (pas de choix automatique de la longueur) ; recentration du SPA absente ; IC et QLIKE ne sont pas indépendants
+  (deux familles rapportées séparément, sans correction entre elles : c'est un constat, pas une décision).
 
 ---
 
