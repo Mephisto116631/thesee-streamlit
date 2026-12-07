@@ -44,7 +44,7 @@ Tous les essais sont enregistrés dans la table Supabase `experiences` (onglet A
 | Contraintes | 20 % max par ligne, ≤ 12 lignes, ≥ 3 % par ligne | Paramètres ; `POIDS_MAX`, `N_MAX_LIGNES`, `POIDS_MIN` | Lisibilité et frais pour un petit capital |
 | Optimiseur | FISTA (gradient projeté accéléré), 400 itérations, grille de 18 compromis λ | `optim.ts` et `portefeuille.py` (identiques) | Même résultat sur le serveur et le téléphone |
 | Volatilité de chaque titre | 3 ans d'historique, ou prévision **hybride** sur 6 mois : ordre des titres par l'IA, niveau par HAR (si ses tests sont probants) | Portefeuille › « Risque mesuré avec » | Meilleure méthode en ordre et en niveau (§ 7) |
-| Révision du portefeuille | Tous les 6 mois (janvier, juillet), ou tous les ans | Paramètres | Suivre chaque mois coûtait ~180 ordres/an et 3 à 5 points de rendement (§ 6.6, § 7) |
+| Révision du portefeuille | Tous les 6 mois (janvier, juillet), ou tous les ans ; une liste de moins de 3 mois au changement de semestre est gardée (§ 4.51) | Paramètres | Suivre chaque mois coûtait ~180 ordres/an et 3 à 5 points de rendement (§ 6.6, § 7) |
 | Marge « Je limite le risque » | On vise limite × m, m appris sur le passé (≈ 0,85 à 0,93) | Automatique (laboratoire, `model_runs.marge_risque`) | Le risque réel varie plus que prévu (§ 7) |
 | Projection à l'horizon | Rendements composés, écarts selon une loi de Student à 5 degrés (échelle σ), fourchette de 90 % | Paramètres (confiance) | La loi normale sous-estimait les mauvaises années (§ 7) |
 | Ratios SEC affichés | PER entre 2 et 1000, cours / valeur comptable entre 0,1 et 500 ; sinon « n.d. » | `fondamentaux_sec.PER_MIN…` | Plutôt « non disponible » qu'un chiffre faux (§ 4.5) |
@@ -1741,6 +1741,36 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   dans cette période, il ne mesure pas un stress au sens historique. La jauge montre le rang en % (« jours où le crédit coûtait
   moins cher ») et non plus une médiane du rang, qui vaut 50 par construction. La vraie médiane du spread s'écrit sous chaque
   spread. Seuils et calculs inchangés.
+
+### 4.51 Révision : une liste de moins de 3 mois n'est pas revue au changement de semestre (protocole écrit le 07/12/2026, AVANT le code ; règle de calendrier, aucun essai)
+
+- **Constat** : le serveur fige une nouvelle liste au premier passage de chaque semestre (janvier, juillet), quel que soit
+  l'âge de la précédente.
+  - Au premier passage de janvier 2027 (le 4), l'Europe serait revue **un mois** après sa première liste (03/12/2026), et
+    les États-Unis **6 semaines** après la leur (19/11/2026).
+  - L'utilisateur a choisi une révision **1 à 2 fois par an** (§ 4.9), parce que chaque révision coûte des ordres et, sur
+    le compte-titres, l'impôt des plus-values (§ 4.45). Une liste revue après un mois va contre ce choix.
+- **Règle** : une liste figée dans les **3 mois avant un changement de semestre** (à partir du 1er octobre, ou du 1er avril)
+  vaut aussi pour le semestre suivant.
+  - Formellement : le semestre couvert par une liste datée *d* est celui de *d* + 3 mois. Une nouvelle liste n'est figée
+    qu'au premier passage d'un semestre **postérieur** au semestre couvert par la dernière liste.
+  - Une liste vit donc entre 3 et 9 mois, jamais moins de 3.
+  - Une première liste (aucune liste avant) est toujours figée.
+- **Aujourd'hui** : les listes du 19/11/2026 (États-Unis) et du 03/12/2026 (Europe) couvrent le premier semestre 2027.
+  Pas de révision le 4 janvier ; la suivante est au premier passage de juillet 2027 (7 à 7,5 mois d'âge).
+- **Rythme « tous les ans »** : l'appli prend la liste la plus récente qui couvre un semestre de janvier (avant : la plus
+  récente faite de janvier à juin). Aujourd'hui, c'est la même liste de novembre ou décembre 2026, jusqu'en janvier 2028.
+- **Prévision de volatilité de la liste** (amendement du § 4.49) : « la révision du semestre en cours » devient « la liste
+  en vigueur », c'est-à-dire la dernière liste tant qu'aucune nouvelle n'est due. Rien ne change en pratique : les deux listes
+  ont déjà leur prévision.
+- **Appli** :
+  - « prochaine révision le … » et les rappels du téléphone tiennent compte du semestre couvert par la dernière liste
+    (aujourd'hui : 1er juillet 2027, ou 1er janvier 2028 au rythme annuel) ;
+  - la phrase dit pourquoi quand une révision est sautée : « La liste du 3 déc. 2026, de moins de 3 mois en janvier, vaut
+    aussi pour ce semestre. »
+- **Backtests et laboratoire** : leurs révisions tombent tous les 6 mois à partir d'un début de semestre ; une liste n'y a
+  jamais moins de 3 mois au changement de semestre. La règle ne s'y applique pas, et aucun résultat ne change.
+- **Rééquilibrage entre deux révisions** : inchangé (seulement si une ligne dépasse le seuil).
 
 ---
 
