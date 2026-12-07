@@ -2,13 +2,14 @@
 import { Info, Stat } from "./components";
 import { dateFr, num, pct, ratioPct, sharpe } from "./format";
 import { lireTauxMarche, useParametres } from "./settings";
-import { repereMarche } from "./marche";
+import { lireMarche, repereMarche, reperesRatios } from "./marche";
 
 
 /** D'où vient le taux sans risque affiché. */
 function origineTaux(auto: boolean): string {
   const m = lireTauxMarche();
-  if (auto && m) return `taux du Trésor américain à 3 mois${m.date ? ` du ${dateFr(m.date)}` : ""}, suivi automatiquement`;
+  const nom = lireMarche() === "eu" ? "€STR, taux de la BCE au jour le jour" : "taux du Trésor américain à 3 mois";
+  if (auto && m) return `${nom}${m.date ? ` du ${dateFr(m.date)}` : ""}, suivi automatiquement`;
   return "valeur réglée dans les Paramètres";
 }
 
@@ -30,18 +31,25 @@ export function RatiosRisque({ rendement, vol }: { rendement: number; vol: numbe
   const rf = p.tauxSansRisque;
   const s = sharpe(rendement, vol, rf);
   const rep = repereMarche();
-  const sp = p.primeRisque / rep.vol;   // l'indice dans les mêmes hypothèses (bêta 1 ; repère du marché, METHODE § 4.48)
+  // L'indice dans les mêmes hypothèses (bêta 1 ; repère du marché, METHODE § 4.48) : la case est verte si le portefeuille
+  // fait mieux, quel que soit le niveau des taux du marché (UX § 23)
+  const ref = reperesRatios(rf, p.primeRisque, rep.vol);
+  const sp = ref.sharpe;
+  const indice = rep.nom === "S&P 500" ? "S&P 500" : "indice";
   return (
     <>
-      <Stat label="Rentabilité pour 1 % de risque" tone={rendement / vol >= 0.6 ? "good" : "neutral"}
+      <Stat label="Rentabilité pour 1 % de risque" tone={rendement / vol >= ref.parRisque ? "good" : "neutral"}
+        sub={<>{indice} ≈ <span class="nowrap">{ratioPct(rf + p.primeRisque, rep.vol)}</span></>}
         value={<>{ratioPct(rendement, vol)}<Info>Rentabilité de long terme ÷ risque : {pct(rendement, 1, false)} ÷ {pct(vol, 0, false)}.
           Pour chaque 1 % de risque (volatilité) supporté, {num(rendement / vol, 2)} % de rentabilité par an (hypothèse). Simple à lire,
-          mais il ne retire pas ce qu'un placement sans risque rapporte déjà : il flatte un peu les portefeuilles calmes.</Info></>} />
-      <Stat label="Ratio de Sharpe" tone={s >= 0.5 ? "good" : "neutral"}
+          mais il ne retire pas ce qu'un placement sans risque rapporte déjà : il flatte un peu les portefeuilles calmes.
+          Repère : {rep.nom === "S&P 500" ? "le S&P 500" : "l'indice de la zone euro"} dans les mêmes hypothèses ≈ {ratioPct(rf + p.primeRisque, rep.vol)} ;
+          la case est verte au-dessus.</Info></>} />
+      <Stat label="Ratio de Sharpe" tone={s >= sp ? "good" : "neutral"} sub={<>{indice} ≈ {num(sp, 2)}</>}
         value={<>{num(s, 2)}<Info>(Rentabilité − taux sans risque) ÷ risque : ({pct(rendement, 1, false)} − {pct(rf, 2, false)}) ÷
           {" "}{pct(vol, 0, false)} = {num(s, 2)}. Ce que le risque rapporte <b>en plus</b> d'un placement sans risque ({origineTaux(p.tauxSansRisqueAuto !== false)}).
           C'est la mesure de référence. Repère : {rep.nom === "S&P 500" ? "le S&P 500" : "l'indice de la zone euro"} dans les mêmes hypothèses ≈ {num(sp, 2)} ; au-dessus, le risque est
-          mieux payé que l'indice, toujours selon l'hypothèse de rentabilité.</Info></>} />
+          mieux payé que l'indice (la case est verte), toujours selon l'hypothèse de rentabilité.</Info></>} />
     </>
   );
 }
