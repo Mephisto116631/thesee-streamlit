@@ -345,13 +345,30 @@ def suivre_volatilite(vol_ia: pd.Series, raw: pd.DataFrame, date_marche, fiabili
     suivi = pd.DataFrame(db._select_all(lambda: cli.table(table).select("date,symbol,vol_prevue,vol_3m")
                                         .lte("date", limite).order("date").order("symbol")))
     bilan = modele_risque.bilan_reel(suivi, px, premiere[0]["date"] if premiere else None)
+    appliquee = modele_risque.garde_fou_reel(fiabilite, bilan)      # § 4.54 : le réel peut retirer la prévision
     db.upsert_rows("model_runs", [_clean({
         "kind": "risque_volatilite_reel" + suffixe,
         "trained_at": pd.Timestamp.now(tz="UTC").isoformat(),
         "verdict": bilan.get("verdict", "en attente"),
-        "diagnostics": {"labo": fiabilite, "reel": bilan, "vol_ia_publiee": bool(fiabilite.get("probant"))},
+        "diagnostics": {"labo": fiabilite, "reel": bilan, "vol_ia_publiee": bool(appliquee.get("probant")),
+                        "retire_par_reel": bool(appliquee.get("retire_par_reel"))},
     })], on_conflict="kind")
     return bilan
+
+
+def bilan_puis_garde_fou(vol: pd.Series | None, raw: pd.DataFrame, date_marche, fiab: dict, suffixe: str = "",
+                         prefixe: str = "[PUBLISH]") -> dict:
+    """§ 4.54 : enregistre et juge AVANT de publier, puis applique le garde-fou du réel à la fiabilité du laboratoire.
+    Une panne du suivi n'empêche pas la publication : elle est signalée et la fiabilité du laboratoire s'applique seule."""
+    try:
+        bilan = suivre_volatilite(vol, raw, date_marche, fiab, suffixe=suffixe)
+    except Exception as e:
+        avertir(f"Suivi réel de la volatilité non mis à jour{' (Europe)' if suffixe else ''} : {e}")
+        return fiab
+    print(f"{prefixe} Bilan réel : {bilan.get('verdict', 'en attente')} "
+          f"({bilan.get('n_dates', 0)} dates jugées, premier bilan {bilan.get('premier_bilan')}, "
+          f"première conclusion possible {bilan.get('conclusion_possible')})")
+    return modele_risque.garde_fou_reel(fiab, bilan)
 
 
 def suivre_risque_mois(vol_harx: pd.Series, vol_har: pd.Series, raw: pd.DataFrame, date_marche) -> dict:
@@ -384,6 +401,39 @@ def suivre_risque_mois(vol_harx: pd.Series, vol_har: pd.Series, raw: pd.DataFram
 COLONNES_MEDIANES_SEC = {"per": "per", "cours_vc": "cours_vc", "roe_sec": "roe_sec",
                          "rentabilite_brute": "rentabilite_brute", "endettement": "endettement",
                          "part_encaissee": "part_encaissee"}
+
+
+MEMBRES_MIN_CAPI = 0.90      # § 4.55 : part minimale des membres du S&P 500 avec une capitalisation pour publier le repère
+
+
+def publier_medianes_secteurs(med: pd.DataFrame) -> None:
+    """Écrit `sector_medians`. Si la colonne poids_indice manque encore (migration V21 pas appliquée),
+    les médianes sont publiées sans le repère de concentration, avec un avertissement (passage « partiel »)."""
+    try:
+        db.upsert_rows("sector_medians", _records(med), on_conflict="secteur")
+    except Exception as e:
+        if "poids_indice" not in med or "poids_indice" not in str(e):
+            raise
+        avertir("Poids des secteurs non publiés : colonne sector_medians.poids_indice absente (migration V21 à appliquer)")
+        db.upsert_rows("sector_medians", _records(med.drop(columns=["poids_indice"])), on_conflict="secteur")
+
+
+def poids_secteurs_indice(prix: pd.Series, n_actions: pd.Series, snap: pd.DataFrame) -> tuple[dict, float]:
+    """§ 4.55 : poids estimé de chaque secteur dans le S&P 500 = somme des capitalisations (cours × nombre d'actions SEC)
+    du secteur ÷ somme totale. Une société cotée sous deux symboles (même secteur, même nombre d'actions) compte une fois.
+    Retourne ({secteur: poids}, part des membres avec une capitalisation) ; {} si cette part est sous MEMBRES_MIN_CAPI."""
+    membres = snap[(snap["indice"].astype(str).str.contains("S&P 500", regex=False)) & ~snap["is_etf"].astype(bool)]
+    if membres.empty:
+        return {}, 0.0
+    d = membres[["symbol", "secteur"]].assign(prix=membres["symbol"].map(prix).astype(float),
+                                              n=membres["symbol"].map(n_actions).astype(float))
+    d = d[(d["prix"] > 0) & (d["n"] > 0) & d["secteur"].notna()]
+    couverture = len(d) / len(membres)
+    if couverture < MEMBRES_MIN_CAPI:
+        return {}, couverture
+    d = d.assign(n=d["n"].round()).groupby(["secteur", "n"], as_index=False)["prix"].mean()   # GOOGL et GOOG : une fois
+    capi = (d["prix"] * d["n"]).groupby(d["secteur"]).sum()
+    return {str(k): float(v) for k, v in (capi / capi.sum()).items()}, couverture
 
 
 def medianes_valorisation(valo: pd.DataFrame, snap: pd.DataFrame) -> pd.DataFrame:
@@ -451,7 +501,16 @@ def publier_valorisation_sec(snap: pd.DataFrame, force: bool = False) -> int:
     comparer_z_alpha_vantage(cli, z)
     lignes = lignes.merge(z, on="symbol", how="left")
     db.upsert_rows("titres_snapshot", _records(lignes), on_conflict="symbol")
-    db.upsert_rows("sector_medians", _records(medianes_valorisation(valo, snap)), on_conflict="secteur")
+    med = medianes_valorisation(valo, snap)
+    # § 4.55 : poids estimé de chaque secteur dans le S&P 500 (repère de concentration du portefeuille)
+    poids, couv = poids_secteurs_indice(snap.set_index("symbol")["close"], fsec.nombre_actions(faits, splits), snap)
+    med["poids_indice"] = med["secteur"].map(poids) if poids else None
+    if poids:
+        print(f"[PUBLISH][SEC] Poids des secteurs dans le S&P 500 (≈, {couv:.0%} des membres) : "
+              + " ; ".join(f"{k} {v:.1%}" for k, v in sorted(poids.items(), key=lambda x: -x[1])))
+    else:
+        print(f"[PUBLISH][SEC] Poids des secteurs non publiés : {couv:.0%} des membres avec une capitalisation (< 90 %)")
+    publier_medianes_secteurs(med)
     print(f"[PUBLISH] Valorisation SEC : {valo['bpa_sec'].notna().sum()} PER, "
           f"{valo['roe_sec'].notna().sum()} ROE, {lignes['z_score'].notna().sum()} Z-Scores sur {len(valo)} entreprises")
     return len(valo)
@@ -674,19 +733,17 @@ def publier_volatilite(raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.Da
         niveaux = {"hybride": "har", "har": "har_seul"}.get(fiab["source"], "vol_3m")
         vol_ia = modele_risque.predire_volatilite(raw_horizon, snap["symbol"].tolist(), composition, niveaux=niveaux,
                                                   exclus=set(universe.ETFS_SECTORIELS))
+        fiab = bilan_puis_garde_fou(vol_ia, raw, snap["date"].max(), fiab)
         vol_publiee = filtrer_vol_ia(vol_ia, fiab)
         if vol_publiee is None:
             # Preuve tombée : on efface les anciennes valeurs, l'appli revient à l'historique
             db.get_client().table("titres_snapshot").update({"vol_ia": None}).not_.is_("vol_ia", "null").execute()
-            print(f"[PUBLISH] Volatilité IA NON publiée : dernier test « {fiab.get('verdict')} »")
+            print(f"[PUBLISH] Volatilité IA NON publiée : {fiab.get('raison') or 'dernier test « ' + str(fiab.get('verdict')) + ' »'}")
         else:
             db.upsert_rows("titres_snapshot", [{"symbol": s, "vol_ia": float(v)} for s, v in vol_publiee.items()],
                            on_conflict="symbol")
             print(f"[PUBLISH] Volatilité prévue ({fiab['source']}) : {len(vol_publiee)} titres "
                   f"(test t {fiab.get('t_stat') or 0:.1f} > seuil {fiab.get('seuil') or 0:.1f})")
-        bilan = suivre_volatilite(vol_ia, raw, snap["date"].max(), fiab)
-        print(f"[PUBLISH] Bilan réel : {bilan.get('verdict', 'en attente')} "
-              f"({bilan.get('n_dates', 0)} dates jugées, premier bilan {bilan.get('premier_bilan')})")
     except Exception as e:
         avertir(f"Volatilité IA non calculée : {e}")
     return vol_publiee
@@ -810,7 +867,8 @@ def ajouter_risque_mois(reco: dict, raw: pd.DataFrame, raw_horizon: pd.DataFrame
         u["info_1m"] = {**info, "avertissement": bool(ex_1m[0].get("avert")), "part_depassements": ex_1m[0].get("part"),
                         # Bilan sur le passé, affiché pendant l'attente du bilan réel (UX § 22)
                         "couverture_n": ex_1m[0].get("n"), "debut_test": ex_1m[0].get("debut"),
-                        "reel": {k: bilan_1m.get(k) for k in ("verdict", "n_dates", "premier_bilan", "couverture_mauvais_cas")}}
+                        "reel": {k: bilan_1m.get(k) for k in ("verdict", "n_dates", "premier_bilan", "couverture_mauvais_cas",
+                                                                 "avertissement_couverture")}}
         print(f"[PUBLISH] Risque du mois à venir : {len(vol_1m)} titres (VIX {info['vix']:.1f}) ; "
               f"réel : {bilan_1m.get('verdict')} ({bilan_1m.get('n_dates', 0)} dates jugées)")
     except Exception as e:

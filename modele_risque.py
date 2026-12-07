@@ -199,6 +199,10 @@ def niveaux_har_du_jour(px: pd.DataFrame, data: pd.DataFrame, symboles) -> pd.Se
 # PREUVE CONTINUE : verdict du laboratoire et bilan en conditions réelles
 # ------------------------------------------------------------------------------
 JOURS_SUIVI = 126            # 6 mois de bourse : délai avant de pouvoir juger une prévision
+# § 4.54 : verdict qui retire la prévision publiée, et nombre de semaines jugées pour atteindre MIN_PERIODES_SIGNAL
+# périodes indépendantes (prévisions hebdomadaires qui se chevauchent sur 126 séances : 202 semaines)
+VERDICT_MOINS_BON = "moins bon en conditions réelles"
+SEMAINES_CONCLUSION = int(np.ceil(mh.MIN_PERIODES_SIGNAL * JOURS_SUIVI / 5))
 NOM_LABO = "risque_volatilite"
 
 
@@ -229,6 +233,10 @@ def bilan_reel(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None, h: int = JO
         out["premiere_prevision"] = str(pd.Timestamp(premiere).date())
         # Premier bilan possible : h séances (~6 mois) après la première prévision
         out["premier_bilan"] = str((pd.Timestamp(premiere) + pd.tseries.offsets.BDay(h)).date())
+        # Première conclusion possible (§ 4.54) : la 202e semaine jugée, h séances après son enregistrement
+        sem = int(np.ceil(mh.MIN_PERIODES_SIGNAL * h / 5))
+        out["conclusion_possible"] = str((pd.Timestamp(premiere) + pd.Timedelta(weeks=sem - 1)
+                                          + pd.tseries.offsets.BDay(h)).date())
     if suivi is None or suivi.empty:
         return out
     s = suivi.copy()
@@ -254,6 +262,8 @@ def bilan_reel(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None, h: int = JO
     seuil = mh.seuil_t(n_eff, n_candidats=1)
     if n_eff < mh.MIN_PERIODES_SIGNAL:
         verdict = "pas encore assez de recul"
+    elif t_gain < -seuil:
+        verdict = VERDICT_MOINS_BON          # § 4.54 : retire la prévision publiée (garde_fou_reel)
     elif gain.mean() > GAIN_MIN and t_gain > seuil:
         verdict = "probant"
     else:
@@ -263,6 +273,15 @@ def bilan_reel(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None, h: int = JO
                 "seuil": seuil, "part_dates_gagnantes": float((gain > 0).mean()), "verdict": verdict,
                 "derniere_date_jugee": str(pd.Timestamp(gain.index.max()).date())})
     return out
+
+
+def garde_fou_reel(fiabilite: dict, bilan: dict | None) -> dict:
+    """§ 4.54 : une prévision nettement moins bonne en conditions réelles n'est plus publiée, même si le laboratoire la
+    confirme (le réel prime sur le passé, comme au § 4.18). Retourne la fiabilité à appliquer, sans modifier l'originale."""
+    if (bilan or {}).get("verdict") != VERDICT_MOINS_BON:
+        return fiabilite
+    return {**fiabilite, "probant": False, "retire_par_reel": True,
+            "raison": "moins bonne en conditions réelles que la volatilité des 3 derniers mois (§ 4.54)"}
 
 
 # ------------------------------------------------------------------------------
@@ -345,4 +364,7 @@ def bilan_reel_mois(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None) -> dic
     tv = r.get("t", 0.0)
     out["verdict"] = ("HAR-X meilleur" if tv <= -2 else "HAR-X moins bon" if tv >= 2 else "pas de différence détectable")
     out["garde_fou"] = bool(tv >= 2)
+    # § 4.54 : dès le premier verdict, avertissement si le mauvais cas est dépassé plus souvent que le seuil du laboratoire
+    cov = out["couverture_mauvais_cas"]
+    out["avertissement_couverture"] = bool(cov is not None and cov > ex.SEUIL_COUVERTURE)
     return out

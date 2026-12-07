@@ -1956,6 +1956,107 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Remarque** : la volatilité réelle de « Je limite le risque » dépasse 15 % dans ces essais, car ils n'appliquent pas la
   marge apprise (§§ 4.9, 4.30). C'est la même chose avec et sans plafond, ce qui ne fausse pas la comparaison.
 
+### 4.54 Bilans en conditions réelles : ce qu'ils pourront dire, quand, et ce qui en découle (protocole écrit le 07/12/2026, AVANT toute donnée jugée)
+
+- **Pourquoi** : la première prévision enregistrée sera jugée le 13/05/2027. On écrit dès maintenant comment chaque bilan se lira,
+  pour qu'aucun résultat ne puisse faire bouger la règle après coup.
+  - Ce paragraphe rassemble les règles déjà fixées (§§ 4.4, 4.18, 4.44, 4.49).
+  - Il comble deux manques : le bilan à 6 mois n'avait aucune conséquence s'il tournait mal, et la couverture réelle du risque du mois
+    n'avait pas de seuil.
+  - Il date aussi la première conclusion possible.
+- **Inventaire** (dates calculées avec les règles ci-dessous) :
+
+| Suivi | Ce qu'il juge | Enregistré depuis | Premier jugement | Première conclusion possible |
+|---|---|---|---|---|
+| Risque à 6 mois, États-Unis (§ 4.4) | ordre des risques (IC) : prévision publiée contre volatilité des 3 derniers mois | 18/11/2026 | 13/05/2027 | **20/03/2031** |
+| Risque à 6 mois, Europe (§ 4.49) | idem | 04/12/2026 | 31/05/2027 | **07/04/2031** |
+| Risque du mois, États-Unis (§ 4.18) | HAR-X contre HAR seul (QLIKE) ; couverture du mauvais cas | 20/11/2026 | 22/12/2026 | **22/06/2027** (26 dates jugées) |
+| Portefeuille depuis la révision (§ 4.44) | rentabilité contre la zone attendue vu le marché | chaque révision | dès une séance | jamais : constat seulement |
+
+- **Pourquoi la conclusion à 6 mois est si lointaine** : une prévision à 6 mois enregistrée chaque semaine chevauche les 25 suivantes.
+  26 semaines de prévisions ne font donc qu'**une** observation indépendante.
+  - La règle du § 4.4 demande au moins 8 périodes indépendantes (`MIN_PERIODES_SIGNAL`, comme au laboratoire), soit 202 semaines jugées.
+  - D'ici là, le verdict est « pas encore assez de recul », et les chiffres affichés sont des constats, pas des conclusions.
+  - C'est aussi la raison de l'essai multi-horizon (règle 9 du § 4.12) : à 1 mois, le recul s'accumule 6 fois plus vite.
+- **Ce qu'on attend, d'après le laboratoire** (re-test du 06/12/2026 ; écrit pour mémoire, ce n'est pas une règle) :
+  - **Risque à 6 mois, États-Unis** : IC 0,780 contre 0,738, soit un écart de +0,042. L'IA est meilleure sur 93 % des dates.
+  - **Europe** : 0,741 contre 0,712 (+0,029), 87 % des dates.
+  - **Ordre de grandeur** : à 8 périodes, le bilan ne verra qu'un écart d'environ +0,03 ou plus.
+    - L'avance américaine du laboratoire devrait se voir, si elle tient en réel.
+    - L'européenne est à la limite : un « non probant » européen en 2031 ne voudra pas dire que l'IA est moins bonne.
+  - **Risque du mois** : le mauvais cas doit être dépassé environ 5 % des fois.
+- **Règles de lecture du bilan à 6 mois** (`modele_risque.bilan_reel`, États-Unis et Europe, fixées avant les données) :
+  1. Moins de 8 périodes indépendantes : « pas encore assez de recul ». Aucune conclusion. L'appli montre les chiffres et la date de la
+     première conclusion possible.
+  2. Écart moyen d'IC supérieur à 0,02 (`GAIN_MIN`) et t au-dessus du seuil : « probant ». Le seuil est celui de Student à 5 % avec
+     n_eff − 1 degrés de liberté (2,36 à 8 périodes).
+  3. **Nouveau** : t sous −seuil, c'est-à-dire IA nettement moins bonne que la volatilité des 3 derniers mois : « moins bon en
+     conditions réelles ».
+     - **Garde-fou** : la prévision n'est plus publiée, même si le re-test mensuel du laboratoire reste probant. L'appli revient à la
+       volatilité historique et le dit. Le réel prime sur le passé, comme au § 4.18.
+     - Les prévisions continuent d'être enregistrées et jugées. Si le verdict sort de ce cas, la publication reprend selon les règles
+       habituelles (laboratoire probant).
+  4. Sinon : « non probant ». La prévision reste publiée tant que le laboratoire la confirme, et l'appli dit que le réel n'a pas confirmé
+     l'avance. C'est la même règle que le cas 4 du § 4.18.
+- **Risque du mois** :
+  - Les règles du § 4.18 sont inchangées.
+  - **Nouveau seuil pour la couverture réelle** (constat jusqu'ici) : dès le premier verdict (26 dates jugées), si le mauvais cas a été
+    dépassé plus de **7,5 %** des fois (1,5 × 5 %, le seuil du laboratoire, `SEUIL_COUVERTURE`), l'appli avertit : « En conditions
+    réelles, ce mauvais cas a été dépassé x % des fois au lieu de 5 % : la baisse réelle peut être plus forte. »
+  - Ce n'est qu'un avertissement, sans retrait : comme au laboratoire, la couverture n'est pas une condition de publication.
+- **Portefeuille depuis la révision** : inchangé. C'est un constat, jamais une décision : un écart de quelques mois avec l'indice vient
+  surtout du hasard.
+- **Règles figées** : pour les prévisions déjà enregistrées, plus rien ne change :
+  - les seuils : 8 périodes, 0,02, seuils de Student, 26 dates, 7,5 % ;
+  - les références : volatilité des 3 derniers mois, HAR seul ;
+  - le mode de calcul.
+
+  Tout changement s'écrit d'abord ici. Il ne vaut que pour les prévisions enregistrées après sa date, avec un compte de périodes repris
+  à zéro.
+- **Mise en œuvre** :
+  - `bilan_reel` : verdict « moins bon en conditions réelles » ; date `conclusion_possible`, calculée depuis la première prévision
+    (202 semaines, puis 126 séances).
+  - `publish` (États-Unis et Europe) : le bilan est calculé avant de publier, et le garde-fou est appliqué (`garde_fou_reel`).
+    `vol_ia_publiee` en tient compte, et la raison du retrait est enregistrée.
+  - `bilan_reel_mois` : `avertissement_couverture` quand la couverture réelle dépasse 7,5 % après le premier verdict.
+  - Appli, onglet Risque, carte « Le modèle de risque est-il toujours fiable ? » :
+    - « Première conclusion possible vers mars 2031 » ;
+    - badge rouge « moins bon en conditions réelles » ;
+    - si la prévision est retirée pour cette raison, la carte le dit au lieu de « Probant ».
+  - Appli, carte « Le mois à venir » : l'avertissement de couverture réelle.
+
+### 4.55 Concentration du portefeuille, comparée à l'indice (protocole écrit le 07/12/2026, AVANT le code)
+
+- **Constat** : aux États-Unis, le plafond de 30 % par secteur n'a pas été retenu (§ 4.53). Le portefeuille conseillé peut donc
+  peser lourd dans un secteur, et rien ne le montre en face de l'indice.
+- **Ce qu'on affiche** : de l'information seulement. Aucune règle de calcul du portefeuille ne change.
+  - **Où** : une ligne « Concentration » dans la carte repliée « Détail des N titres » du Portefeuille, sous le tableau.
+  - Les parties visibles sans toucher ne changent pas.
+  - **Contenu** : la part des 3 premières **sociétés**, puis le plus gros secteur du portefeuille et sa part. Aux États-Unis, son
+    poids dans le S&P 500 est donné à côté : « Technologie 38 % (≈ 33 % du S&P 500) ».
+  - **Deux catégories d'actions d'une même société** (GOOGL et GOOG, FOXA et FOX, NWSA et NWS) comptent comme une société.
+    - Si le portefeuille en détient deux, la ligne le dit, avec la part totale.
+    - Constaté en écrivant ce protocole : le portefeuille américain du jour détient GOOG (13,0 %) et GOOGL (12,8 %), soit
+      **25,8 % d'Alphabet**. La limite de 20 % par titre est ainsi dépassée pour une même société.
+    - La correction de la méthode est traitée à part (§ 4.56), car elle change le portefeuille conseillé.
+  - **Part en actions** : seule la part en actions est comptée, sans la poche sans risque, comme pour le plafond du § 4.53.
+  - **Europe** : la même ligne, sans poids d'indice, car les capitalisations européennes ne sont pas connues. Quand le plafond de 30 %
+    est en vigueur, il est rappelé.
+- **Poids d'un secteur dans le S&P 500** : estimé, d'où le « ≈ ».
+  - **Capitalisation d'un membre** : cours du jour × nombre d'actions des comptes SEC (`fondamentaux_sec.nombre_actions` : bénéfice ÷
+    BPA, toutes catégories d'actions, corrigé des divisions).
+  - **Sociétés à deux symboles** (GOOGL et GOOG, FOXA et FOX, NWSA et NWS) : elles ne comptent qu'une fois. Deux symboles du même
+    secteur au même nombre d'actions sont une seule société.
+  - **Poids** : somme des capitalisations du secteur ÷ somme de toutes les capitalisations connues.
+  - **Écart connu** : l'indice pondère par les actions librement échangées (flottant), pas par toutes les actions. Les sociétés
+    contrôlées par leurs fondateurs y pèsent un peu moins.
+  - **Publication** : chaque semaine avec les comptes SEC, dans `sector_medians.poids_indice`. Seulement si au moins 90 % des membres
+    du S&P 500 ont une capitalisation. Sinon, pas de repère, et l'appli n'affiche que la part du portefeuille.
+  - **Colonne à créer** (migration V21 de `supabase_schema.sql`) : tant qu'elle n'existe pas, les médianes sont publiées sans le
+    repère et le passage est marqué « partiel » avec un avertissement, pour que l'oubli se voie.
+- **Contrôle à la mise en ligne** : au premier passage, les poids sont écrits dans le journal et relus, avec les plus grosses
+  capitalisations. Une invraisemblance, par exemple une société comptée deux fois, est corrigée avant que le repère soit gardé.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)

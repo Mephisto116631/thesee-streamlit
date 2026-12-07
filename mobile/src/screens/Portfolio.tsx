@@ -24,6 +24,7 @@ import type { ComponentChildren } from "preact";
 import { covDollar, vuDEuros, type Change, type VuDEuros } from "../change";
 import { ecrireResume, type LienMarches } from "../ensemble";
 import { bilanSuivi, suiviDeRevision, type BilanSuivi, type Suivi, type SuiviRevision } from "../suivi";
+import { concentration } from "../concentration";
 
 // Objectif propre à chaque marché (montant, horizon, limite, exclus, imposés) : « thesee:objectif:v1 » (États-Unis, clé
 // d'avant) et « thesee:objectif:v1:eu » (Europe). Les autres réglages sont communs : c'est la même méthode.
@@ -393,6 +394,7 @@ export function Portfolio() {
             </table>
             <p class="hint">Risque = volatilité annuelle.{u?.vol_ia ? <> La seconde valeur est la prévision de l'IA pour les 6 prochains mois
               (verte si plus calme que l'historique), <BadgeTeste />.</> : ""} Touche un titre pour sa fiche.</p>
+            <LigneConcentration lignes={lignes} secteurs={snap.data} titres={reco.data?.titres} plafond={plafondSecteur} />
           </Card>
 
           <FaceAuxChocs u={uJour} lignes={lignes} capital={capitalActions} />
@@ -625,5 +627,30 @@ function MontantsObjectif({ capital, point }: { capital: number; point: { rendem
       {" "}une mauvaise année (1 sur 20) : <b class="down">{num(p1.bas - capital, 0)} €</b>.
       <Info>« Année ordinaire » : environ 2 années sur 3 restent dans cet écart (une volatilité). « Mauvaise année » : le mauvais cas 5 % de la
         projection à 1 an (loi de Student, queues épaisses). La moyenne vient de l'hypothèse de rentabilité de long terme : ce n'est pas une prévision.</Info></p>
+  );
+}
+
+/** Concentration (METHODE § 4.55) : part des 3 premières lignes et du plus gros secteur, avec son poids estimé dans l'indice.
+ *  Information seulement : le calcul du portefeuille ne change pas. */
+function LigneConcentration({ lignes, secteurs, titres, plafond }: {
+  lignes: { symbol: string; poids: number }[]; secteurs?: { symbol: string; secteur: string }[] | null;
+  titres?: Record<string, { secteur: string | null }>; plafond: number | null;
+}) {
+  const med = useData(api.medians);
+  const parSymbole = useMemo(() => new Map((secteurs ?? []).map((x) => [x.symbol, x.secteur])), [secteurs]);
+  const poidsIndice = Object.fromEntries((med.data ?? []).filter((m) => m.poids_indice != null).map((m) => [m.secteur, m.poids_indice]));
+  const c = concentration(lignes, (s) => parSymbole.get(s) ?? titres?.[s]?.secteur ?? null, poidsIndice);
+  if (!c || lignes.length < 2) return null;
+  const nomIndice = infoMarche().code === "us" ? "S&P 500" : "l'indice";
+  return (
+    <p class="hint"><b>Concentration</b> : les 3 premières sociétés font {pct(c.top3, 0, false)} des actions
+      {c.secteur && <>, le plus gros secteur ({c.secteur}) {pct(c.partSecteur, 0, false)}
+        {c.indice != null && <> (≈ {pct(c.indice, 0, false)} du {nomIndice})</>}</>}.
+      {plafond != null && <> Au plus {pct(plafond, 0, false)} par secteur.</>}
+      {c.doubles.map((d) => <> {d.symboles.join(" et ")} sont deux catégories d'actions de la même société : <b>{pct(d.part, 0, false)}</b> au total.</>)}
+      {c.indice != null && <Info>Poids du secteur dans le {nomIndice} estimé chaque semaine : capitalisation (cours × nombre d'actions
+        des comptes publiés à la SEC), une seule fois par société. L'indice compte seulement les actions librement échangées : l'écart
+        reste de quelques points. Aux États-Unis, aucun plafond par secteur n'a été retenu : au laboratoire, il jouait rarement et dégradait l'un des critères de risque.</Info>}
+    </p>
   );
 }

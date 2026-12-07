@@ -16,11 +16,15 @@ export interface BilanReel {
   verdict?: string; n_dates: number; premier_bilan?: string; premiere_prevision?: string;
   ic_ia?: number; ic_reference?: number; gain?: number; t_stat?: number; seuil?: number;
   part_dates_gagnantes?: number; derniere_date_jugee?: string;
+  conclusion_possible?: string;   // première conclusion possible : 8 périodes indépendantes de 6 mois (METHODE § 4.54)
 }
+/** Verdict du bilan réel qui retire la prévision, même si le laboratoire la confirme (METHODE § 4.54). */
+export const VERDICT_MOINS_BON = "moins bon en conditions réelles";
 export interface FiabiliteVol {
   probant: boolean; verdict: string; t: number | null; seuil: number | null; date: string | null;
   ic: number | null; icBase: number | null; gain: number | null; part: number | null;
   reel: BilanReel | null; prochainTest: Date; connu: boolean;
+  retireParReel: boolean;             // retirée par le bilan en conditions réelles (§ 4.54)
   source: "ia" | "hybride" | "har";   // méthode publiée (docs/METHODE.md § 4.9)
   debut: string | null;               // première date de test du laboratoire
 }
@@ -52,9 +56,11 @@ export function prochainReTest(maintenant = new Date()): Date {
 export function lireFiabilite(labo: LaboVol | null | undefined, run: ModelRun | null | undefined, maintenant = new Date()): FiabiliteVol {
   const reel = (run?.diagnostics?.reel ?? null) as BilanReel | null;
   const source = (run?.diagnostics?.labo?.source as FiabiliteVol["source"]) ?? "ia";
+  const retire = reel?.verdict === VERDICT_MOINS_BON;   // le réel prime sur le passé (§ 4.54)
   return {
     // HAR seul (décision de l'examen) : méthode de référence, publiée sans dépendre du test de l'IA
-    probant: source === "har" ? Boolean(run?.diagnostics?.vol_ia_publiee) : labo?.verdict === "probant",
+    probant: !retire && (source === "har" ? Boolean(run?.diagnostics?.vol_ia_publiee) : labo?.verdict === "probant"),
+    retireParReel: retire,
     verdict: labo?.verdict ?? "jamais testé",
     t: labo?.t_stat ?? null, seuil: labo?.seuil_t_global ?? null, date: labo?.cree_le ?? null,
     ic: labo?.ic ?? null, icBase: labo?.ic_base ?? null, gain: labo?.gain ?? null, part: labo?.part ?? null,

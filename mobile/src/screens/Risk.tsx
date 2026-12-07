@@ -4,7 +4,7 @@ import { BarreSeuil, textePreuve, Card, ChartBox, cssVar, Details, HelpButton, I
 import { corr, dateFr, ilYA, moisAn, num, pb, pct, signClass } from "../format";
 import { Relance } from "./Relance";
 import { isIG } from "./Stock";
-import { mentionSurvivants, periodeTest, useFiabiliteVol } from "../fiabilite";
+import { mentionSurvivants, periodeTest, useFiabiliteVol, VERDICT_MOINS_BON } from "../fiabilite";
 import { lireMarche } from "../marche";
 import { zonesZScore } from "../titres";
 import { fmt } from "../ranges";
@@ -170,8 +170,9 @@ function FiabiliteRisque() {
   return (
     <Card title="Le modèle de risque est-il toujours fiable ?" class={`edge-${f.probant ? "good" : "bad"}`} id="fiabilite">
       <p class="verdict" style={{ marginTop: 0 }}>
-        <span class={`badge ${f.probant ? "good" : "bad"}`}>{f.probant ? "Probant" : f.connu ? "Non probant" : "Pas encore testé"}</span>{" "}
+        <span class={`badge ${f.probant ? "good" : "bad"}`}>{f.probant ? "Probant" : f.retireParReel ? "Retirée" : f.connu ? "Non probant" : "Pas encore testé"}</span>{" "}
         {f.probant ? "La volatilité prévue sur 6 mois est affichée dans l'appli et peut servir au portefeuille."
+          : f.retireParReel ? "En conditions réelles, la prévision a fait nettement moins bien que la volatilité des 3 derniers mois : elle est retirée, même si le test sur le passé reste bon. L'appli utilise la volatilité des 3 dernières années (règle écrite avant le premier bilan)."
           : "La volatilité prévue n'est affichée nulle part : l'appli utilise la volatilité des 3 dernières années."}</p>
       {mentionSurvivants() && <p class="hint">Europe : essais européens (indice iShares EURO STOXX), prévision {mentionSurvivants()}.</p>}
       {f.connu && (
@@ -192,19 +193,24 @@ function FiabiliteRisque() {
       <h3 class="h3">En conditions réelles</h3>
       {r && r.n_dates > 0 ? (
         <>
-          <p class="verdict"><span class={`badge ${r.verdict === "probant" ? "good" : r.verdict === "non probant" ? "bad" : "neutral"}`}>{r.verdict}</span>{" "}
+          <p class="verdict"><span class={`badge ${r.verdict === "probant" ? "good" : r.verdict === "non probant" || r.verdict === VERDICT_MOINS_BON ? "bad" : "neutral"}`}>{r.verdict}</span>{" "}
             {r.n_dates} prévisions hebdomadaires jugées 6 mois plus tard (jusqu'au {dateFr(r.derniere_date_jugee)}).</p>
+          {r.verdict === "pas encore assez de recul" && r.conclusion_possible && <p class="hint">Ces chiffres ne concluent rien encore :
+            des prévisions à 6 mois faites chaque semaine se chevauchent, et il faut 8 périodes de 6 mois indépendantes. Première conclusion
+            possible vers <b>{moisAn(r.conclusion_possible)}</b>.</p>}
           <div class="stats">
             <Stat label="IA" value={corr(r.ic_ia)} sub="IC réel" />
             <Stat label="Référence" value={corr(r.ic_reference)} sub="IC réel" />
             <Stat label="IA meilleure" value={pct(r.part_dates_gagnantes, 0, false)} sub="des semaines" />
           </div>
-          <BarreSeuil t={r.t_stat} seuil={r.seuil} />
+          {r.verdict !== VERDICT_MOINS_BON && <BarreSeuil t={r.t_stat} seuil={r.seuil} />}
         </>
       ) : (
         <p class="hint" style={{ marginTop: 0 }}>{r?.premiere_prevision
           ? <>Prévisions enregistrées chaque semaine depuis le {dateFr(r.premiere_prevision)}. Premier bilan possible le <b>{dateFr(r.premier_bilan)}</b>
-            {" "}(il faut attendre 6 mois pour connaître le risque réel). En attendant, le test sur le passé ci-dessus fait foi.</>
+            {" "}(il faut attendre 6 mois pour connaître le risque réel)
+            {r.conclusion_possible && <>, première conclusion possible vers <b>{moisAn(r.conclusion_possible)}</b> (il faut 8 périodes de 6 mois indépendantes)</>}.
+            {" "}En attendant, le test sur le passé ci-dessus fait foi.</>
           : "Le suivi commence à la prochaine synchronisation : la prévision de chaque titre sera enregistrée chaque semaine, puis comparée 6 mois plus tard au risque réellement observé."}</p>
       )}
       <p class="hint">Prochain re-test automatique : <b>{dateFr(f.prochainTest.toISOString())}</b>. Si le modèle cesse d'être probant,
