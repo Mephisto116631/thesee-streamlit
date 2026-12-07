@@ -6,6 +6,7 @@ import { Relance } from "./Relance";
 import { isIG } from "./Stock";
 import { mentionSurvivants, periodeTest, useFiabiliteVol } from "../fiabilite";
 import { lireMarche } from "../marche";
+import { fmt } from "../ranges";
 
 export function Risk({ tab, go }: { tab: "credit" | "ia"; go: (h: string) => void }) {
   return (
@@ -69,12 +70,13 @@ function Credit({ go }: { go: (h: string) => void }) {
       {o && (<>
         {o.hy_spread_bp != null && <Card title={eu ? "Combien coûte d'emprunter pour les entreprises de la zone euro ?" : "Combien coûte d'emprunter pour les entreprises ?"}>
           <div class="stats">
-            <Stat label={eu ? "High Yield zone euro" : "High Yield"} value={pb(o.hy_spread_bp)} sub={`fourchette ${depuis} ${pb(o.hy_min_10y)} – ${pb(o.hy_max_10y)}`} />
-            {!eu && <Stat label="Investment Grade" value={pb(o.ig_spread_bp)} sub={`fourchette ${depuis} ${pb(o.ig_min_10y)} – ${pb(o.ig_max_10y)}`} />}
+            <Stat label={eu ? "High Yield zone euro" : "High Yield"} value={pb(o.hy_spread_bp)} sub={fourchette(o.hy_min_10y, o.hy_max_10y, o.hy_med_10y, depuis)} />
+            {!eu && <Stat label="Investment Grade" value={pb(o.ig_spread_bp)} sub={fourchette(o.ig_min_10y, o.ig_max_10y, o.ig_med_10y, depuis)} />}
           </div>
-          <RangeBar k="spread_pct" v={o.hy_pct_10y} median={50} medianLabel={`médiane ${depuis}`} />
-          <p class="hint">Le curseur place le spread High Yield d'aujourd'hui parmi tous les jours {depuis} : à {Math.round(o.hy_pct_10y ?? 0)} %,
-            il est plus élevé que {Math.round(o.hy_pct_10y ?? 0)} % des jours. Au-dessus de 75 %, le crédit est tendu ; sous 25 %, il est détendu.
+          {/* Pas de losange : la médiane d'un rang vaut 50 par construction (UX § 21) ; la vraie médiane est sous chaque spread */}
+          <RangeBar k="spread_pct" v={o.hy_pct_10y} />
+          <p class="hint">Le spread High Yield d'aujourd'hui est plus élevé que {fmt("spread_pct", o.hy_pct_10y)} des jours {depuis}.
+            Au-dessus de 75 %, le crédit est dit tendu ; sous 25 %, serré.
             <Info>FRED ne fournit qu'environ 3 ans de ces indices ICE BofA. La période s'allonge chaque jour (jusqu'à 10 ans). Sur une
               période courte et plutôt calme, un spread ordinaire peut paraître élevé.{eu ? " Zone euro : obligations d'entreprises notées spéculatives, en euros, par rapport aux emprunts d'État de la zone euro (ICE BofA Euro High Yield)." : ""}</Info></p>
         </Card>}
@@ -85,7 +87,7 @@ function Credit({ go }: { go: (h: string) => void }) {
         </Card>
       </>)}
       <Card title="Comment le crédit a-t-il évolué sur 3 ans ?" repliable ouvert={false}>
-        {sp.loading && !sp.data?.length ? <Loading /> : sp.data?.length ? <ChartBox config={cfg} height={230} label="Spreads de crédit High Yield et Investment Grade sur 3 ans" /> : <p class="hint">Pas de données FRED (clé FRED_API_KEY absente du cron ?).</p>}
+        {sp.loading && !sp.data?.length ? <Loading /> : sp.data?.length ? <ChartBox config={cfg} height={230} label={eu ? "Spreads de crédit High Yield zone euro et États-Unis sur 3 ans" : "Spreads de crédit High Yield et Investment Grade sur 3 ans"} /> : <p class="hint">Pas de données FRED (clé FRED_API_KEY absente du cron ?).</p>}
       </Card>
       {!eu && <Card title="Quelles entreprises sont fragiles ?" repliable ouvert={false}>
         {!z.length ? <p class="hint">Aucun Z-Score publié.</p> : (
@@ -105,6 +107,11 @@ function Credit({ go }: { go: (h: string) => void }) {
       </Card>}
     </>
   );
+}
+
+/** Sous un spread : sa fourchette et sa vraie médiane sur la période disponible (UX § 21). */
+function fourchette(min: number | null, max: number | null, med: number | null, depuis: string) {
+  return <>de {pb(min)} à {pb(max)} {depuis}{med != null && <><br />médiane {pb(med)}</>}</>;
 }
 
 type Choix = "court" | "6m" | "1a";
