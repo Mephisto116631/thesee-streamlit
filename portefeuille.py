@@ -243,12 +243,16 @@ def optimiser(mu: np.ndarray, B: np.ndarray, D: np.ndarray, colonnes, cible, rf:
 
 SEUIL_Z_SCORE = 1.81                      # Altman : en dessous, zone de détresse
 SECTEURS_SANS_Z_SCORE = {"Financials"}    # Z-Score non adapté aux banques et assureurs (METHODE § 4.42)
+# METHODE § 4.52 : filtre suspendu jusqu'au verdict de l'essai « examen_detresse » (il n'écartait aucun titre avec les
+# 12 scores d'Alpha Vantage ; avec le Z-Score SEC de tout le S&P 500, il changerait le portefeuille sans avoir été testé).
+FILTRE_DETRESSE = False
 
 
 def hors_detresse(ok: pd.DataFrame) -> pd.DataFrame:
     """Retire les titres dont le Z-Score est sous 1,81, sauf ceux du secteur financier, où ce score n'a pas de sens
-    (un bilan fait de dettes par nature, § 4.42). Titres sans Z-Score : gardés."""
-    if "z_score" not in ok:
+    (un bilan fait de dettes par nature, § 4.42). Titres sans Z-Score : gardés. Sans effet tant que FILTRE_DETRESSE
+    est faux (§ 4.52)."""
+    if not FILTRE_DETRESSE or "z_score" not in ok:
         return ok
     z = pd.to_numeric(ok["z_score"], errors="coerce")
     financier = ok["secteur"].isin(SECTEURS_SANS_Z_SCORE) if "secteur" in ok else pd.Series(False, index=ok.index)
@@ -285,9 +289,7 @@ def score_momentum(px: pd.DataFrame) -> pd.Series:
 def preselection(market_raw: pd.DataFrame, snapshot: pd.DataFrame, n: int = N_CANDIDATS) -> list[str]:
     """ANCIENNE méthode (jusqu'à la PR #24) : top n par momentum 12-1 / volatilité.
     Plus utilisée pour le portefeuille ; gardée pour le backtest comparatif."""
-    ok = snapshot.copy()
-    if "z_score" in ok:
-        ok = ok[~(ok["z_score"].astype(float) < 1.81)]
+    ok = hors_detresse(snapshot.copy())
     px = (market_raw[market_raw["symbol"].isin(ok["symbol"])]
           .pivot_table(index="date", columns="symbol", values="close").sort_index())
     px = px.iloc[-(JOURS + 1):].dropna(axis=1, thresh=int(JOURS * 0.95)).ffill()

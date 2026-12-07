@@ -45,6 +45,16 @@ CONCEPTS = {
     "actions": (["dei:EntityCommonStockSharesOutstanding", "CommonStockSharesOutstanding"], "shares", "instant"),
     # Bénéfice par action dilué (même valeur pour toutes les catégories d'actions, ex. Alphabet A/C)
     "bpa": (["EarningsPerShareDiluted", "EarningsPerShareBasic"], "USD/shares", "annuel"),
+    # Z-Score d'Altman (METHODE § 4.52)
+    "actifs_courants": (["AssetsCurrent"], "USD", "instant"),
+    "passifs_courants": (["LiabilitiesCurrent"], "USD", "instant"),
+    "passifs": (["Liabilities"], "USD", "instant"),
+    "benefices_reportes": (["RetainedEarningsAccumulatedDeficit"], "USD", "instant"),
+    "resultat_exploitation": (["OperatingIncomeLoss"], "USD", "annuel"),
+    "resultat_avant_impot": (["IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+                              "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments"],
+                             "USD", "annuel"),
+    "charges_interets": (["InterestExpense", "InterestExpenseNonoperating"], "USD", "annuel"),
 }
 FEATURES_FD = ["fd_rentabilite", "fd_rendement_benef", "fd_valeur_comptable", "fd_levier",
                "fd_croissance_actifs", "fd_emissions", "fd_accruals"]
@@ -314,6 +324,140 @@ def valorisation_actuelle(faits: pd.DataFrame, prix: pd.Series, splits: pd.DataF
     out.loc[~out["endettement"].between(-0.5, 1.5), "endettement"] = np.nan
     out.loc[out["part_encaissee"].abs() > 20, "part_encaissee"] = np.nan
     return out.replace([np.inf, -np.inf], np.nan)
+
+
+# ------------------------------------------------------------------------------
+# Z-Score d'Altman (formule d'origine, 1968) depuis les comptes SEC — METHODE § 4.52
+# ------------------------------------------------------------------------------
+SECTEURS_SANS_Z = {"Financials"}      # banques, assurances : le score n'a pas de sens pour ces bilans (§ 4.42)
+Z_BILAN_MAX_JOURS = 457               # dernier bilan de plus de 15 mois : pas de score
+Z_ANNUEL_MAX_JOURS = 548              # dernier exercice annuel de plus de 18 mois : pas de score
+Z_MIN, Z_MAX = -20.0, 150.0           # au-delà : erreur d'unité ou de balise
+VARIABLES_Z = ["actifs", "fonds_propres", "actifs_courants", "passifs_courants", "passifs", "benefices_reportes",
+               "resultat_exploitation", "resultat_avant_impot", "charges_interets", "chiffre_affaires"]
+FLUX_Z = {"resultat_exploitation", "resultat_avant_impot", "charges_interets", "chiffre_affaires"}
+
+
+def z_altman(actifs, actifs_courants, passifs_courants, benefices_reportes, ebit, chiffre_affaires, capitalisation, passifs):
+    """Z = 1,2 A + 1,4 B + 3,3 C + 0,6 D + 1,0 E (scalaires ou séries alignées). NaN si une composante manque,
+    si l'actif ou les dettes ne sont pas positifs, ou si le score sort de [Z_MIN ; Z_MAX]."""
+    if np.isscalar(actifs):   # scalaires numpy : une division par zéro donne inf ou nan, pas une exception
+        actifs, passifs, capitalisation = np.float64(actifs), np.float64(passifs), np.float64(capitalisation)
+    ok_a = actifs > 0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        a = (actifs_courants - passifs_courants) / actifs
+        b = benefices_reportes / actifs
+        c = ebit / actifs
+        d = capitalisation / passifs
+        e = chiffre_affaires / actifs
+        z = 1.2 * a + 1.4 * b + 3.3 * c + 0.6 * d + 1.0 * e
+        valide = ok_a & (passifs > 0) & (capitalisation > 0) & (z >= Z_MIN) & (z <= Z_MAX)
+    if np.isscalar(z):
+        return float(z) if bool(valide) and np.isfinite(z) else np.nan
+    return pd.Series(np.where(valide, z, np.nan), index=getattr(z, "index", None)).replace([np.inf, -np.inf], np.nan)
+
+
+def _ebit(resultat_exploitation, resultat_avant_impot, charges_interets):
+    """Résultat d'exploitation ; à défaut, résultat avant impôt + charges d'intérêts (0 si non publiées)."""
+    repli = resultat_avant_impot + (charges_interets.fillna(0.0) if hasattr(charges_interets, "fillna")
+                                    else (0.0 if pd.isna(charges_interets) else charges_interets))
+    if hasattr(resultat_exploitation, "fillna"):
+        return resultat_exploitation.fillna(repli)
+    return repli if pd.isna(resultat_exploitation) else resultat_exploitation
+
+
+def _passifs(passifs, actifs, fonds_propres):
+    """Dettes totales ; à défaut, actif − fonds propres."""
+    repli = actifs - fonds_propres
+    if hasattr(passifs, "fillna"):
+        return passifs.fillna(repli)
+    return repli if pd.isna(passifs) else passifs
+
+
+def nombre_actions(faits: pd.DataFrame, splits: pd.DataFrame | None = None) -> pd.Series:
+    """Nombre d'actions par titre : celui implicite du bénéfice (bénéfice / BPA, toutes catégories confondues, comme
+    pour le PER), à défaut le nombre publié ; corrigés des divisions survenues depuis les comptes."""
+    if splits is not None and not splits.empty:
+        splits = splits.assign(symbol=splits["symbol"].astype(str), date=_ns(splits["date"]))
+    dern = {var: _dernier_connu(faits, var).sort_values("filed").groupby("symbol").tail(1).set_index("symbol")
+            for var in ("resultat_net", "bpa", "actions")}
+    out = {}
+    for s in sorted(set(faits["symbol"])):
+        def v(var):
+            d = dern[var]
+            return (float(d.at[s, "val"]), d.at[s, "end"]) if s in d.index and pd.notna(d.at[s, "val"]) else (np.nan, pd.NaT)
+        rn, _ = v("resultat_net")
+        bpa, fin_bpa = v("bpa")
+        bpa = bpa / _divisions_apres(splits, s, fin_bpa)
+        n = rn / bpa if rn * bpa > 0 else np.nan
+        if not n > 0:
+            pub, fin_pub = v("actions")
+            n = pub * _divisions_apres(splits, s, fin_pub) if pub > 0 else np.nan
+        out[s] = n
+    return pd.Series(out, dtype=float)
+
+
+def zscore_actuel(faits: pd.DataFrame, prix: pd.Series, secteurs: dict, splits: pd.DataFrame | None = None,
+                  aujourd_hui=None) -> pd.DataFrame:
+    """Z-Score du jour par titre (colonnes symbol, z_score), capitalisation = cours du jour × nombre_actions. Pas de score
+    pour le secteur financier, des comptes trop vieux ou une composante manquante (§ 4.52)."""
+    if faits is None or faits.empty:
+        return pd.DataFrame(columns=["symbol", "z_score"])
+    jour = pd.Timestamp(aujourd_hui or pd.Timestamp.now()).tz_localize(None).normalize()
+    faits = faits.assign(symbol=faits["symbol"].astype(str), end=_ns(faits["end"]), filed=_ns(faits["filed"]),
+                         val=pd.to_numeric(faits["val"], errors="coerce"))
+    dern = {}
+    for var in VARIABLES_Z:
+        d = _dernier_connu(faits, var).sort_values("filed").groupby("symbol").tail(1).set_index("symbol")
+        limite = Z_ANNUEL_MAX_JOURS if var in FLUX_Z else Z_BILAN_MAX_JOURS
+        d = d[(jour - d["end"]).dt.days <= limite]
+        dern[var] = d["val"]
+    df = pd.DataFrame(dern)
+    df = df[[secteurs.get(s) not in SECTEURS_SANS_Z for s in df.index]]
+    if df.empty:
+        return pd.DataFrame(columns=["symbol", "z_score"])
+    capi = prix.reindex(df.index).astype(float) * nombre_actions(faits, splits).reindex(df.index)
+    z = z_altman(df["actifs"], df["actifs_courants"], df["passifs_courants"], df["benefices_reportes"],
+                 _ebit(df["resultat_exploitation"], df["resultat_avant_impot"], df["charges_interets"]),
+                 df["chiffre_affaires"], capi, _passifs(df["passifs"], df["actifs"], df["fonds_propres"]))
+    return pd.DataFrame({"symbol": df.index, "z_score": z.values}).dropna().reset_index(drop=True)
+
+
+def zscore_historique(faits: pd.DataFrame, px_ajuste: pd.DataFrame, splits: pd.DataFrame | None,
+                      dates: pd.DatetimeIndex, secteurs: dict) -> pd.DataFrame:
+    """Z-Score par (date, symbol) avec les seuls comptes publiés avant chaque date (laboratoire, § 4.52).
+    Capitalisation : cours réel (ajusté × divisions postérieures) × nombre d'actions publié, comme les facteurs fondamentaux."""
+    symboles = [s for s in px_ajuste.columns if secteurs.get(s) not in SECTEURS_SANS_Z]
+    dates = pd.DatetimeIndex(_ns(dates))
+    ech = pd.MultiIndex.from_product([dates, symboles], names=["date", "symbol"]).to_frame(index=False)
+    ech["symbol"] = ech["symbol"].astype(str)
+    if faits is None or faits.empty or not symboles:
+        return ech.assign(z_score=np.nan)
+    faits = faits.assign(symbol=faits["symbol"].astype(str), variable=faits["variable"].astype(str),
+                         end=_ns(faits["end"]), filed=_ns(faits["filed"]), val=pd.to_numeric(faits["val"], errors="coerce"))
+    for var in VARIABLES_Z + ["actions"]:
+        v = _dernier_connu(faits, var).rename(columns={"val": var, "end": f"fin_{var}"})
+        e = ech.sort_values("date")
+        vv = v.sort_values("filed")[["symbol", "filed", var, f"fin_{var}"]]
+        ech = pd.merge_asof(e, vv, left_on="date", right_on="filed", by="symbol", direction="backward").drop(columns="filed")
+        limite = Z_ANNUEL_MAX_JOURS if var in FLUX_Z else Z_BILAN_MAX_JOURS
+        trop_vieux = (ech["date"] - ech[f"fin_{var}"]).dt.days > limite
+        ech.loc[trop_vieux, var] = np.nan
+        ech = ech.drop(columns=f"fin_{var}")
+    px = px_ajuste.copy()
+    px.index = pd.DatetimeIndex(_ns(px.index))
+    if splits is not None and not splits.empty:
+        splits = splits.assign(date=_ns(splits["date"]), symbol=splits["symbol"].astype(str))
+    fact = facteur_splits(splits, dates, list(px.columns))
+    px_reel = (px.reindex(dates) * fact).stack(future_stack=True).rename("px_reel").reset_index()
+    px_reel.columns = ["date", "symbol", "px_reel"]
+    px_reel["symbol"] = px_reel["symbol"].astype(str)
+    ech = ech.merge(px_reel, on=["date", "symbol"], how="left")
+    ech["z_score"] = z_altman(ech["actifs"], ech["actifs_courants"], ech["passifs_courants"], ech["benefices_reportes"],
+                              _ebit(ech["resultat_exploitation"], ech["resultat_avant_impot"], ech["charges_interets"]),
+                              ech["chiffre_affaires"], ech["px_reel"] * ech["actions"],
+                              _passifs(ech["passifs"], ech["actifs"], ech["fonds_propres"])).values
+    return ech[["date", "symbol", "z_score"]]
 
 
 def divisions_recentes(symboles: list[str], depuis: str) -> pd.DataFrame:

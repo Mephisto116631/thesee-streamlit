@@ -282,14 +282,13 @@ def construire_snapshot(data: dict, univers_df: pd.DataFrame) -> pd.DataFrame:
         # Alpha Vantage renvoie 0.0 quand la donnée manque : on ne l'affiche pas comme un vrai 0
         f[["roe", "margin", "ev_ebitda", "debt_eq"]] = f[["roe", "margin", "ev_ebitda", "debt_eq"]].replace(0.0, np.nan)
         snap = snap.merge(f, on="symbol", how="left")
-    z = data["zscore_df"]
-    if not z.empty:
-        snap = snap.merge(z[["symbol", "z_score"]], on="symbol", how="left")
+    # Z-Score : plus celui d'Alpha Vantage (12 titres) ; calculé chaque semaine depuis les comptes SEC et écrit à part
+    # (publier_valorisation_sec, METHODE § 4.52). L'instantané du jour n'y touche pas.
     r = data["ratings_df"]
     if not r.empty:
         snap = snap.merge(r[["symbol", "rating_sp"]], on="symbol", how="left")
     # proba_hausse : ancien modèle « hausse demain », retiré (non probant) ; la colonne est vidée
-    for col in ["roe", "margin", "ev_ebitda", "debt_eq", "z_score", "rating_sp", "proba_hausse"]:
+    for col in ["roe", "margin", "ev_ebitda", "debt_eq", "rating_sp", "proba_hausse"]:
         if col not in snap.columns:
             snap[col] = None
     snap["updated_at"] = pd.Timestamp.now(tz="UTC").isoformat()
@@ -396,6 +395,27 @@ def medianes_valorisation(valo: pd.DataFrame, snap: pd.DataFrame) -> pd.DataFram
     return med
 
 
+def comparer_z_alpha_vantage(cli, z: pd.DataFrame, ecart_max: float = 1.0) -> dict:
+    """Vérification du § 4.52 : scores SEC contre les derniers scores d'Alpha Vantage encore en base (même formule).
+    Affiche chaque écart de plus d'un point ; ne décide de rien."""
+    try:
+        av = pd.DataFrame(cli.table("zscore_data").select("symbol,z_score").execute().data)
+    except Exception as e:
+        print(f"[PUBLISH][SEC] Comparaison Z-Score : scores Alpha Vantage illisibles ({type(e).__name__})")
+        return {}
+    if av.empty or z.empty:
+        return {}
+    m = av.merge(z, on="symbol", suffixes=("_av", "_sec"))
+    m["ecart"] = m["z_score_sec"] - m["z_score_av"]
+    for r in m.itertuples():
+        marque = "  <-- écart > 1" if abs(r.ecart) > ecart_max else ""
+        print(f"[PUBLISH][SEC] Z-Score {r.symbol} : SEC {r.z_score_sec:.2f}, Alpha Vantage {r.z_score_av:.2f}{marque}")
+    sans = sorted(set(av["symbol"]) - set(z["symbol"]))
+    if sans:
+        print(f"[PUBLISH][SEC] Sans score SEC (secteur financier ou composante manquante) : {', '.join(sans)}")
+    return {"n": len(m), "ecarts_sup_1": int((m["ecart"].abs() > ecart_max).sum())}
+
+
 def publier_valorisation_sec(snap: pd.DataFrame, force: bool = False) -> int:
     """Télécharge les comptes SEC (≈ 5 min) si la dernière mise à jour date de plus de 6 jours."""
     import os
@@ -426,10 +446,14 @@ def publier_valorisation_sec(snap: pd.DataFrame, force: bool = False) -> int:
                 for r in g.groupby("variable").tail(2).itertuples()))
     maj = pd.Timestamp.now(tz="UTC").isoformat()
     lignes = valo.assign(comptes_date=valo["comptes_date"].dt.strftime("%Y-%m-%d"), sec_maj=maj)
+    # Z-Score d'Altman (§ 4.52) : un score ou rien (None efface l'ancien score d'Alpha Vantage)
+    z = fsec.zscore_actuel(faits, snap.set_index("symbol")["close"], dict(zip(snap["symbol"], snap["secteur"])), splits)
+    comparer_z_alpha_vantage(cli, z)
+    lignes = lignes.merge(z, on="symbol", how="left")
     db.upsert_rows("titres_snapshot", _records(lignes), on_conflict="symbol")
     db.upsert_rows("sector_medians", _records(medianes_valorisation(valo, snap)), on_conflict="secteur")
     print(f"[PUBLISH] Valorisation SEC : {valo['bpa_sec'].notna().sum()} PER, "
-          f"{valo['roe_sec'].notna().sum()} ROE sur {len(valo)} entreprises")
+          f"{valo['roe_sec'].notna().sum()} ROE, {lignes['z_score'].notna().sum()} Z-Scores sur {len(valo)} entreprises")
     return len(valo)
 
 

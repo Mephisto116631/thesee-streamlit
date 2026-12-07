@@ -31,9 +31,21 @@ export interface TitreListe {
 export const RAISON_HISTORIQUE = "Pas assez d'historique (3 ans de cours) pour entrer dans le calcul.";
 export const RAISON_DETRESSE = "Écarté du calcul : Z-Score sous 1,81, signe de difficulté financière.";
 
-/** Raison affichée pour un titre suivi mais hors du calcul (mêmes règles que le serveur, METHODE §§ 4.39 et 4.42). */
-export function raisonHorsCalcul(zScore: number | null | undefined, secteur: string | null | undefined): string {
-  return zScore != null && zScore < 1.81 && secteur !== "Financials" ? RAISON_DETRESSE : RAISON_HISTORIQUE;
+/** Filtre de détresse du serveur (portefeuille.FILTRE_DETRESSE) : suspendu jusqu'au verdict de l'essai (METHODE § 4.52). */
+export const FILTRE_DETRESSE = false;
+
+/** Raison affichée pour un titre suivi mais hors du calcul (mêmes règles que le serveur, METHODE §§ 4.39, 4.42 et 4.52). */
+export function raisonHorsCalcul(zScore: number | null | undefined, secteur: string | null | undefined,
+  filtre: boolean = FILTRE_DETRESSE): string {
+  return filtre && zScore != null && zScore < 1.81 && secteur !== "Financials" ? RAISON_DETRESSE : RAISON_HISTORIQUE;
+}
+
+/** Zones du Z-Score d'Altman parmi les titres qui en ont un (fragiles d'abord). */
+export function zonesZScore<T extends { z_score: number | null }>(titres: T[]): { detresse: number; grise: number; sain: number; tries: T[] } {
+  const tries = titres.filter((s) => s.z_score != null).sort((a, b) => a.z_score! - b.z_score!);
+  return { detresse: tries.filter((s) => s.z_score! < 1.81).length,
+    grise: tries.filter((s) => s.z_score! >= 1.81 && s.z_score! <= 2.99).length,
+    sain: tries.filter((s) => s.z_score! > 2.99).length, tries };
 }
 
 /** Majuscules sans accents, pour comparer « Société » et « SOCIETE ». */

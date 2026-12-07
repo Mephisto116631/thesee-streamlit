@@ -1772,6 +1772,64 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   jamais moins de 3 mois au changement de semestre. La règle ne s'y applique pas, et aucun résultat ne change.
 - **Rééquilibrage entre deux révisions** : inchangé (seulement si une ligne dépasse le seuil).
 
+### 4.52 Z-Score d'Altman depuis les comptes SEC, et essai du filtre de détresse (protocole écrit le 07/12/2026, AVANT le code et AVANT tout résultat)
+
+- **Constat** : le Z-Score vient d'Alpha Vantage, dont l'offre gratuite ne sert que 12 entreprises. La carte « Quelles
+  entreprises sont fragiles ? » couvre 12 titres américains sur 529.
+  - **Le filtre de détresse n'a jamais été testé.** Le portefeuille écarte les titres sous 1,81 (hors secteur financier,
+    § 4.42). Avec 12 scores, il n'écarte aujourd'hui **aucun** titre : seul JPMorgan est sous le seuil, et il est exempté.
+  - Calculer le Z-Score de tout le S&P 500 mettrait ce filtre en marche sur des dizaines de titres : sociétés de services
+    collectifs, foncières, compagnies aériennes, distributeurs… C'est un changement de méthode. Il ne se fait pas sans essai.
+- **Calcul** (formule d'origine d'Altman, 1968, celle des seuils 1,81 et 2,99 déjà affichés) :
+  - Z = 1,2 A + 1,4 B + 3,3 C + 0,6 D + 1,0 E, avec, dans les comptes déposés à la SEC (balises XBRL) :
+    - A = (actif courant − passif courant) / actif total (`AssetsCurrent`, `LiabilitiesCurrent`, `Assets`) ;
+    - B = bénéfices non distribués / actif total (`RetainedEarningsAccumulatedDeficit`) ;
+    - C = résultat d'exploitation annuel / actif total (`OperatingIncomeLoss` ; à défaut, résultat avant impôt + charges
+      d'intérêts) ;
+    - D = capitalisation boursière / dettes totales (`Liabilities` ; à défaut, actif total − fonds propres) ;
+    - E = chiffre d'affaires annuel / actif total (mêmes balises que la valorisation).
+  - **Capitalisation** : cours du jour × nombre d'actions. C'est le nombre implicite du bénéfice par action, comme pour le PER
+    (§ 4.5), et à défaut le nombre publié.
+  - **Comptes trop vieux** : pas de score si le dernier bilan a plus de 15 mois, ou le dernier exercice annuel plus de
+    18 mois.
+  - **Aucune valeur imputée** : s'il manque une seule des 5 composantes, pas de score.
+  - Un score hors de [−20 ; 150] est tenu pour une erreur d'unité : pas de score.
+  - **Secteur financier** (banques, assurances) : pas de score, puisqu'il n'a pas de sens pour ces bilans (§ 4.42).
+  - **Mise à jour** : chaque semaine, avec les autres comptes SEC.
+  - **Le score d'Alpha Vantage n'est plus publié** dans l'instantané. Le calcul d'Alpha Vantage sert encore à d'autres
+    ratios, qui ne changent pas.
+- **En attendant le verdict, le filtre est suspendu** : aucun titre n'est écarté pour son Z-Score. Aujourd'hui, il n'écarte
+  déjà rien, donc le portefeuille ne change pas. L'appli ne dit plus « écarté : Z-Score sous 1,81 ».
+- **Affichage** :
+  - fiche d'un titre : le score et la date des comptes utilisés ;
+  - onglet Risque, carte « Quelles entreprises sont fragiles ? » : le nombre de titres dans chaque zone, puis les plus
+    fragiles d'abord, par 15.
+  - **Limite dite** : le modèle a été construit sur des entreprises industrielles. Les services collectifs et les foncières
+    ont souvent un score bas par construction (beaucoup d'actifs et de dettes, peu de fonds de roulement), sans être en
+    difficulté.
+- **Essai « examen_detresse »** (constat avec règle, aucun essai de prévision compté) :
+  - **Données** : comptes SEC datés de leur publication (aucune information future), composition historique du S&P 500
+    avec les anciens membres (§ 4.22), cours ajustés des dividendes.
+  - **Période** : backtest à partir de janvier 2012, quand les comptes XBRL couvrent toutes les grandes entreprises.
+  - **Règles de construction** : celles de l'appli. Volatilité hybride, révision tous les 6 mois, rééquilibrage au seuil,
+    frais.
+  - **Deux portefeuilles** : le conseil (meilleur Sharpe) et « Je limite le risque » à 15 %.
+  - **Deux univers par date** : tous les membres ; ou les membres sans les titres de Z-Score < 1,81 à cette date (hors
+    secteur financier, Z inconnu gardé).
+  - **Règles de décision, fixées avant le résultat** : le filtre est **gardé et appliqué avec le Z-Score SEC** seulement si
+    toutes sont vraies.
+    - R0 : il écarte réellement des titres (médiane d'au moins 1 titre écarté par date).
+    - Pour **chacun** des deux portefeuilles :
+      - R1 : la volatilité réelle n'augmente pas de plus de 0,5 point ;
+      - R2 : la perte maximale n'est pas plus lourde de plus de 2 points ;
+      - R3 : la rentabilité nette ne baisse pas de plus de 0,5 point par an.
+  - **Sinon**, le filtre est **retiré** (la règle du § 4.42 tombe avec lui) et le Z-Score reste affiché sans rien décider.
+  - **Constats rapportés** : part des candidats avec un score, par année ; nombre et secteurs des titres écartés ;
+    rentabilité, volatilité et perte maximale des deux univers ; ordres par an.
+- **Vérification du calcul** : au premier passage, les scores SEC sont comparés aux 12 scores d'Alpha Vantage (même formule,
+  dernier exercice). Tout écart de plus d'un point est expliqué dans les résultats.
+- **Europe** : pas de comptes SEC, donc pas de score ; rien ne change.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)

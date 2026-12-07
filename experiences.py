@@ -127,6 +127,9 @@ EXPERIENCES_EXAMEN = {
     "examen_suivi": "Suivi réel depuis la révision : l'écart du portefeuille gardé tel quel à l'attendu vu l'indice tombe-t-il "
                     "dans la zone à 90 % ? (1, 3, 6 mois ; sharpe_max, risque_12, risque_15)",
     # Examen du 06/12/2026 (docs/METHODE.md § 4.45) : protocole écrit avant le code
+    # Examen du 07/12/2026 (docs/METHODE.md § 4.52) : protocole et règles écrits avant le code et avant tout résultat
+    "examen_detresse": "Filtre de détresse : le portefeuille sans les titres de Z-Score SEC < 1,81 (hors finance) fait-il "
+                       "aussi bien que sans filtre ? (R0 à R3, conseil et risque 15 %, depuis 2012)",
     "examen_fiscal": "Compte-titres : rentabilité après flat tax (31,4 %) des révisions tous les mois, 6 mois et 12 mois ; "
                      "la révision annuelle fait-elle 0,25 point par an de mieux dans les 4 cas ?",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
@@ -768,6 +771,89 @@ def _examen_fiscal(ctx: Contexte, nom: str):
     _inserer(ctx.cli, ctx.lot, nom, d["texte"], c, ic=d["ecart_moyen"], n_essais=0)
 
 
+DEBUT_DETRESSE = "2012-01-01"     # comptes XBRL de toutes les grandes entreprises (§ 4.52)
+TOLERANCES_DETRESSE = {"volatilite": 0.005, "perte_max": 0.02, "rendement_net": 0.005}
+
+
+def exclus_detresse(z: pd.DataFrame, seuil: float = pf.SEUIL_Z_SCORE) -> dict:
+    """{date: titres de Z-Score < seuil} ; `z` est déjà sans le secteur financier (fsec.zscore_historique)."""
+    b = z[z["z_score"] < seuil]
+    return {pd.Timestamp(d): set(g["symbol"]) for d, g in b.groupby("date")}
+
+
+def decision_detresse(cas: dict, n_exclus_median: float | None, tol: dict = TOLERANCES_DETRESSE) -> dict:
+    """Règles du § 4.52, fixées avant le résultat. cas = {portefeuille: {"sans_filtre": {...}, "avec_filtre": {...}}}."""
+    regles = {"R0_ecarte_des_titres": bool(n_exclus_median is not None and n_exclus_median >= 1)}
+    for nom_pf, c in cas.items():
+        a, f = c.get("sans_filtre") or {}, c.get("avec_filtre") or {}
+        def ok(cle, sens):
+            va, vf = a.get(cle), f.get(cle)
+            if va is None or vf is None:
+                return False
+            return (vf - va <= tol[cle]) if sens == "pas_plus" else (vf >= va - tol[cle])
+        regles[f"R1_volatilite_{nom_pf}"] = ok("volatilite", "pas_plus")
+        regles[f"R2_perte_max_{nom_pf}"] = ok("perte_max", "pas_moins")    # perte_max négative : -0,30 plus lourde que -0,25
+        regles[f"R3_rendement_{nom_pf}"] = ok("rendement_net", "pas_moins")
+    garde = all(regles.values())
+    echecs = [k for k, v in regles.items() if not v]
+    return {"filtre_garde": garde, "regles": regles,
+            "texte": "filtre gardé : appliqué avec le Z-Score SEC" if garde else "filtre retiré (" + ", ".join(echecs) + ")"}
+
+
+def _constats_detresse(z: pd.DataFrame, exclus: dict, res: pd.DataFrame, compo: pd.DataFrame | None, secteurs: dict) -> dict:
+    """Part des membres (hors finance) avec un score, par année ; titres écartés par date et par secteur."""
+    out = {}
+    if compo is not None and not z.empty:
+        m = z.merge(compo, on="symbol", how="inner")
+        m = m[(m["date"] >= m["debut"]) & (m["fin"].isna() | (m["date"] < m["fin"]))]
+        out["couverture_par_annee"] = {str(a): float(g["z_score"].notna().mean())
+                                       for a, g in m.groupby(m["date"].dt.year)}
+    cand = (res[res["portefeuille"] != "indice"].groupby(["date", "base"])["n_candidats"].first().unstack())
+    if {"sp500", "sp500_sans_detresse"} <= set(cand.columns):
+        n = (cand["sp500"] - cand["sp500_sans_detresse"]).dropna()
+        out["n_exclus"] = {"mediane": float(n.median()) if len(n) else None, "min": float(n.min()) if len(n) else None,
+                           "max": float(n.max()) if len(n) else None, "dernier": float(n.iloc[-1]) if len(n) else None}
+    cles = sorted(exclus)
+    par_secteur: dict = {}
+    dates = sorted(pd.to_datetime(res["date"].unique()))
+    for d in dates:
+        for s in bt.exclus_a_date(exclus, cles, d):
+            sec = secteurs.get(s, "?")
+            par_secteur[sec] = par_secteur.get(sec, 0) + 1
+    out["exclusions_par_secteur_moyenne_par_date"] = {k: v / max(len(dates), 1) for k, v in
+                                                      sorted(par_secteur.items(), key=lambda x: -x[1])}
+    return out
+
+
+def _examen_detresse(ctx: Contexte, nom: str):
+    """METHODE § 4.52 : filtre de détresse (Z-Score SEC < 1,81 hors finance) contre aucun filtre. Aucun essai compté."""
+    titres = [s for s in ctx.symboles if s != mh.INDICE]
+    faits = fsec.telecharger(titres)
+    px_close = ctx.raw.pivot_table(index="date", columns="symbol", values="close").sort_index()
+    grille = px_close.index[px_close.index >= pd.Timestamp(DEBUT_DETRESSE) - pd.Timedelta(days=40)][::5]   # chaque semaine
+    z = fsec.zscore_historique(faits, px_close, ctx.splits, grille, ctx.secteurs)
+    exclus = exclus_detresse(z)
+    pfs = {"sharpe_max": None, "risque_15": 0.15}
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut=DEBUT_DETRESSE, base=["sp500", "sp500_sans_detresse"],
+                      variantes=["hybride"], secteurs=ctx.secteurs, portefeuilles=pfs, garder_poids=True, exclus=exclus)
+    px = mh.cours_ajustes(ctx.raw)
+    cas = {}
+    for nom_pf in pfs:
+        cas[nom_pf] = {}
+        for base, cle in (("sp500", "sans_filtre"), ("sp500_sans_detresse", "avec_filtre")):
+            r = bt.backtest_reel(res, px, nom_pf, "hybride", base=base, revision_mois=6)
+            cas[nom_pf][cle] = {k: r.get(k) for k in ("rendement_net", "volatilite", "perte_max", "ordres_par_an",
+                                                      "part_semestres_au_dessus", "annees", "debut", "fin")}
+    c = _constats_detresse(z, exclus, res, ctx.compo, ctx.secteurs)
+    d = decision_detresse(cas, (c.get("n_exclus") or {}).get("mediane"))
+    c.update({"decision": d, "cas": cas, "debut": str(pd.Timestamp(res["date"].min()).date()) if len(res) else None,
+              "tolerances": TOLERANCES_DETRESSE, "seuil": pf.SEUIL_Z_SCORE})
+    for nom_pf, v in cas.items():
+        print(f"[LABO] détresse {nom_pf} : sans filtre {v['sans_filtre']} ; avec filtre {v['avec_filtre']}")
+    print(f"[LABO] détresse : {d['texte']} ; écartés par date {c.get('n_exclus')}")
+    _inserer(ctx.cli, ctx.lot, nom, d["texte"], c, n_essais=0)
+
+
 def _examen_backtest_reel(ctx: Contexte, nom: str):
     cli, lot, raw, compo, secteurs = ctx.cli, ctx.lot, ctx.raw, ctx.compo, ctx.secteurs
     tous = {**bt.PORTEFEUILLES, **bt.PORTEFEUILLES_RISQUE}
@@ -893,6 +979,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_change": (_examen_change, False),
     "examen_suivi": (_examen_suivi, False),
     "examen_fiscal": (_examen_fiscal, False),
+    "examen_detresse": (_examen_detresse, False),
     "examen_audit_biais": (_examen_audit_biais, True),
     "examen_har_relatif": (_examen_har_relatif, True),
     "examen_ia_informee": (_examen_ia_informee, True),

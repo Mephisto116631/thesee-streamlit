@@ -32,7 +32,8 @@ def test_poids_valides():
     assert len(w) >= 5
 
 
-def test_exclut_detresse():
+def test_exclut_detresse(monkeypatch):
+    monkeypatch.setattr(pf, "FILTRE_DETRESSE", True)     # filtre suspendu jusqu'au verdict (§ 4.52) : on teste sa mécanique
     raw, snap = _marche()
     snap.loc[snap["symbol"] == "T29", "z_score"] = 1.0   # titre en détresse
     reco = pf.portefeuille_recommande(raw, snap)
@@ -111,7 +112,8 @@ def test_fista_retrouve_la_variance_minimale():
     assert abs(w[0] - 0.2) < 1e-3 and abs(w[1] - 0.8) < 1e-3
 
 
-def test_candidats_tout_le_sp500_sans_etf_ni_detresse():
+def test_candidats_tout_le_sp500_sans_etf_ni_detresse(monkeypatch):
+    monkeypatch.setattr(pf, "FILTRE_DETRESSE", True)
     raw, snap = _marche(n_titres=30, jours=800)
     snap["indice"] = ["S&P 500"] * 27 + ["ETF", "Nasdaq-100", "S&P 500"]
     snap["is_etf"] = [False] * 27 + [True, False, False]
@@ -120,8 +122,9 @@ def test_candidats_tout_le_sp500_sans_etf_ni_detresse():
     assert c == [f"T{i:02d}" for i in range(27)]     # ni ETF, ni Nasdaq seul, ni détresse ; pas de limite à 40
 
 
-def test_z_score_ignore_pour_le_secteur_financier():
+def test_z_score_ignore_pour_le_secteur_financier(monkeypatch):
     """§ 4.42 : une banque saine a mécaniquement un Z-Score bas (JPMorgan : 0,62) ; le filtre ne s'applique qu'hors finance."""
+    monkeypatch.setattr(pf, "FILTRE_DETRESSE", True)
     raw, snap = _marche(n_titres=12, jours=800)
     snap["indice"], snap["is_etf"] = "S&P 500", False
     snap["secteur"] = ["Financials", "Industrials"] + ["Utilities"] * 10
