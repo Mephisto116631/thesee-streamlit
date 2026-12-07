@@ -137,6 +137,9 @@ EXPERIENCES_EXAMEN = {
                               "(R0 à R3, conseil et risque 15 %, depuis 2006 avec les anciens membres)",
     "examen_fiscal": "Compte-titres : rentabilité après flat tax (31,4 %) des révisions tous les mois, 6 mois et 12 mois ; "
                      "la révision annuelle fait-elle 0,25 point par an de mieux dans les 4 cas ?",
+    "examen_stop_loss": "Stop-loss (§ 4.58) : 6 règles (titre −20/−30 %, 1 et 1,5 σ, portefeuille −15/−20 %) contre le mélange "
+                        "référence + liquidités de même perte maximale, sur les deux portefeuilles et les deux moitiés ; "
+                        "seuil appris par action vérifié après 2016",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
     "examen_ia_informee": "IA plus informée (+ volatilités 1 jour, 1 semaine, 1 mois, part baissière) contre l'IA actuelle sur l'ordre des titres, placebo (§ 4.24)",
     "examen_har_protege": "HAR relatif protégé en crise (le plus élevé du relatif et de HAR quand v22 > 2 × risque habituel) contre HAR (§ 4.25)",
@@ -790,6 +793,77 @@ def _examen_fiscal(ctx: Contexte, nom: str):
     _inserer(ctx.cli, ctx.lot, nom, d["texte"], c, ic=d["ecart_moyen"], n_essais=0)
 
 
+def _rf_quotidien_us() -> tuple[pd.Series | None, str]:
+    """Taux des bons du Trésor à 3 mois, jour par jour (FRED DGS3MO) ; sans la série, liquidités à 0 % (écrit dans le résultat)."""
+    try:
+        import fred
+        f = fred._fetch_fred_serie(fred.SERIE_TAUX_3M, start_date="2005-01-01")
+        if f.empty:
+            raise ValueError("série vide")
+        return bt.taux_quotidien(f.set_index("date")["valeur"].sort_index()), "FRED DGS3MO"
+    except Exception as e:
+        return None, f"taux indisponible ({type(e).__name__}) : liquidités à 0 %"
+
+
+def _mensuel(v: pd.Series) -> pd.Series:
+    return v.resample("ME").last().pct_change().dropna()
+
+
+def _examen_stop_loss(ctx: Contexte, nom: str):
+    """METHODE § 4.58 : 6 règles de stop rejouées sur la méthode en service (hybride, révision 6 mois), comparées au mélange
+    de même perte ; constats (ventes, liquidités, compte-titres, crises, t EWC + Holm) ; seuil appris par action."""
+    import inference as inf
+    pfs = {"sharpe_max": None, "risque_15": 0.15}
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut="2006-01-01", base="sp500", variantes=["hybride"],
+                      secteurs=ctx.secteurs, portefeuilles=pfs, garder_poids=True)
+    px = mh.cours_ajustes(ctx.raw)
+    rc, source_rf = _rf_quotidien_us()
+    indice = px[mh.INDICE] if mh.INDICE in px else None
+    refs, cas, constats = {}, {}, {}
+    for nom_pf in pfs:
+        r = bt.backtest_reel(res, px, nom_pf, "hybride", revision_mois=6, rf_jour=rc, garder_serie=True)
+        r_ct = bt.backtest_reel(res, px, nom_pf, "hybride", revision_mois=6, rf_jour=rc, impot=TAUX_FLAT_TAX)
+        v = r.pop("_valeurs")
+        refs[nom_pf] = {"v": v, "mesures": bt.mesures_valeurs(v), "frais_par_an": r.get("frais_par_an"),
+                        "ordres_par_an": r.get("ordres_par_an"), "apres_impot": r_ct.get("rendement_apres_impot"),
+                        "crises": bt.crises_valeur(v, indice) if indice is not None else {}}
+    for regle, st in bt.REGLES_STOP.items():
+        cas[regle], constats[regle] = {}, {}
+        for nom_pf in pfs:
+            r = bt.backtest_reel(res, px, nom_pf, "hybride", revision_mois=6, stop=st, rf_jour=rc, garder_serie=True)
+            r_ct = bt.backtest_reel(res, px, nom_pf, "hybride", revision_mois=6, stop=st, rf_jour=rc, impot=TAUX_FLAT_TAX)
+            v, ref = r.pop("_valeurs"), refs[nom_pf]
+            cas[regle][nom_pf] = bt.comparer_stop(v, ref["v"], rc)
+            mel = cas[regle][nom_pf]["complet"]["melange"]
+            d = (_mensuel(v) - _mensuel(ref["v"])).dropna()
+            constats[regle][nom_pf] = {
+                "ventes_stop_par_an": r.get("ventes_stop_par_an"), "part_liquidites": r.get("part_liquidites"),
+                "frais_par_an": r.get("frais_par_an"), "ordres_par_an": r.get("ordres_par_an"),
+                "frais_par_an_reference": ref["frais_par_an"],
+                "compte_titres": {"apres_impot": r_ct.get("rendement_apres_impot"), "reference": ref["apres_impot"],
+                                  "impot_en_route_par_an": r_ct.get("impot_en_route_par_an")},
+                "crises": bt.crises_valeur(v, indice) if indice is not None else {},
+                "crises_melange": (bt.crises_valeur(bt.melange(ref["v"], rc, mel["part_actions"]), indice)
+                                   if indice is not None and mel else {}),
+                "ecart_mensuel": inf.rapport_dm(d.to_numpy(), h_dates=1.0),
+            }
+    holm = {}
+    for nom_pf in pfs:
+        p = {k: constats[k][nom_pf]["ecart_mensuel"].get("p_bilatere") for k in bt.REGLES_STOP}
+        holm[nom_pf] = inf.holm({k: x for k, x in p.items() if x is not None}) if all(x is not None for x in p.values()) else {}
+    dec = bt.decision_stop(cas)
+    try:
+        fen = bt.fenetres_stop(px, ctx.compo, rf_jour=rc)
+        appris = bt.seuils_par_titre(fen)
+    except Exception as e:                       # le constat sur les seuils appris ne doit pas faire perdre le reste
+        appris = {"erreur": f"{type(e).__name__}: {e}"}
+    c = {"decision": dec, "cas": cas, "constats": constats, "holm": holm,
+         "references": {k: {kk: vv for kk, vv in x.items() if kk != "v"} for k, x in refs.items()},
+         "seuils_appris": appris, "taux_liquidites": source_rf, "taux_impot": TAUX_FLAT_TAX,
+         "debut": str(pd.Timestamp(res["date"].min()).date())}
+    _inserer(ctx.cli, ctx.lot, nom, dec["texte"], c, n_essais=len(bt.REGLES_STOP))
+
+
 DEBUT_DETRESSE = "2012-01-01"     # comptes XBRL de toutes les grandes entreprises (§ 4.52)
 TOLERANCES_DETRESSE = {"volatilite": 0.005, "perte_max": 0.02, "rendement_net": 0.005}
 
@@ -1085,6 +1159,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_change": (_examen_change, False),
     "examen_suivi": (_examen_suivi, False),
     "examen_fiscal": (_examen_fiscal, False),
+    "examen_stop_loss": (_examen_stop_loss, False),
     "examen_detresse": (_examen_detresse, False),
     "examen_plafond_secteur": (_examen_plafond_secteur, False),
     "examen_audit_biais": (_examen_audit_biais, True),
