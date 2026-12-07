@@ -4,12 +4,13 @@ import { infoMarche } from "../marche";
 import { api } from "../api";
 import { Card, HelpButton, Info, useData, Verifier } from "../components";
 import { dateFr, num, pct } from "../format";
-import { asymetrie, rejouerCrises, rendementsQuotidiens, risqueMois, type Chocs, type LignePoids } from "../chocs";
+import { asymetrie, bilanPasseMois, rejouerCrises, rendementsQuotidiens, risqueMois, type Chocs, type LignePoids } from "../chocs";
 import type { Univers } from "../optim";
 
 export type UniversJour = Univers & {
   chocs?: Chocs | null; vol_1m?: (number | null)[];
   info_1m?: { vix?: number | null; date?: string; avertissement?: boolean; part_depassements?: number | null;
+    couverture_n?: number | null; debut_test?: string | null;
     reel?: { verdict?: string; n_dates?: number; premier_bilan?: string; couverture_mauvais_cas?: number | null } | null } | null;
 };
 
@@ -23,6 +24,7 @@ export function FaceAuxChocs({ u, lignes, capital }: { u: UniversJour | undefine
   if (!u) return null;
   const crises = rejouerCrises(u.chocs, u.symbols, u.beta, lignes);
   const mois = risqueMois(u, lignes);
+  const passe = bilanPasseMois(u.info_1m);
   if (!crises.length && !mois && !lignes.length) return null;   // « Hausse ou baisse ? » n'a besoin que des cours
   // Crises affichées dans l'ordre chronologique ; le pire cas est cherché à part
   const pire = crises.length ? crises.reduce((a, b) => (b.portefeuille < a.portefeuille ? b : a)) : undefined;
@@ -48,6 +50,9 @@ export function FaceAuxChocs({ u, lignes, capital }: { u: UniversJour | undefine
             {mois.couverture < 0.999 && <> {pct(1 - mois.couverture, 0, false)} du portefeuille n'a pas de prévision (titre hors de l'univers du jour).</>}</p>
           {u.info_1m?.avertissement && <div class="note warn">Au test, ce mauvais cas a été dépassé {pct(u.info_1m.part_depassements, 1, false)} des
             mois au lieu de 5 % : la baisse réelle peut être plus forte.</div>}
+          {passe && <p class="hint"><b>Sur le passé</b> (titres de taille moyenne que le modèle n'a jamais vus
+            {passe.debut && <>, depuis {dateFr(passe.debut)}</>}) : la baisse a dépassé ce mauvais cas <b>{pct(passe.part, 1, false)}</b> des
+            fois, pour 5 % attendus{passe.n != null && <> ({num(passe.n, 0)} cas)</>}.{passe.prudent && <> Le mauvais cas est plutôt prudent.</>}</p>}
           {u.info_1m?.reel && <p class="hint"><b>En conditions réelles</b> : {u.info_1m.reel.verdict === "en attente"
             ? <>prévisions enregistrées chaque semaine, premier bilan vers le {dateFr(u.info_1m.reel.premier_bilan)}
               {" "}({u.info_1m.reel.n_dates ?? 0} semaine(s) déjà jugée(s)).</>

@@ -110,3 +110,14 @@ export function rendementsQuotidiens(prix: { symbol: string; date: string; close
   }
   return { portefeuille, parLigne, couverture: total };
 }
+
+/** Bilan sur le passé du « mauvais cas » du mois (laboratoire, titres jamais vus par le modèle), affiché tant que le bilan
+ *  en conditions réelles est en attente (UX § 22). null si la part n'est pas publiée, ou si l'avertissement la montre déjà. */
+export function bilanPasseMois(info: { part_depassements?: number | null; couverture_n?: number | null;
+  debut_test?: string | null; avertissement?: boolean; reel?: { verdict?: string } | null } | null | undefined):
+  { part: number; n: number | null; debut: string | null; prudent: boolean } | null {
+  if (!info || info.part_depassements == null || !Number.isFinite(info.part_depassements) || info.avertissement) return null;
+  if (info.reel && info.reel.verdict && info.reel.verdict !== "en attente") return null;
+  return { part: info.part_depassements, n: info.couverture_n ?? null, debut: info.debut_test ?? null,
+           prudent: info.part_depassements < 0.05 };
+}

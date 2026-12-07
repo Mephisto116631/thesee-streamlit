@@ -148,8 +148,8 @@ export function Stock({ symbol, go }: { symbol: string; go: (h: string) => void 
         <Card title="Est-il solide financièrement ?" repliable ouvert={false}>
           {s.z_score !== null && <RangeBar k="z_score" v={s.z_score} />}
           {s.z_score !== null && <p class="hint">Z-Score d'Altman calculé sur les comptes officiels (SEC){s.comptes_date ? <> publiés le
-            {" "}<b>{dateFr(s.comptes_date)}</b></> : null}, avec le cours du jour. Il n'écarte pas ce titre du portefeuille : ce filtre
-            est en test (METHODE § 4.52).{(s.secteur === "Utilities" || s.secteur === "Real Estate") && <> Les services collectifs et les
+            {" "}<b>{dateFr(s.comptes_date)}</b></> : null}, avec le cours du jour. C'est une information : il n'écarte aucun titre du
+            portefeuille, car l'écarter n'a pas réduit le risque sur 2012-2026 (METHODE § 4.52).{(s.secteur === "Utilities" || s.secteur === "Real Estate") && <> Les services collectifs et les
             foncières ont souvent un score bas par construction (beaucoup d'actifs et de dettes), sans être en difficulté.</>}</p>}
           {s.z_score === null && s.secteur === "Financials" && <p class="hint">Pas de Z-Score pour une banque ou un assureur : le modèle
             n'a pas de sens pour ces bilans, faits de dettes par nature (METHODE § 4.42).</p>}
