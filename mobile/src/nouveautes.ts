@@ -13,7 +13,7 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
-  { n: 20, date: "2026-12-07", titre: "Toutes les méthodes jugées ensemble", lien: "#/risque",
+  { n: 20, date: "2026-12-07", titre: "Toutes les méthodes jugées ensemble", lien: "#/risque/ia",
     texte: "Chaque mois, la prévision publiée est comparée à toutes les autres méthodes en même temps, et plus seulement deux par "
       + "deux. Résultat dans « Examen approfondi » ; aucune décision ne change sans un examen écrit d'avance." },
   { n: 19, date: "2026-12-07", titre: "Concentration du portefeuille", lien: "#/portefeuille",

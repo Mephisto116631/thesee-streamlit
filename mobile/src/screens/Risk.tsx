@@ -258,8 +258,8 @@ function ExamenApprofondi() {
         {ligne("examen_mcs", "Toutes les méthodes jugées ensemble", tonEnsemble, (d) => {
           const ecart = desaccords(d);
           return <>Ensemble des meilleures (à 90 %) : <b>{listeMethodes(d.niveau?.mcs?.ensemble)}</b> pour le niveau du risque,
-            {" "}<b>{listeMethodes(d.ordre?.mcs?.ensemble)}</b> pour l'ordre des titres. Sur l'ordre, l'hybride bat
-            {" "}{listeMethodes(d.ordre?.stepm?.battues, "aucune référence")} (StepM, 5 %).
+            {" "}<b>{listeMethodes(d.ordre?.mcs?.ensemble)}</b> pour l'ordre des titres.
+            {" "}{d.ordre?.stepm?.battues?.length ? `Sur l'ordre, l'hybride bat : ${listeMethodes(d.ordre.stepm.battues)}` : "Sur l'ordre, l'hybride ne bat aucune référence"} (StepM, 5 %).
             {" "}{ecart.length ? `En désaccord avec la règle en service pour : ${ecart.join(", ")}.` : "D'accord avec les règles en service."}
             {" "}Simple constat : une alerte n'est levée que si l'hybride sort de l'ensemble deux mois de suite.</>;
         })}
