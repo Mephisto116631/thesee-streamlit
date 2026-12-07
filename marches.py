@@ -25,6 +25,7 @@ class Marche:
     serie_taux: str              # série FRED du taux sans risque (§ 2.1)
     taux_repli: float            # repli et taux fixe du laboratoire
     vol_implicite: str           # VIX ou VSTOXX (« Humeur du marché »)
+    plafond_secteur: float | None = None   # poids maximal d'un secteur (§ 4.53 : adopté en Europe, pas aux États-Unis)
 
     def table(self, nom: str) -> str:
         return nom + self.suffixe
@@ -42,7 +43,7 @@ US = Marche(code="us", nom="États-Unis", indice="SPY", indice_crises="SPY", lib
 #  - volatilité implicite : Yahoo ne sert pas le VSTOXX, donc le VIX, affiché « VIX (États-Unis) ».
 EU = Marche(code="eu", nom="Europe (zone euro, PEA)", indice="EXSI.DE", indice_crises="^STOXX50E", libelle_indice="zone euro",
             filtre_indice=None, reco_id=2, suffixe="_eu", serie_taux="ECBESTRVOLWGTTRMDMNRT", taux_repli=0.02,
-            vol_implicite="^VIX")
+            vol_implicite="^VIX", plafond_secteur=0.30)
 
 FICHIER_ZONE_EURO = RACINE / "data" / "zone_euro.csv"
 

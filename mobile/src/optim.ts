@@ -19,6 +19,8 @@ export interface Univers {
   cov?: number[][];        // ancien format : covariance dense (n x n)
   vol_ia?: (number | null)[];   // volatilité annuelle prévue par l'IA de risque (6 mois)
   sp500?: boolean[];       // membre du S&P 500 ; les autres titres (Nasdaq-100, ETF) ne servent que s'ils sont imposés
+  secteurs?: (string | null)[];   // secteur de chaque titre (publié avec le plafond par secteur, METHODE § 4.53)
+  plafond_secteur?: number | null; // poids maximal d'un secteur pour les listes qui le portent (Europe, § 4.53)
 }
 
 export interface HypothesesModele {
@@ -30,6 +32,7 @@ export interface HypothesesModele {
   poidsMin: number;         // 0.03
   sourceVol?: "historique" | "ia"; // volatilités utilisées : 3 ans d'historique, ou prévues par l'IA
   imposes?: string[];        // titres que l'utilisateur veut garder (au moins le poids minimal)
+  plafondSecteur?: number | null; // plafond par secteur (§ 4.53) : seulement si la révision en vigueur le porte
 }
 
 /** Bloc publié à part par le serveur : titres suivis hors S&P 500 (Nasdaq-100, ETF), sur les facteurs du S&P 500 (METHODE § 4.39). */
@@ -58,6 +61,7 @@ export function avecHorsIndice<U extends Univers>(u: (U & { hors_sp500?: HorsInd
   };
   delete r.hors_sp500;
   if (u.vol_ia) r.vol_ia = [...u.vol_ia, ...(h.vol_ia ?? vides(m))];
+  if (u.secteurs) r.secteurs = [...u.secteurs, ...vides<string>(m)];
   if (x.vol_1m) r.vol_1m = [...x.vol_1m, ...vides(m)];   // risque du mois : pas testé hors S&P 500, on garde le risque habituel
   if (x.chocs?.rendements) r.chocs = { ...x.chocs, rendements: [...x.chocs.rendements, ...(h.chocs_rendements ?? [])] };
   fusions.set(u, r);
@@ -80,6 +84,7 @@ export function sousUnivers(u: Univers, exclus: string[]): Univers {
       : { cov: garde.map((i) => garde.map((j) => u.cov![i][j])) }),
     vol_ia: u.vol_ia ? garde.map((i) => u.vol_ia![i]) : undefined,
     sp500: u.sp500 ? garde.map((i) => u.sp500![i]) : undefined,
+    secteurs: u.secteurs ? garde.map((i) => u.secteurs![i]) : undefined,
   };
 }
 
@@ -117,9 +122,86 @@ export function rendementsAttendus(u: Univers, h: HypothesesModele): number[] {
   return u.beta.map((b, i) => (1 - h.poidsHistorique) * (h.tauxSansRisque + b * h.primeRisque) + h.poidsHistorique * u.mu_hist[i]);
 }
 
-/** Projection euclidienne sur {min_i ≤ w_i ≤ cap, Σw = 1} (recherche du seuil par dichotomie).
- *  `min` : poids minimal par titre (0 par défaut ; > 0 pour un titre imposé par l'utilisateur). */
-export function projeterSimplexePlafonne(v: Float64Array, cap: number, min?: Float64Array): Float64Array {
+/** Projection euclidienne sur {min_i ≤ w_i ≤ cap, Σw = 1} et, si `groupes` est donné, poids de chaque groupe (secteur)
+ *  ≤ plafond (METHODE § 4.53, même calcul que portefeuille.projeter). Les secteurs ne se recouvrent pas : la solution exacte
+ *  est w_i = clip(v_i − max(τ, s_k)), où s_k ramène le secteur k à son plafond et τ ramène la somme à 1.
+ *  Un secteur dont les minimums imposés dépassent le plafond garde leur total pour plafond ; des plafonds impossibles
+ *  (trop peu de secteurs) sont ignorés. `min` : poids minimal par titre (> 0 pour un titre imposé par l'utilisateur). */
+export function projeterSimplexePlafonne(v: Float64Array, cap: number, min?: Float64Array, groupes?: ArrayLike<number>,
+  plafond?: number | null): Float64Array {
+  const w = projeterSimplexe(v, cap, min);
+  if (!groupes || plafond == null) return w;
+  const n = v.length;
+  const bas = (i: number) => (min ? min[i] : 0);
+  let ng = 0; for (let i = 0; i < n; i++) ng = Math.max(ng, groupes[i] + 1);
+  const nG = new Array<number>(ng).fill(0), basG = new Array<number>(ng).fill(0), sommeW = new Array<number>(ng).fill(0);
+  const membres: number[][] = Array.from({ length: ng }, () => []);
+  for (let i = 0; i < n; i++) { const g = groupes[i]; nG[g]++; basG[g] += bas(i); sommeW[g] += w[i]; membres[g].push(i); }
+  const plafonds = basG.map((b) => Math.max(plafond, b));
+  if (sommeW.every((s, k) => s <= plafonds[k] + 1e-12)) return w;          // le plafond ne mord pas : même solution
+  let capacite = 0; for (let k = 0; k < ng; k++) capacite += Math.min(plafonds[k], nG[k] * cap);
+  if (capacite < 1 - 1e-9) return w;                                        // plafonds impossibles à tenir : ignorés
+  let vmin = Infinity, vmax = -Infinity; for (let i = 0; i < n; i++) { vmin = Math.min(vmin, v[i]); vmax = Math.max(vmax, v[i]); }
+  const lo = vmin - cap - 1, hi = vmax + 1;
+  const sK = new Float64Array(ng).fill(-Infinity);
+  for (let k = 0; k < ng; k++) {
+    if (nG[k] * cap <= plafonds[k] + 1e-12) continue;                       // ce secteur ne peut pas dépasser son plafond
+    const m = membres[k];
+    sK[k] = racineDecroissante((s) => {
+      let val = 0, pente = 0;
+      for (const i of m) { const x = v[i] - s; val += Math.min(cap, Math.max(bas(i), x)); if (x > bas(i) && x < cap) pente++; }
+      return [val, pente];
+    }, lo, hi, plafonds[k]);
+  }
+  const tau = racineDecroissante((t) => {
+    let val = 0, pente = 0;
+    for (let i = 0; i < n; i++) {
+      const s = sK[groupes[i]], x = v[i] - Math.max(t, s);
+      val += Math.min(cap, Math.max(bas(i), x));
+      if (t > s && x > bas(i) && x < cap) pente++;
+    }
+    return [val, pente];
+  }, lo, hi, 1);
+  const out = new Float64Array(n);
+  for (let i = 0; i < n; i++) out[i] = Math.min(cap, Math.max(bas(i), v[i] - Math.max(tau, sK[groupes[i]])));
+  return out;
+}
+
+/** s dans [lo, hi] tel que f(s) = cible, f décroissante et affine par morceaux : Newton gardé dans l'intervalle (exact dès
+ *  qu'on est sur le bon morceau), sinon milieu de l'intervalle. f renvoie [valeur, −pente]. */
+function racineDecroissante(f: (s: number) => [number, number], lo: number, hi: number, cible: number, iters = 100): number {
+  let s = (lo + hi) / 2;
+  for (let k = 0; k < iters; k++) {
+    const [val, pente] = f(s);
+    const ecart = val - cible;
+    if (Math.abs(ecart) < 1e-13) break;
+    if (ecart > 0) lo = s; else hi = s;
+    const newton = pente > 0 ? s + ecart / pente : NaN;
+    s = newton > lo && newton < hi ? newton : (lo + hi) / 2;
+  }
+  return s;
+}
+
+/** Codes de secteur pour le plafond (§ 4.53) : un secteur inconnu forme un groupe à lui seul. */
+export function codesSecteurs(secteurs: (string | null | undefined)[]): number[] {
+  const codes = new Map<string, number>();
+  return secteurs.map((s, i) => {
+    const cle = s ? s : `?${i}`;
+    if (!codes.has(cle)) codes.set(cle, codes.size);
+    return codes.get(cle)!;
+  });
+}
+
+/** Somme maximale atteignable sous le plafond par secteur : Σ_k min(plafond, n_k × cap). */
+export function capaciteSecteurs(codes: ArrayLike<number>, cap: number, plafond: number): number {
+  const n = new Map<number, number>();
+  for (let i = 0; i < codes.length; i++) n.set(codes[i], (n.get(codes[i]) ?? 0) + 1);
+  let s = 0; for (const k of n.values()) s += Math.min(plafond, k * cap);
+  return s;
+}
+
+/** Projection sur {min_i ≤ w_i ≤ cap, Σw = 1}, sans plafond par secteur. */
+function projeterSimplexe(v: Float64Array, cap: number, min?: Float64Array): Float64Array {
   const n = v.length;
   const bas = (i: number) => (min ? min[i] : 0);
   const somme = (t: number) => { let s = 0; for (let i = 0; i < n; i++) s += Math.min(cap, Math.max(bas(i), v[i] - t)); return s; };
@@ -174,17 +256,18 @@ function matVec(S: Float64Array[], w: Float64Array): Float64Array {
 }
 
 /** min wᵀΣw − λ wᵀμ sur le simplexe plafonné (FISTA). */
-export function resoudre(S: Risque, mu: Float64Array, lambda: number, cap: number, iters = 400, min?: Float64Array): Float64Array {
+export function resoudre(S: Risque, mu: Float64Array, lambda: number, cap: number, iters = 400, min?: Float64Array,
+  groupes?: ArrayLike<number>, plafond?: number | null): Float64Array {
   const n = mu.length;
   // Constante de Lipschitz du gradient 2Σw : 2 × (majorant de la plus grande valeur propre)
   const pas = 1 / (2 * normeRisque(S) + 1e-12);
-  let w = projeterSimplexePlafonne(new Float64Array(n).fill(1 / n), cap, min);
+  let w = projeterSimplexePlafonne(new Float64Array(n).fill(1 / n), cap, min, groupes, plafond);
   let y = w, t = 1;
   for (let k = 0; k < iters; k++) {
     const g = mulRisque(S, y);
     const v = new Float64Array(n);
     for (let i = 0; i < n; i++) v[i] = y[i] - pas * (2 * g[i] - lambda * mu[i]);
-    const wNext = projeterSimplexePlafonne(v, cap, min);
+    const wNext = projeterSimplexePlafonne(v, cap, min, groupes, plafond);
     const tNext = (1 + Math.sqrt(1 + 4 * t * t)) / 2;
     const yNext = new Float64Array(n);
     for (let i = 0; i < n; i++) yNext[i] = wNext[i] + ((t - 1) / tNext) * (wNext[i] - w[i]);
@@ -199,20 +282,26 @@ function sousRisque(u: Univers, idx: number[]): Risque {
 }
 
 /** Résout puis épure (≤ nMax lignes ≥ poidsMin) en ré-optimisant sur les lignes gardées. */
-function resoudreEpure(u: Univers, mu: number[], lambda: number, h: HypothesesModele): { idx: number[]; w: Float64Array } {
+function resoudreEpure(u: Univers, mu: number[], lambda: number, h: HypothesesModele, codes?: number[]): { idx: number[]; w: Float64Array } {
   let idx = u.symbols.map((_, i) => i);
   const nMin = Math.ceil(1 / h.poidsMax - 1e-9);
   // Titres imposés : poids minimal garanti (poidsMin, au moins 1 %), jamais retirés à l'épuration
   const imposes = new Set((h.imposes ?? []).map((s) => u.symbols.indexOf(s)).filter((i) => i >= 0));
   const plancher = Math.max(h.poidsMin, 0.01);
   const mins = (ids: number[]) => (imposes.size ? Float64Array.from(ids.map((i) => (imposes.has(i) ? plancher : 0))) : undefined);
-  const res = (ids: number[]) => resoudre(sousRisque(u, ids), Float64Array.from(ids.map((i) => mu[i])), lambda, h.poidsMax, 400, mins(ids));
+  const plafond = codes ? h.plafondSecteur ?? null : null;
+  const res = (ids: number[]) => resoudre(sousRisque(u, ids), Float64Array.from(ids.map((i) => mu[i])), lambda, h.poidsMax, 400, mins(ids),
+    codes ? ids.map((i) => codes[i]) : undefined, plafond);
   let w = res(idx);
   for (let tour = 0; tour < 4; tour++) {
     const ordre = [...w.keys()].sort((a, b) => w[b] - w[a]);
     const forces = ordre.filter((k) => imposes.has(idx[k]));
     let garder = [...forces, ...ordre.filter((k) => !imposes.has(idx[k]) && w[k] >= h.poidsMin)].slice(0, Math.max(h.nMaxLignes, forces.length));
     if (garder.length < nMin) garder = [...new Set([...forces, ...ordre])].slice(0, Math.max(nMin, Math.min(h.nMaxLignes, ordre.length)));
+    if (codes && plafond != null) {
+      garder = completerSecteurs(garder, ordre, w, idx.map((i) => codes[i]), h.poidsMax, plafond, Math.max(h.nMaxLignes, forces.length),
+        new Set(forces));
+    }
     if (garder.length === idx.length) break;
     idx = garder.sort((a, b) => a - b).map((k) => idx[k]);
     w = res(idx);
@@ -220,11 +309,39 @@ function resoudreEpure(u: Univers, mu: number[], lambda: number, h: HypothesesMo
   return { idx, w };
 }
 
+/** Les lignes gardées doivent pouvoir faire 100 % sous le plafond par secteur (§ 4.53, comme portefeuille._completer_groupes) :
+ *  tant que ce n'est pas le cas, on ajoute la meilleure ligne suivante d'un secteur qui donne de la place, en retirant si
+ *  besoin la plus petite ligne non imposée d'un secteur déjà plein (si toutes sont imposées, une ligne de plus).
+ *  Positions dans la liste courante. */
+function completerSecteurs(garder: number[], ordre: number[], w: Float64Array, codes: number[], cap: number, plafond: number,
+  nMax: number, proteges: Set<number>): number[] {
+  let sel = [...garder];
+  const place = (s: number[]) => capaciteSecteurs(s.map((k) => codes[k]), cap, plafond);
+  for (const k of ordre) {
+    if (place(sel) >= 1 - 1e-9) break;
+    if (sel.includes(k) || place([...sel, k]) <= place(sel) + 1e-12) continue;
+    if (sel.length >= nMax) {
+      const avant = place(sel);
+      const retirables = sel.filter((j) => !proteges.has(j) && place(sel.filter((i) => i !== j)) >= avant - 1e-12);
+      // Sinon, ce sont les titres que tu as inclus qui remplissent la liste : une ligne de plus, comme pour eux
+      if (retirables.length) {
+        const j = retirables.reduce((a, b) => (w[b] < w[a] ? b : a));
+        sel = sel.filter((i) => i !== j);
+      }
+    }
+    sel.push(k);
+  }
+  return sel;
+}
+
 export function frontiere(u0: Univers, h: HypothesesModele, nPoints = 18): Point[] {
   const u = h.sourceVol === "ia" ? avecVolIA(u0) : u0;
   const n = u.symbols.length;
   if (n === 0 || h.poidsMax * Math.min(n, h.nMaxLignes) < 1 - 1e-9) return [];
   const mu = rendementsAttendus(u, h);
+  // Plafond par secteur (§ 4.53) : seulement s'il est demandé, si les secteurs sont connus et s'il peut être tenu
+  let codes = h.plafondSecteur != null && u.secteurs?.length === n ? codesSecteurs(u.secteurs) : undefined;
+  if (codes && capaciteSecteurs(codes, h.poidsMax, h.plafondSecteur!) < 1 - 1e-9) codes = undefined;
   // Échelle de λ : rapport entre variance typique et rendement typique
   const diag = u.symbols.map((_, i) => variance(u, i));
   const echelle = (diag.reduce((a, b) => a + b, 0) / n) / (Math.max(...mu.map(Math.abs)) || 1);
@@ -232,7 +349,7 @@ export function frontiere(u0: Univers, h: HypothesesModele, nPoints = 18): Point
 
   const pts: Point[] = [];
   for (const lambda of lambdas) {
-    const { idx, w } = resoudreEpure(u, mu, lambda, h);
+    const { idx, w } = resoudreEpure(u, mu, lambda, h, codes);
     let r = 0, v = 0;
     for (let a = 0; a < idx.length; a++) {
       r += w[a] * mu[idx[a]];

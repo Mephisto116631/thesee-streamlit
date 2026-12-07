@@ -494,6 +494,19 @@ def enregistrer_revision(reco: dict, date_marche, table: str = "revisions_portef
     return True
 
 
+def plafond_en_vigueur(table: str, date_marche, plafond: float | None) -> float | None:
+    """§ 4.53 : le conseil du serveur suit la liste en vigueur. Le plafond par secteur s'applique si cette liste le porte,
+    ou si une nouvelle liste est enregistrée ce jour-là (elle le portera). Le portefeuille en cours ne change pas avant."""
+    if not plafond:
+        return None
+    der = (db.get_client().table(table).select("date,plafond:univers_facteurs->plafond_secteur")
+           .order("date", desc=True).limit(1).execute().data)
+    if not der or revision_due(der[0]["date"], date_marche):
+        return plafond
+    p = der[0].get("plafond")
+    return float(p) if p else None
+
+
 def completer_revision_vol(vol_publiee: pd.Series | None, date_marche, table: str = "revisions_portefeuille") -> bool:
     """§ 4.49, amendement du 06/12/2026 : la liste en vigueur (§ 4.51) qui n'a AUCUNE prévision reçoit une seule fois la
     prévision publiée (univers et titres) ; elle reste ensuite figée jusqu'à la révision suivante. Une révision qui a déjà

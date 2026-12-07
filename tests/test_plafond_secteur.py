@@ -186,7 +186,96 @@ def test_examens_enregistres_us_et_europe():
     assert xp.EXPERIENCES_EUROPE["examen_plafond_secteur_eu"].startswith("Europe")
 
 
-def test_plafond_pas_applique_au_conseil():
-    """Avant le verdict, le conseil publié ne change pas : portefeuille_recommande n'utilise pas le plafond."""
+def test_pas_de_plafond_par_defaut():
+    """Verdict du § 4.53 : pas de plafond aux États-Unis ; portefeuille_recommande n'en met que si on le lui demande."""
     import inspect
-    assert "plafond_groupe" not in inspect.getsource(pf.portefeuille_recommande)
+    assert inspect.signature(pf.portefeuille_recommande).parameters["plafond_secteur"].default is None
+
+
+def test_frontiere_plafond_impossible_ignore():
+    """Trois secteurs ne peuvent pas faire 100 % sous 30 % : le plafond est ignoré, la frontière reste calculée."""
+    n = 30
+    B, D, mu = _facteurs(n)
+    g = np.arange(n) % 3
+    assert pf.frontiere_lambdas(B, D, mu, groupes=g, plafond_groupe=0.3)
+
+
+# --- Mise en œuvre en Europe (§ 4.53, résultats du 07/12/2026) -------------------------------------------------------
+from types import SimpleNamespace
+
+import publish
+import publish_europe
+from marches import EU, US
+
+
+def test_plafond_adopte_en_europe_seulement():
+    assert EU.plafond_secteur == pytest.approx(0.30)
+    assert US.plafond_secteur is None
+
+
+class _Revisions:
+    def __init__(self, ligne):
+        self.ligne = ligne
+
+    def table(self, _nom):
+        return self
+
+    def __getattr__(self, _):
+        return lambda *a, **k: self
+
+    def execute(self):
+        return SimpleNamespace(data=[self.ligne] if self.ligne else [])
+
+
+@pytest.mark.parametrize("ligne, marche, attendu", [
+    (None, "2026-12-04", 0.3),                                    # première liste : elle portera le plafond
+    ({"date": "2026-12-03", "plafond": None}, "2027-01-04", None),  # liste de décembre en vigueur, sans plafond
+    ({"date": "2026-12-03", "plafond": None}, "2027-07-01", 0.3),   # révision de juillet 2027 : nouvelle liste
+    ({"date": "2027-07-01", "plafond": 0.3}, "2027-09-15", 0.3),    # liste de juillet en vigueur, avec plafond
+])
+def test_plafond_en_vigueur(monkeypatch, ligne, marche, attendu):
+    monkeypatch.setattr(publish.db, "get_client", lambda: _Revisions(ligne))
+    assert publish.plafond_en_vigueur("revisions_portefeuille_eu", marche, 0.3) == attendu
+
+
+def test_plafond_en_vigueur_sans_plafond_de_marche():
+    assert publish.plafond_en_vigueur("revisions_portefeuille", "2027-07-01", None) is None
+
+
+def test_univers_porte_le_plafond_et_les_secteurs():
+    u = {"symbols": ["A.PA", "B.PA", "C.PA"]}
+    snap = pd.DataFrame({"symbol": ["A.PA", "B.PA"], "secteur": ["Financials", None]})
+    publish_europe.ajouter_plafond_secteur(u, snap, 0.3)
+    assert u["plafond_secteur"] == 0.3 and u["secteurs"] == ["Financials", None, None]
+    v = {"symbols": ["A"]}
+    publish_europe.ajouter_plafond_secteur(v, snap, None)
+    assert "plafond_secteur" not in v
+
+
+def _marche_secteurs(n=40, jours=900, graine=3):
+    rng = np.random.default_rng(graine)
+    dates = pd.bdate_range("2021-01-01", periods=jours)
+    m = rng.normal(0.0004, 0.01, jours)
+    rows = [{"symbol": "SPY", "date": d, "close": p} for d, p in zip(dates, 100 * np.cumprod(1 + m))]
+    syms = [f"T{i:02d}" for i in range(n)]
+    for i, s in enumerate(syms):
+        r = (0.5 + 0.03 * i) * m + rng.normal(0.0002 + (0.0006 if i < 12 else 0), 0.008, jours)
+        rows += [{"symbol": s, "date": d, "close": p} for d, p in zip(dates, 100 * np.cumprod(1 + r))]
+    raw = pd.DataFrame(rows)
+    raw["date"] = pd.to_datetime(raw["date"])
+    snap = pd.DataFrame({"symbol": syms, "nom": syms, "close": 100.0, "is_etf": False, "indice": "S&P 500",
+                         "secteur": ["Tech" if i < 12 else f"S{i % 7}" for i in range(n)]})
+    return raw, snap
+
+
+def test_conseil_avec_plafond_tient_30_pct():
+    raw, snap = _marche_secteurs()
+    libre = pf.portefeuille_recommande(raw, snap)
+    plaf = pf.portefeuille_recommande(raw, snap, plafond_secteur=0.3)
+    assert libre and plaf
+    assert libre["stats"]["poids_secteur_max"] > 0.3 + 1e-6        # les titres « Tech » promettent plus : sans plafond, ils dominent
+    assert plaf["stats"]["poids_secteur_max"] <= 0.3 + 1e-6
+    assert "30 % par secteur" in plaf["methode"] and "par secteur" not in libre["methode"]
+    for p in plaf["frontiere"]:
+        s = pd.Series({l["symbol"]: l["poids"] for l in p["lignes"]}).groupby(dict(zip(snap["symbol"], snap["secteur"]))).sum()
+        assert s.max() <= 0.3 + 1e-3
