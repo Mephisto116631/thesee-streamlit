@@ -11,7 +11,8 @@ export type UniversJour = Univers & {
   chocs?: Chocs | null; vol_1m?: (number | null)[];
   info_1m?: { vix?: number | null; date?: string; avertissement?: boolean; part_depassements?: number | null;
     couverture_n?: number | null; debut_test?: string | null;
-    reel?: { verdict?: string; n_dates?: number; premier_bilan?: string; couverture_mauvais_cas?: number | null } | null } | null;
+    reel?: { verdict?: string; n_dates?: number; premier_bilan?: string; couverture_mauvais_cas?: number | null;
+      avertissement_couverture?: boolean } | null } | null;
 };
 
 const duree = (jours: number | null) => {
@@ -59,6 +60,9 @@ export function FaceAuxChocs({ u, lignes, capital }: { u: UniversJour | undefine
             : <>{({ "HAR-X meilleur": "meilleure", "HAR-X moins bon": "moins bonne", "pas de différence détectable": "pas de différence détectable avec" } as Record<string, string>)[u.info_1m.reel.verdict ?? ""] ?? u.info_1m.reel.verdict}
               {u.info_1m.reel.verdict === "pas de différence détectable" ? " " : " que "}la même prévision sans le VIX, sur {u.info_1m.reel.n_dates} semaines jugées
               {u.info_1m.reel.couverture_mauvais_cas != null && <> ; mauvais cas dépassé {pct(u.info_1m.reel.couverture_mauvais_cas, 1, false)} des fois</>}.</>}</p>}
+          {u.info_1m?.reel?.avertissement_couverture && u.info_1m.reel.couverture_mauvais_cas != null && <div class="note warn">En conditions
+            réelles, ce mauvais cas a été dépassé {pct(u.info_1m.reel.couverture_mauvais_cas, 1, false)} des fois au lieu de 5 % : la baisse
+            réelle peut être plus forte.</div>}
           <p class="hint">Rien à faire pour autant : le portefeuille est révisé tous les 6 mois. Ce chiffre sert à ne pas être surpris.</p>
         </>
       )}

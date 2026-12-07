@@ -345,13 +345,30 @@ def suivre_volatilite(vol_ia: pd.Series, raw: pd.DataFrame, date_marche, fiabili
     suivi = pd.DataFrame(db._select_all(lambda: cli.table(table).select("date,symbol,vol_prevue,vol_3m")
                                         .lte("date", limite).order("date").order("symbol")))
     bilan = modele_risque.bilan_reel(suivi, px, premiere[0]["date"] if premiere else None)
+    appliquee = modele_risque.garde_fou_reel(fiabilite, bilan)      # § 4.54 : le réel peut retirer la prévision
     db.upsert_rows("model_runs", [_clean({
         "kind": "risque_volatilite_reel" + suffixe,
         "trained_at": pd.Timestamp.now(tz="UTC").isoformat(),
         "verdict": bilan.get("verdict", "en attente"),
-        "diagnostics": {"labo": fiabilite, "reel": bilan, "vol_ia_publiee": bool(fiabilite.get("probant"))},
+        "diagnostics": {"labo": fiabilite, "reel": bilan, "vol_ia_publiee": bool(appliquee.get("probant")),
+                        "retire_par_reel": bool(appliquee.get("retire_par_reel"))},
     })], on_conflict="kind")
     return bilan
+
+
+def bilan_puis_garde_fou(vol: pd.Series | None, raw: pd.DataFrame, date_marche, fiab: dict, suffixe: str = "",
+                         prefixe: str = "[PUBLISH]") -> dict:
+    """§ 4.54 : enregistre et juge AVANT de publier, puis applique le garde-fou du réel à la fiabilité du laboratoire.
+    Une panne du suivi n'empêche pas la publication : elle est signalée et la fiabilité du laboratoire s'applique seule."""
+    try:
+        bilan = suivre_volatilite(vol, raw, date_marche, fiab, suffixe=suffixe)
+    except Exception as e:
+        avertir(f"Suivi réel de la volatilité non mis à jour{' (Europe)' if suffixe else ''} : {e}")
+        return fiab
+    print(f"{prefixe} Bilan réel : {bilan.get('verdict', 'en attente')} "
+          f"({bilan.get('n_dates', 0)} dates jugées, premier bilan {bilan.get('premier_bilan')}, "
+          f"première conclusion possible {bilan.get('conclusion_possible')})")
+    return modele_risque.garde_fou_reel(fiab, bilan)
 
 
 def suivre_risque_mois(vol_harx: pd.Series, vol_har: pd.Series, raw: pd.DataFrame, date_marche) -> dict:
@@ -674,19 +691,17 @@ def publier_volatilite(raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.Da
         niveaux = {"hybride": "har", "har": "har_seul"}.get(fiab["source"], "vol_3m")
         vol_ia = modele_risque.predire_volatilite(raw_horizon, snap["symbol"].tolist(), composition, niveaux=niveaux,
                                                   exclus=set(universe.ETFS_SECTORIELS))
+        fiab = bilan_puis_garde_fou(vol_ia, raw, snap["date"].max(), fiab)
         vol_publiee = filtrer_vol_ia(vol_ia, fiab)
         if vol_publiee is None:
             # Preuve tombée : on efface les anciennes valeurs, l'appli revient à l'historique
             db.get_client().table("titres_snapshot").update({"vol_ia": None}).not_.is_("vol_ia", "null").execute()
-            print(f"[PUBLISH] Volatilité IA NON publiée : dernier test « {fiab.get('verdict')} »")
+            print(f"[PUBLISH] Volatilité IA NON publiée : {fiab.get('raison') or 'dernier test « ' + str(fiab.get('verdict')) + ' »'}")
         else:
             db.upsert_rows("titres_snapshot", [{"symbol": s, "vol_ia": float(v)} for s, v in vol_publiee.items()],
                            on_conflict="symbol")
             print(f"[PUBLISH] Volatilité prévue ({fiab['source']}) : {len(vol_publiee)} titres "
                   f"(test t {fiab.get('t_stat') or 0:.1f} > seuil {fiab.get('seuil') or 0:.1f})")
-        bilan = suivre_volatilite(vol_ia, raw, snap["date"].max(), fiab)
-        print(f"[PUBLISH] Bilan réel : {bilan.get('verdict', 'en attente')} "
-              f"({bilan.get('n_dates', 0)} dates jugées, premier bilan {bilan.get('premier_bilan')})")
     except Exception as e:
         avertir(f"Volatilité IA non calculée : {e}")
     return vol_publiee
@@ -810,7 +825,8 @@ def ajouter_risque_mois(reco: dict, raw: pd.DataFrame, raw_horizon: pd.DataFrame
         u["info_1m"] = {**info, "avertissement": bool(ex_1m[0].get("avert")), "part_depassements": ex_1m[0].get("part"),
                         # Bilan sur le passé, affiché pendant l'attente du bilan réel (UX § 22)
                         "couverture_n": ex_1m[0].get("n"), "debut_test": ex_1m[0].get("debut"),
-                        "reel": {k: bilan_1m.get(k) for k in ("verdict", "n_dates", "premier_bilan", "couverture_mauvais_cas")}}
+                        "reel": {k: bilan_1m.get(k) for k in ("verdict", "n_dates", "premier_bilan", "couverture_mauvais_cas",
+                                                                 "avertissement_couverture")}}
         print(f"[PUBLISH] Risque du mois à venir : {len(vol_1m)} titres (VIX {info['vix']:.1f}) ; "
               f"réel : {bilan_1m.get('verdict')} ({bilan_1m.get('n_dates', 0)} dates jugées)")
     except Exception as e:

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lireFiabilite, prochainReTest, univers } from "./fiabilite";
+import { lireFiabilite, prochainReTest, univers, VERDICT_MOINS_BON } from "./fiabilite";
 import { avecVolIA, type Univers } from "./optim";
 import { coursVC, enPerte, per } from "./valorisation";
 
@@ -26,6 +26,21 @@ describe("fiabilité de la volatilité IA", () => {
     expect(avecVolIA(sans).cov!).toEqual(U.cov);
     expect(univers(U, { probant: true })!.vol_ia).toEqual([0.1, 0.5]);
     expect(avecVolIA(univers(U, { probant: true })!).cov![1][1]).toBeCloseTo(0.25);
+  });
+
+  it("le réel prime : moins bonne en conditions réelles, la prévision est retirée même si le laboratoire la confirme (§ 4.54)", () => {
+    const run = (verdict: string, source = "hybride") => ({ kind: "risque_volatilite_reel",
+      diagnostics: { labo: { source }, vol_ia_publiee: true, reel: { n_dates: 210, verdict, conclusion_possible: "2031-03-20" } } }) as any;
+    const f = lireFiabilite(labo("probant"), run(VERDICT_MOINS_BON));
+    expect(f.probant).toBe(false);
+    expect(f.retireParReel).toBe(true);
+    expect(univers(U, f)!.vol_ia).toBeUndefined();
+    expect(lireFiabilite(labo("probant"), run(VERDICT_MOINS_BON, "har")).probant).toBe(false);
+    // « non probant » en réel : reste publiée tant que le laboratoire la confirme
+    const g = lireFiabilite(labo("probant"), run("non probant"));
+    expect(g.probant).toBe(true);
+    expect(g.retireParReel).toBe(false);
+    expect(g.reel?.conclusion_possible).toBe("2031-03-20");
   });
 
   it("bilan réel lu depuis model_runs, prochain re-test le 2 du mois", () => {

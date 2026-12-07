@@ -145,3 +145,72 @@ def test_sans_bpa_publie_non_disponible_et_balise_de_repli():
     v = fsec.valorisation_actuelle(_faits(eps=4.0, balise_rn="IncomeLossFromContinuingOperations"),
                                    pd.Series({"AAA": 60.0})).iloc[0]
     assert abs(v["roe_sec"] - 0.2) < 1e-9 and v["bpa_sec"] == 4.0
+
+
+# ------------------------------------------------------------------------------
+# § 4.54 : règles des bilans en conditions réelles, fixées avant toute donnée jugée
+# ------------------------------------------------------------------------------
+def test_premiere_conclusion_possible_dates_ecrites_dans_la_methode():
+    px, _, _ = _marche()
+    assert mr.SEMAINES_CONCLUSION == 202
+    assert mr.bilan_reel(pd.DataFrame(), px, premiere="2026-11-18")["conclusion_possible"] == "2031-03-20"
+    assert mr.bilan_reel(pd.DataFrame(), px, premiere="2026-12-04")["conclusion_possible"] == "2031-04-07"
+
+
+def _suivi_long(inverse: bool, graine: int = 1):
+    """205 semaines de prévisions sur un marché à volatilité stable par titre : la référence (3 mois) est juste ;
+    une prévision « inverse » classe les titres à l'envers."""
+    rng = np.random.default_rng(graine)
+    n_titres, n_jours = 40, 1300
+    dates = pd.bdate_range("2020-01-06", periods=n_jours)
+    sig = rng.uniform(0.1, 0.6, n_titres)
+    r = rng.normal(0, sig / np.sqrt(252), (n_jours, n_titres))
+    px = pd.DataFrame(100 * np.exp(np.cumsum(r, axis=0)), index=dates, columns=[f"T{i}" for i in range(n_titres)])
+    rend = px.pct_change()
+    lignes = []
+    for d in dates[64:64 + 205 * 5:5]:
+        i = dates.get_loc(d)
+        vol_3m = rend.iloc[i - 62:i + 1].std() * np.sqrt(252)
+        for k, s in enumerate(px.columns):
+            prevue = (0.7 - sig[k]) if inverse else sig[k]
+            lignes.append({"date": d, "symbol": s, "vol_prevue": float(prevue), "vol_3m": float(vol_3m[s])})
+    return pd.DataFrame(lignes), px
+
+
+def test_bilan_reel_moins_bon_retire_la_prevision():
+    suivi, px = _suivi_long(inverse=True)
+    b = mr.bilan_reel(suivi, px)
+    assert b["n_effectif"] >= 8
+    assert b["verdict"] == mr.VERDICT_MOINS_BON and b["t_stat"] < -b["seuil"]
+    fiab = {"probant": True, "verdict": "probant", "source": "hybride"}
+    g = mr.garde_fou_reel(fiab, b)
+    assert g["probant"] is False and g["retire_par_reel"] and "§ 4.54" in g["raison"]
+    assert fiab["probant"] is True                           # la fiabilité du laboratoire n'est pas modifiée
+    assert publish.filtrer_vol_ia(pd.Series({"T0": 0.2}), g) is None
+
+
+def test_bilan_reel_bonne_prevision_ne_retire_rien():
+    suivi, px = _suivi_long(inverse=False)
+    b = mr.bilan_reel(suivi, px)
+    assert b["n_effectif"] >= 8 and b["verdict"] != mr.VERDICT_MOINS_BON
+    fiab = {"probant": True}
+    assert mr.garde_fou_reel(fiab, b) is fiab
+    for v in ("pas encore assez de recul", "non probant", "probant", None):
+        assert mr.garde_fou_reel(fiab, {"verdict": v}) is fiab
+    assert mr.garde_fou_reel(fiab, None) is fiab
+
+
+def test_bilan_puis_garde_fou(monkeypatch):
+    fiab = {"probant": True, "verdict": "probant"}
+    monkeypatch.setattr(publish, "suivre_volatilite", lambda *a, **k: {"verdict": mr.VERDICT_MOINS_BON, "n_dates": 210})
+    assert publish.bilan_puis_garde_fou(None, None, "2031-04-01", fiab)["probant"] is False
+    monkeypatch.setattr(publish, "suivre_volatilite", lambda *a, **k: {"verdict": "non probant", "n_dates": 210})
+    assert publish.bilan_puis_garde_fou(None, None, "2031-04-01", fiab) is fiab
+
+    def panne(*a, **k):
+        raise RuntimeError("base injoignable")
+    monkeypatch.setattr(publish, "suivre_volatilite", panne)
+    avant = len(publish.AVERTISSEMENTS)
+    assert publish.bilan_puis_garde_fou(None, None, "2031-04-01", fiab, suffixe="_eu") is fiab   # la publication continue
+    assert len(publish.AVERTISSEMENTS) == avant + 1 and "Europe" in publish.AVERTISSEMENTS[-1]
+    del publish.AVERTISSEMENTS[avant:]

@@ -13,6 +13,10 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 18, date: "2026-12-07", titre: "Vrais bilans : règles fixées d'avance", lien: "#/risque/ia",
+    texte: "Les règles qui jugeront les prévisions en conditions réelles sont écrites avant le premier bilan (13 mai 2027). Une "
+      + "prévision nettement moins bonne en réel est retirée, même si le test sur le passé reste bon. L'onglet Risque donne la date "
+      + "de la première conclusion possible." },
   { n: 17, date: "2026-12-07", titre: "Monte-Carlo : le temps au point touché", lien: "#/portefeuille",
     texte: "Quand tu glisses le doigt sur le graphique des probabilités, le temps visé («\u00a06 mois · juin 2027\u00a0») s'affiche en bas et la "
       + "valeur à gauche. Les graphiques de l'appli retrouvent aussi la hauteur prévue : ils étaient trop petits." },

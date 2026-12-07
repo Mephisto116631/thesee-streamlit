@@ -133,6 +133,7 @@ def publier_volatilite_europe(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: p
         with mh.indice_marche(EU.indice):
             vol = modele_risque.predire_volatilite(raw_long, snap["symbol"].tolist(), None, niveaux="har",
                                                    exclus={EU.indice})
+        fiab = publish.bilan_puis_garde_fou(vol, raw, snap["date"].max(), fiab, suffixe=EU.suffixe, prefixe="[EUROPE]")
         vol_publiee = publish.filtrer_vol_ia(vol, fiab)
         table = EU.table("titres_snapshot")
         if vol_publiee is None:
@@ -142,9 +143,6 @@ def publier_volatilite_europe(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: p
             db.upsert_rows(table, [{"symbol": s, "vol_ia": float(v)} for s, v in vol_publiee.items()], on_conflict="symbol")
             print(f"[EUROPE] Volatilité prévue (IA + HAR) : {len(vol_publiee)} titres "
                   f"(test t {fiab.get('t_stat') or 0:.1f} > seuil {fiab.get('seuil') or 0:.1f})")
-        bilan = publish.suivre_volatilite(vol, raw, snap["date"].max(), fiab, suffixe=EU.suffixe)
-        print(f"[EUROPE] Bilan réel : {bilan.get('verdict', 'en attente')} "
-              f"({bilan.get('n_dates', 0)} dates jugées, premier bilan {bilan.get('premier_bilan')})")
     except Exception as e:
         publish.avertir(f"Europe : volatilité prévue non calculée : {e}")
     return vol_publiee

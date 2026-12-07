@@ -443,6 +443,21 @@ def test_bilan_reel_mois_en_attente_puis_verdict():
     assert b["verdict"] == "HAR-X moins bon" and b["garde_fou"]
 
 
+def test_bilan_reel_mois_avertit_si_le_mauvais_cas_est_trop_souvent_depasse():
+    """§ 4.54 : couverture réelle au-dessus de 7,5 % après le premier verdict → avertissement ; avant, rien."""
+    import examen_risque as ex
+    import modele_risque as mr
+    suivi, px = _suivi_simule(45)
+    b = mr.bilan_reel_mois(suivi, px)
+    assert b["avertissement_couverture"] is (b["couverture_mauvais_cas"] > ex.SEUIL_COUVERTURE)
+    trop_bas = suivi.assign(vol_harx=suivi["vol_harx"] * 0.25)          # mauvais cas 4 fois trop optimiste
+    b = mr.bilan_reel_mois(trop_bas, px)
+    assert b["couverture_mauvais_cas"] > ex.SEUIL_COUVERTURE and b["avertissement_couverture"] is True
+    court, px_c = _suivi_simule(10)
+    b = mr.bilan_reel_mois(court.assign(vol_harx=court["vol_harx"] * 0.25), px_c)
+    assert b["verdict"] == "en attente" and "avertissement_couverture" not in b
+
+
 def _marche_asymetrique(graine: int = 0, n: int = 60, jours: int = 1600):
     """Chaque titre a une asymétrie durable (baisses plus fortes mais plus rares), rendement espéré nul : le sens est imprévisible."""
     rng = np.random.default_rng(graine)
