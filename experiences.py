@@ -142,6 +142,9 @@ EXPERIENCES_EXAMEN = {
                         "seuil appris par action vérifié après 2016",
     "examen_seuils_horizon": "Seuils par horizon (§ 4.59) : achats au hasard, temps passé sous le prix d'achat (1, 3, 6 mois, "
                              "1 an ; 3 classes de risque) ; vendre quand le cours tient 10 séances sous le seuil aide-t-il ?",
+    "examen_patterns_court_terme": "Patterns à court terme (§ 4.60) : après une chute de 5, 10 ou 15 % en 1, 5 ou 10 séances "
+                                   "(propre à l'action ou de marché), rebond ou poursuite sur 5, 10 et 21 séances ? 54 patterns, "
+                                   "découverte avant 2016, confirmation après, frais ; reprise moyenne et chance normale",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
     "examen_ia_informee": "IA plus informée (+ volatilités 1 jour, 1 semaine, 1 mois, part baissière) contre l'IA actuelle sur l'ordre des titres, placebo (§ 4.24)",
     "examen_har_protege": "HAR relatif protégé en crise (le plus élevé du relatif et de HAR quand v22 > 2 × risque habituel) contre HAR (§ 4.25)",
@@ -914,6 +917,28 @@ def _examen_seuils_horizon(ctx: Contexte, nom: str):
     _inserer(ctx.cli, ctx.lot, nom, dec["texte"], c, n_essais=5)
 
 
+def _examen_patterns_court_terme(ctx: Contexte, nom: str):
+    """METHODE § 4.60 : 54 patterns après une chute (découverte avant 2016, confirmation après, frais), et constats de
+    l'amendement (reprise moyenne, rebond en y jours, chance normale, reprise de l'indice)."""
+    import patterns as pa
+    px = mh.cours_ajustes(ctx.raw)
+    rc, source_rf = _rf_quotidien_us()
+    prep = pa.preparer(px, ctx.compo, rf_jour=rc)
+    ev, exclus = pa.evenements(prep)
+    coupe = pd.Timestamp(pa.FIN_DECOUVERTE)
+    dec_ev = ev[ev["fin_fenetre"] < coupe] if not ev.empty else ev
+    conf_ev = ev[ev["date"] >= coupe] if not ev.empty else ev
+    dec, conf = pa.tester_cellules(dec_ev), pa.tester_cellules(conf_ev)
+    d = pa.decision_patterns(dec, conf)
+    c = {"decision": d, "decouverte": dec, "confirmation": conf,
+         "classes_candidats": pa.par_classe(conf_ev, list(d["candidats"])),
+         "reprises": pa.reprises(ev), "indice": pa.reprise_indice(prep),
+         "n_evenements": {"total": int(len(ev)), "decouverte": int(len(dec_ev)), "confirmation": int(len(conf_ev))},
+         "exclus_qualite": int(exclus), "taux_liquidites": source_rf, "seuil_economique": pa.SEUIL_ECONOMIQUE,
+         "debut": str(pd.Timestamp(ev["date"].min()).date()) if not ev.empty else None}
+    _inserer(ctx.cli, ctx.lot, nom, d["texte"], c, n_essais=len(pa.CELLULES))
+
+
 DEBUT_DETRESSE = "2012-01-01"     # comptes XBRL de toutes les grandes entreprises (§ 4.52)
 TOLERANCES_DETRESSE = {"volatilite": 0.005, "perte_max": 0.02, "rendement_net": 0.005}
 
@@ -1211,6 +1236,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_fiscal": (_examen_fiscal, False),
     "examen_stop_loss": (_examen_stop_loss, False),
     "examen_seuils_horizon": (_examen_seuils_horizon, False),
+    "examen_patterns_court_terme": (_examen_patterns_court_terme, False),
     "examen_detresse": (_examen_detresse, False),
     "examen_plafond_secteur": (_examen_plafond_secteur, False),
     "examen_audit_biais": (_examen_audit_biais, True),
