@@ -92,7 +92,8 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
              garder_frontieres: bool = False, rf: float | None = None, exclus: dict | None = None) -> pd.DataFrame:
     """`rf` : taux sans risque du CAPM et du ratio de Sharpe (défaut : celui des États-Unis ; Europe : 2 %, METHODE § 4.47).
     `exclus` : {date: titres écartés} pour la base « sp500_sans_detresse » (METHODE § 4.52) ; à chaque date de
-    rééquilibrage, on prend la dernière date de `exclus` qui ne la dépasse pas (aucune information future)."""
+    rééquilibrage, on prend la dernière date de `exclus` qui ne la dépasse pas (aucune information future).
+    Base « sp500_plafond_secteur » : mêmes titres que « sp500 », au plus pf.PLAFOND_SECTEUR par secteur (`secteurs`, § 4.53)."""
     rf = pf.RF if rf is None else rf
     variantes = variantes or VARIANTES
     portefeuilles = portefeuilles or PORTEFEUILLES
@@ -156,10 +157,12 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
                 "har": lambda: lh.reindex(cand).fillna(pd.Series(sd_hist, index=cand)).values,
             }
             futur = ret.iloc[i + 1:i + TENUE + 1][cand].fillna(0.0)
+            plafond = ({"groupes": pf.codes_secteurs(cand, secteurs), "plafond_groupe": pf.PLAFOND_SECTEUR}
+                       if base == "sp500_plafond_secteur" else {})
             for variante in variantes:
                 sd = vols[variante]()
                 B, D = pf.facteurs(corr * np.outer(sd, sd))
-                pts = pf.frontiere_lambdas(B, D, mu, rf=rf)
+                pts = pf.frontiere_lambdas(B, D, mu, rf=rf, **plafond)
                 if not pts:
                     continue
                 if garder_frontieres:

@@ -1830,6 +1830,47 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   dernier exercice). Tout écart de plus d'un point est expliqué dans les résultats.
 - **Europe** : pas de comptes SEC, donc pas de score ; rien ne change.
 
+### 4.53 Plafond par secteur : essai au laboratoire (protocole écrit le 07/12/2026, AVANT le code et AVANT tout résultat)
+
+- **Constat** : une ligne ne dépasse jamais 20 %, mais rien ne limite un secteur.
+  - Le portefeuille européen du 04/12/2026 met **34 %** dans les financières (banques, assurances).
+  - L'américain met 20 % dans la technologie.
+  - Une crise propre à un secteur toucherait alors un tiers du portefeuille européen d'un coup.
+- **Question** : un plafond par secteur réduit-il ce risque sans dégrader le reste ?
+- **Une seule valeur, fixée avant l'essai : 30 % par secteur** (classement GICS, 11 secteurs). C'est à peu près le poids
+  du plus gros secteur du S&P 500 (la technologie) : le plafond ne force pas à s'écarter du marché américain, il interdit
+  seulement de le dépasser. Une seule valeur évite de choisir après coup la plus flatteuse.
+- **Calcul** : même optimiseur (FISTA, au plus 12 lignes, chacune entre 3 % et 20 %). La projection à chaque pas tient
+  compte du plafond de chaque secteur ; elle reste exacte, car les secteurs ne se recouvrent pas.
+  - Si des titres imposés par l'utilisateur dépassent à eux seuls 30 % dans un secteur, le plafond de ce secteur monte à
+    leur total.
+- **Essai « examen_plafond_secteur »**, aux États-Unis et en Europe (`…_eu`) ; constat avec règles, aucun essai de prévision
+  compté :
+  - **Règles de construction** : celles de l'appli. Volatilité hybride, révision tous les 6 mois, rééquilibrage au seuil,
+    frais.
+  - **Période** : États-Unis depuis 2006, avec les anciens membres du S&P 500 ; Europe depuis 2011.
+    - En Europe, seuls les titres encore cotés sont connus, ce qui flatte les rendements (§ 42.3). Le biais est le même
+      avec et sans plafond : seule la différence compte.
+  - **Deux portefeuilles** : le conseil (meilleur Sharpe) et « Je limite le risque » à 15 %. Chacun est construit avec et
+    sans plafond.
+  - **Règles de décision, fixées avant le résultat, pour chaque marché séparément** : le plafond est adopté sur un marché
+    seulement si toutes sont vraies.
+    - R0 : il agit. Sans plafond, le plus gros secteur du conseil dépasse 30 % dans au moins 20 % des révisions.
+    - Pour **chacun** des deux portefeuilles :
+      - R1 : la volatilité réelle n'augmente pas de plus de 0,5 point ;
+      - R2 : la perte maximale n'est pas plus lourde de plus de 2 points ;
+      - R3 : la rentabilité nette ne baisse pas de plus de 0,5 point par an.
+  - **Constats rapportés** :
+    - part des révisions où un secteur dépasse 30 % sans plafond, et secteurs en cause ;
+    - poids du plus gros secteur, en médiane et au maximum ;
+    - rentabilité, volatilité, perte maximale et ordres par an, avec et sans plafond.
+- **Si le plafond est adopté sur un marché** :
+  - le serveur et l'appli l'appliquent tous deux, avec le même calcul ;
+  - « Ce que j'achète » dit « au plus 30 % par secteur ».
+  - **À partir de la prochaine révision seulement** : la liste figée porte le plafond (`plafond_secteur` dans la révision),
+    et l'appli ne l'applique qu'aux listes qui le portent. Le portefeuille en cours ne change pas avant la révision.
+- **Sinon**, rien ne change. Le poids du plus gros secteur reste affiché.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)

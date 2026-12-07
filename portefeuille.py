@@ -34,6 +34,7 @@ N_LAMBDAS = 18          # points de la grille de compromis (comme l'appli)
 POIDS_MAX = 0.20
 POIDS_MIN = 0.03
 N_MAX_LIGNES = 12       # au-delà, trop de petits ordres pour un petit capital
+PLAFOND_SECTEUR = 0.30  # plafond par secteur à l'essai au laboratoire (METHODE § 4.53) ; pas appliqué au conseil
 POIDS_HISTORIQUE = 0.1  # part du rendement historique dans le rendement attendu
 PRIME_RISQUE = 0.05     # prime de risque actions de long terme (au-dessus du taux sans risque)
 INDICE_MARCHE = "SPY"
@@ -139,7 +140,7 @@ def variance(B: np.ndarray, D: np.ndarray, w: np.ndarray) -> float:
     return float(w @ _mul(B, D, w))
 
 
-def projeter(v: np.ndarray, cap: float, mn: np.ndarray | None = None) -> np.ndarray:
+def _projeter_simplexe(v: np.ndarray, cap: float, mn: np.ndarray | None = None) -> np.ndarray:
     """Projection euclidienne sur {mn ≤ w ≤ cap, Σw = 1} : w = clip(v − τ, mn, cap), où τ annule
     Σw − 1. Cette somme est affine par morceaux en τ : la méthode de Newton tombe sur la valeur
     exacte en quelques pas (repli : dichotomie, comme l'appli)."""
@@ -164,55 +165,170 @@ def projeter(v: np.ndarray, cap: float, mn: np.ndarray | None = None) -> np.ndar
     return np.clip(v - (lo + hi) / 2, bas, cap)
 
 
+def _decalage(somme, lo: np.ndarray, hi: np.ndarray, cible: np.ndarray, iters: int = 100,
+              ignorer: np.ndarray | None = None) -> np.ndarray:
+    """Résout somme(s) = cible pour chaque composante, somme décroissante et affine par morceaux en s, avec s dans [lo, hi].
+    Newton (exact dès qu'on est sur le bon morceau), gardé dans l'intervalle ; sinon, milieu de l'intervalle.
+    `ignorer` : composantes sans racine à chercher (comptées comme résolues)."""
+    s = (lo + hi) / 2
+    for _ in range(iters):
+        val, pente = somme(s)
+        ecart = val - cible
+        fini = np.abs(ecart) < 1e-13
+        if ignorer is not None:
+            fini |= ignorer
+        if fini.all():
+            break
+        lo = np.where(ecart > 0, s, lo)
+        hi = np.where(ecart < 0, s, hi)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            newton = s + ecart / pente
+        ok = (pente > 0) & (newton > lo) & (newton < hi)
+        s = np.where(fini, s, np.where(ok, newton, (lo + hi) / 2))
+    return s
+
+
+def capacite_groupes(groupes: np.ndarray, cap: float, plafond_groupe: float, mn: np.ndarray | None = None) -> float:
+    """Somme maximale atteignable : Σ_k min(plafond du groupe k, n_k × cap). Le problème n'a de solution que si elle vaut au moins 1."""
+    n_g = np.bincount(groupes)
+    bas = np.bincount(groupes, weights=mn, minlength=len(n_g)) if mn is not None else np.zeros(len(n_g))
+    return float(np.minimum(np.maximum(plafond_groupe, bas), n_g * cap).sum())
+
+
+def codes_secteurs(symboles, secteurs: dict | None) -> np.ndarray:
+    """Un code entier par titre pour le plafond par secteur (§ 4.53). Secteur inconnu : un groupe à lui seul (pas de plafond
+    commun à des titres sans secteur, qui ne se ressemblent pas forcément)."""
+    noms, codes = {}, []
+    for k, s in enumerate(symboles):
+        sec = (secteurs or {}).get(s)
+        cle = sec if sec else f"?{k}"
+        codes.append(noms.setdefault(cle, len(noms)))
+    return np.asarray(codes, dtype=int)
+
+
+def projeter(v: np.ndarray, cap: float, mn: np.ndarray | None = None, groupes: np.ndarray | None = None,
+             plafond_groupe: float | None = None) -> np.ndarray:
+    """Projection euclidienne sur {mn ≤ w ≤ cap, Σw = 1} et, si `groupes` est donné, Σ des poids de chaque groupe ≤ plafond
+    (METHODE § 4.53). Les groupes (secteurs) ne se recouvrent pas : la solution exacte est w_i = clip(v_i − max(τ, s_k), mn, cap),
+    où s_k ramène le groupe k à son plafond et τ ramène la somme à 1. Un groupe dont les minimums imposés dépassent le plafond
+    garde leur total pour plafond. Si les plafonds rendent Σw = 1 impossible, ils sont ignorés."""
+    w = _projeter_simplexe(v, cap, mn)
+    if groupes is None or plafond_groupe is None:
+        return w
+    bas = mn if mn is not None else np.zeros_like(v)
+    ng = int(groupes.max()) + 1
+    n_g = np.bincount(groupes, minlength=ng)
+    plafonds = np.maximum(plafond_groupe, np.bincount(groupes, weights=bas, minlength=ng))
+    if (np.bincount(groupes, weights=w, minlength=ng) <= plafonds + 1e-12).all():
+        return w                                   # le plafond ne mord pas : même solution
+    if np.minimum(plafonds, n_g * cap).sum() < 1 - 1e-9:
+        return w                                   # plafonds impossibles à tenir : ignorés
+    actifs = n_g * cap > plafonds + 1e-12
+    lo0, hi0 = float(v.min() - cap - 1.0), float(v.max() + 1.0)
+
+    def somme_groupes(s):
+        x = v - s[groupes]
+        return (np.bincount(groupes, weights=np.clip(x, bas, cap), minlength=ng),
+                np.bincount(groupes, weights=((x > bas) & (x < cap)).astype(float), minlength=ng))
+
+    s_k = _decalage(somme_groupes, np.full(ng, lo0), np.full(ng, hi0), plafonds, ignorer=~actifs)
+    s_k = np.where(actifs, s_k, -np.inf)
+
+    def somme_totale(t):
+        x = v - np.maximum(t[0], s_k)[groupes]
+        libres = (t[0] > s_k)[groupes]
+        return (np.array([np.clip(x, bas, cap).sum()]),
+                np.array([float(((x > bas) & (x < cap) & libres).sum())]))
+
+    tau = _decalage(somme_totale, np.array([lo0]), np.array([hi0]), np.array([1.0]))[0]
+    return np.clip(v - np.maximum(tau, s_k)[groupes], bas, cap)
+
+
 def resoudre(B: np.ndarray, D: np.ndarray, mu: np.ndarray, lam: float, cap: float,
-             iters: int = ITERATIONS, mn: np.ndarray | None = None) -> np.ndarray:
-    """min wᵀΣw − λ·wᵀμ sur le simplexe plafonné, par FISTA."""
+             iters: int = ITERATIONS, mn: np.ndarray | None = None, groupes: np.ndarray | None = None,
+             plafond_groupe: float | None = None) -> np.ndarray:
+    """min wᵀΣw − λ·wᵀμ sur le simplexe plafonné (et, si demandé, plafonné par groupe : § 4.53), par FISTA."""
     n = len(mu)
     # Pas : 1 / constante de Lipschitz du gradient 2Σw ; ‖Σ‖ ≤ ‖B·Bᵀ‖ + max D, et ‖B·Bᵀ‖ est la
     # plus grande valeur propre de Bᵀ·B (petite matrice k x k : calcul exact et rapide)
     L = 2 * (float(np.linalg.eigvalsh(B.T @ B).max()) if B.size else 0.0) + 2 * float(D.max())
     pas = 1 / (L + 1e-12)
-    w = projeter(np.full(n, 1 / n), cap, mn)
+    w = projeter(np.full(n, 1 / n), cap, mn, groupes, plafond_groupe)
     y, t = w, 1.0
     for _ in range(iters):
-        w_suiv = projeter(y - pas * (2 * _mul(B, D, y) - lam * mu), cap, mn)
+        w_suiv = projeter(y - pas * (2 * _mul(B, D, y) - lam * mu), cap, mn, groupes, plafond_groupe)
         t_suiv = (1 + np.sqrt(1 + 4 * t * t)) / 2
         y = w_suiv + ((t - 1) / t_suiv) * (w_suiv - w)
         w, t = w_suiv, t_suiv
     return w
 
 
+def _completer_groupes(garder: list, ordre, w: np.ndarray, groupes: np.ndarray, cap: float, plafond: float,
+                       n_max: int) -> list:
+    """Les lignes gardées doivent pouvoir faire 100 % sous le plafond par groupe (§ 4.53) : tant que ce n'est pas le cas, on
+    ajoute la meilleure ligne suivante d'un groupe qui donne de la place, en retirant si besoin la plus petite ligne d'un
+    groupe déjà plein (son retrait ne retire pas de place)."""
+    garder = list(garder)
+
+    def place(sel):
+        return capacite_groupes(groupes[np.asarray(sel, dtype=int)], cap, plafond)
+
+    for k in ordre:
+        if place(garder) >= 1 - 1e-9:
+            break
+        if k in garder or place(garder + [k]) <= place(garder) + 1e-12:
+            continue
+        if len(garder) >= n_max:
+            retirables = [j for j in garder if place([i for i in garder if i != j]) >= place(garder) - 1e-12]
+            if not retirables:
+                break
+            garder.remove(min(retirables, key=lambda j: w[j]))
+        garder.append(k)
+    return garder
+
+
 def resoudre_epure(B: np.ndarray, D: np.ndarray, mu: np.ndarray, lam: float, poids_max: float = POIDS_MAX,
-                   n_max: int = N_MAX_LIGNES, poids_min: float = POIDS_MIN) -> tuple[np.ndarray, np.ndarray]:
-    """Résout puis garde au plus n_max lignes ≥ poids_min en ré-optimisant sur elles. -> (indices, poids)"""
+                   n_max: int = N_MAX_LIGNES, poids_min: float = POIDS_MIN, groupes: np.ndarray | None = None,
+                   plafond_groupe: float | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Résout puis garde au plus n_max lignes ≥ poids_min en ré-optimisant sur elles. -> (indices, poids)
+    `groupes`, `plafond_groupe` : plafond par secteur (§ 4.53), tenu aussi après l'épuration."""
     idx = np.arange(len(mu))
     n_min = int(np.ceil(1 / poids_max - 1e-9))
-    w = resoudre(B, D, mu, lam, poids_max)
+    par_groupe = groupes is not None and plafond_groupe is not None
+    w = resoudre(B, D, mu, lam, poids_max, groupes=groupes, plafond_groupe=plafond_groupe)
     for _ in range(4):
         ordre = np.argsort(-w)
         garder = [k for k in ordre if w[k] >= poids_min][:n_max]
         if len(garder) < n_min:
             garder = list(ordre[:max(n_min, min(n_max, len(ordre)))])
+        if par_groupe:
+            garder = _completer_groupes(garder, ordre, w, groupes[idx], poids_max, plafond_groupe, n_max)
         if len(garder) == len(idx):
             break
         idx = idx[np.sort(garder)]
-        w = resoudre(B[idx], D[idx], mu[idx], lam, poids_max)
+        w = resoudre(B[idx], D[idx], mu[idx], lam, poids_max,
+                     groupes=np.unique(groupes[idx], return_inverse=True)[1] if par_groupe else None,
+                     plafond_groupe=plafond_groupe)
     return idx, w
 
 
 def frontiere_lambdas(B: np.ndarray, D: np.ndarray, mu: np.ndarray, n_points: int = N_LAMBDAS,
-                      poids_max: float = POIDS_MAX, rf: float = RF) -> list[dict]:
+                      poids_max: float = POIDS_MAX, rf: float = RF, groupes: np.ndarray | None = None,
+                      plafond_groupe: float | None = None) -> list[dict]:
     """Points de la frontière efficiente pour une grille de λ (même grille que l'appli).
-    Chaque point : {rendement, volatilite, sharpe, idx, w}, triés, sans points dominés."""
+    Chaque point : {rendement, volatilite, sharpe, idx, w}, triés, sans points dominés.
+    `groupes` (codes 0..k-1, un par titre) et `plafond_groupe` : plafond par secteur (METHODE § 4.53)."""
     n = len(mu)
     if n == 0 or poids_max * min(n, N_MAX_LIGNES) < 1 - 1e-9:
+        return []
+    if groupes is not None and plafond_groupe is not None and capacite_groupes(groupes, poids_max, plafond_groupe) < 1 - 1e-9:
         return []
     diag = (B ** 2).sum(axis=1) + D
     echelle = diag.mean() / (np.abs(mu).max() or 1)
     lambdas = [0.0] + [echelle * 10 ** (-2 + 3.5 * k / (n_points - 2)) for k in range(n_points - 1)]
     pts = []
     for lam in lambdas:
-        idx, w = resoudre_epure(B, D, mu, lam, poids_max)
+        idx, w = resoudre_epure(B, D, mu, lam, poids_max, groupes=groupes, plafond_groupe=plafond_groupe)
         w = w / w.sum()
         r = float(w @ mu[idx])
         vol = float(np.sqrt(max(variance(B[idx], D[idx], w), 0)))
