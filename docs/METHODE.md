@@ -2025,6 +2025,36 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
     - si la prévision est retirée pour cette raison, la carte le dit au lieu de « Probant ».
   - Appli, carte « Le mois à venir » : l'avertissement de couverture réelle.
 
+### 4.55 Concentration du portefeuille, comparée à l'indice (protocole écrit le 07/12/2026, AVANT le code)
+
+- **Constat** : aux États-Unis, le plafond de 30 % par secteur n'a pas été retenu (§ 4.53). Le portefeuille conseillé peut donc
+  peser lourd dans un secteur, et rien ne le montre en face de l'indice.
+- **Ce qu'on affiche** : de l'information seulement. Aucune règle de calcul du portefeuille ne change.
+  - **Où** : une ligne « Concentration » dans la carte repliée « Détail des N titres » du Portefeuille, sous le tableau.
+  - Les parties visibles sans toucher ne changent pas.
+  - **Contenu** : la part des 3 premières **sociétés**, puis le plus gros secteur du portefeuille et sa part. Aux États-Unis, son
+    poids dans le S&P 500 est donné à côté : « Technologie 38 % (≈ 33 % du S&P 500) ».
+  - **Deux catégories d'actions d'une même société** (GOOGL et GOOG, FOXA et FOX, NWSA et NWS) comptent comme une société.
+    - Si le portefeuille en détient deux, la ligne le dit, avec la part totale.
+    - Constaté en écrivant ce protocole : le portefeuille américain du jour détient GOOG (13,0 %) et GOOGL (12,8 %), soit
+      **25,8 % d'Alphabet**. La limite de 20 % par titre est ainsi dépassée pour une même société.
+    - La correction de la méthode est traitée à part (§ 4.56), car elle change le portefeuille conseillé.
+  - **Part en actions** : seule la part en actions est comptée, sans la poche sans risque, comme pour le plafond du § 4.53.
+  - **Europe** : la même ligne, sans poids d'indice, car les capitalisations européennes ne sont pas connues. Quand le plafond de 30 %
+    est en vigueur, il est rappelé.
+- **Poids d'un secteur dans le S&P 500** : estimé, d'où le « ≈ ».
+  - **Capitalisation d'un membre** : cours du jour × nombre d'actions des comptes SEC (`fondamentaux_sec.nombre_actions` : bénéfice ÷
+    BPA, toutes catégories d'actions, corrigé des divisions).
+  - **Sociétés à deux symboles** (GOOGL et GOOG, FOXA et FOX, NWSA et NWS) : elles ne comptent qu'une fois. Deux symboles du même
+    secteur au même nombre d'actions sont une seule société.
+  - **Poids** : somme des capitalisations du secteur ÷ somme de toutes les capitalisations connues.
+  - **Écart connu** : l'indice pondère par les actions librement échangées (flottant), pas par toutes les actions. Les sociétés
+    contrôlées par leurs fondateurs y pèsent un peu moins.
+  - **Publication** : chaque semaine avec les comptes SEC, dans `sector_medians.poids_indice`. Seulement si au moins 90 % des membres
+    du S&P 500 ont une capitalisation. Sinon, pas de repère, et l'appli n'affiche que la part du portefeuille.
+- **Contrôle à la mise en ligne** : au premier passage, les poids sont écrits dans le journal et relus, avec les plus grosses
+  capitalisations. Une invraisemblance, par exemple une société comptée deux fois, est corrigée avant que le repère soit gardé.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
