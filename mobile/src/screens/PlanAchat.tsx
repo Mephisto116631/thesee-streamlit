@@ -47,7 +47,7 @@ export function PlanAchat({ capital, lignes, prix, eurusd, annees, seuil }: {
           {" "}{r.fractions ? "fractions d'actions" : "actions entières"} ·
           prix limite + {pct(r.margeLimite ?? 0, 1, false)} — <a href="#/parametres">modifier dans Paramètres</a>
         </p>
-        <div class="field" style={{ marginTop: 10 }}>Achat en
+        <div class="field" style={{ marginTop: "10px" }}>Achat en
           <div class="seg full" role="group" aria-label="Nombre de tranches">
             {[1, 2, 4, 6].map((n) => (
               <button class={r.tranches === n ? "on" : ""} onClick={() => maj({ tranches: n })}>{n === 1 ? "1 fois" : `${n} fois`}</button>

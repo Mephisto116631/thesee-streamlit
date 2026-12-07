@@ -12,6 +12,22 @@ export function echeance(d: number): string {
   return mois < 24 ? `dans ${Math.max(1, Math.round(mois))} mois` : `dans ${num(mois / 12, 1)} ans`;
 }
 
+/** Mois visé au jour de bourse d (0 = demain), à 252 séances par an : « juin 2027 » (UX § 24) */
+export function moisVise(d: number, auj: Date = new Date()): string {
+  const t = new Date(auj.getTime() + ((d + 1) * 365.25 / 252) * 86_400_000);
+  return t.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+}
+
+/** Graduation de l'axe du temps à l'indice i (jour de bourse i + 1) d'une simulation de `jours` séances, ou null (UX § 24) */
+export function graduation(i: number, jours: number): string | null {
+  const pas = jours <= 126 ? 21 : jours <= 378 ? 63 : 252;
+  const n = i + 1;
+  if (n % pas !== 0) return null;
+  const mois = n / 21;
+  if (mois % 12 === 0) return mois === 12 ? "1 an" : `${mois / 12} ans`;
+  return `${mois} mois`;
+}
+
 /**
  * Simulation Monte-Carlo d'un portefeuille donné : 1 000 trajectoires sur l'horizon,
  * en tirant au hasard parmi ses rendements quotidiens réels de l'année passée.
@@ -65,6 +81,22 @@ export function MonteCarlo({ lignes, capital, annees, volCible, source, rendemen
         ctx.beginPath(); ctx.moveTo(x, a.top); ctx.lineTo(x, a.bottom); ctx.moveTo(a.left, y); ctx.lineTo(a.right, y); ctx.stroke();
         ctx.setLineDash([]); ctx.fillStyle = cssVar("--accent");
         ctx.beginPath(); ctx.arc(x, y, 4, 0, 2 * Math.PI); ctx.fill();
+        // Étiquettes du point touché, posées sur les axes pour ne rien cacher du tracé (UX § 24) :
+        // le temps en bas (échéance et mois visé), la valeur à gauche
+        const police = getComputedStyle(chart.canvas).fontFamily || "sans-serif";
+        const tag = (texte: string, cx: number, cy: number, gras: boolean, min: number, max: number) => {
+          ctx.font = `${gras ? "700 " : "600 "}12px ${police}`;
+          const w = ctx.measureText(texte).width + 12, h = 20;
+          const bx = Math.max(min, Math.min(max - w, cx - w / 2)), by = cy - h / 2;
+          ctx.fillStyle = cssVar("--card"); ctx.strokeStyle = cssVar("--accent"); ctx.lineWidth = 1;
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(bx, by, w, h, 5); else ctx.rect(bx, by, w, h);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = cssVar("--text"); ctx.textBaseline = "middle"; ctx.textAlign = "left";
+          ctx.fillText(texte, bx + 6, by + h / 2 + 0.5);
+        };
+        tag(`${echeance(p.jour).replace(/^dans /, "")} · ${moisVise(p.jour)}`, x, scales.x.bottom - scales.x.height / 2 + 2, false, 0, chart.width);
+        tag(`${num(p.valeur, 0)} €`, (scales.y.left + a.left) / 2, y, true, 0, a.left + 40);
         ctx.restore();
       },
     };
@@ -94,8 +126,8 @@ export function MonteCarlo({ lignes, capital, annees, volCible, source, rendemen
         chart.canvas.removeEventListener("pointermove", chart.$toucher);
       },
     };
-    const pas = jours > 300 ? 252 : 21;
-    const labels = mc.p50.map((_, i) => (i % pas === 0 ? (pas === 252 ? `A${i / 252}` : `M${i / 21}`) : ""));
+    // Axe du temps : graduations lisibles (« 3 mois », « 1 an »…) ; les autres jours n'ont pas d'étiquette (UX § 24)
+    const labels = mc.p50.map((_, i) => graduation(i, jours) ?? "");
     return {
       type: "line",
       data: {
@@ -108,6 +140,10 @@ export function MonteCarlo({ lignes, capital, annees, volCible, source, rendemen
       },
       options: {
         plugins: { legend: { position: "bottom", labels: { color: cssVar("--muted"), boxWidth: 12 } }, tooltip: { enabled: false } },
+        scales: {
+          x: { grid: { display: false },
+            ticks: { color: cssVar("--muted"), autoSkip: false, maxRotation: 0, callback: (_v: unknown, i: number) => graduation(i, jours) } },
+        },
       },
       plugins: [viseur, toucher],
     };
@@ -118,10 +154,10 @@ export function MonteCarlo({ lignes, capital, annees, volCible, source, rendemen
   const { mc } = calc;
   return (
     <>
-      <ChartBox config={cfg} height={230} interactif label="Éventail des trajectoires simulées du portefeuille ; toucher un point affiche la probabilité de dépasser cette valeur à cette date" />
+      <ChartBox config={cfg} height={260} interactif label="Éventail des trajectoires simulées du portefeuille ; toucher un point affiche la probabilité de dépasser cette valeur à cette date" />
       {sel ? (
         <p class="verdict">
-          {echeance(sel.jour).replace(/^d/, "D")}, plus de <b>{num(sel.valeur, 0)} €</b> ({pct(sel.valeur / capital - 1, 0)} par rapport à la mise) :{" "}
+          {echeance(sel.jour).replace(/^d/, "D")} ({moisVise(sel.jour)}), plus de <b>{num(sel.valeur, 0)} €</b> ({pct(sel.valeur / capital - 1, 0)} par rapport à la mise) :{" "}
           <b class={sel.proba < 0.5 ? "down" : "up"}>{probaTexte(sel.proba)}</b> des trajectoires, moins : {probaTexte(1 - sel.proba)}
         </p>
       ) : (

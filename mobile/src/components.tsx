@@ -433,7 +433,7 @@ export function ChartBox({ config, height = 220, label, interactif = false }: {
     const chart = new Chart(ref.current, cfg);
     return () => chart.destroy();
   }, [config]);
-  return <div class="chart" style={{ height }}>
+  return <div class="chart" style={{ height: `${height}px` }}>
     <canvas ref={ref} role="img" aria-label={label} style={interactif ? { touchAction: "none" } : undefined} />
   </div>;
 }

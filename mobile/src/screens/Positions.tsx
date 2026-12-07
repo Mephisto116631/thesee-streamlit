@@ -45,7 +45,7 @@ function Connexion() {
       <button class="more" disabled={enCours} onClick={google}>Continuer avec Google</button>
       <p class="hint">ou avec une adresse e-mail :</p>
       <label class="field">E-mail<input type="email" autocomplete="email" value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} /></label>
-      <label class="field" style={{ marginTop: 8 }}>Mot de passe
+      <label class="field" style={{ marginTop: "8px" }}>Mot de passe
         <input type="password" autocomplete="current-password" value={mdp} onInput={(e) => setMdp((e.target as HTMLInputElement).value)} /></label>
       <div class="actions-ordres">
         <button class="more" disabled={enCours || !email || mdp.length < 6} onClick={() => go(false)}>Se connecter</button>

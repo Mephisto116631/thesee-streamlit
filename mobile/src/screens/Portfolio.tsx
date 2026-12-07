@@ -230,12 +230,12 @@ export function Portfolio() {
               onChange={(ev) => maj({ capital: Math.max(50, Number((ev.target as HTMLInputElement).value) || 200) })} />
           </label>
         </div>
-        <div class="field" style={{ marginTop: 8 }}>Durée de placement
+        <div class="field" style={{ marginTop: "8px" }}>Durée de placement
           <div class="chips wrap" role="group" aria-label="Horizon">
             {HORIZONS_HOLD.map((x) => <button class={`chip ${e.horizon === x.k ? "on" : ""}`} onClick={() => maj({ horizon: x.k })}>{x.label}</button>)}
           </div>
         </div>
-        <div class="seg full" role="group" aria-label="Ce que je fixe" style={{ marginTop: 10 }}>
+        <div class="seg full" role="group" aria-label="Ce que je fixe" style={{ marginTop: "10px" }}>
           <button class={e.mode === "rendement" ? "on" : ""} onClick={() => maj({ mode: "rendement" })}>Je vise une rentabilité</button>
           <button class={e.mode === "risque" ? "on" : ""} onClick={() => maj({ mode: "risque" })}>Je limite le risque</button>
         </div>
@@ -440,7 +440,7 @@ export function ChoixSourceVol({ volIA, dispo, fiab, libelleIA }: {
     ) : <p class="hint">Risque mesuré sur <b>3 ans d'historique</b>.</p>;
   }
   return (
-    <div class="field" style={{ marginTop: 6 }}>Risque mesuré avec
+    <div class="field" style={{ marginTop: "6px" }}>Risque mesuré avec
       <div class="seg full" role="group" aria-label="Source de volatilité">
         <button class={!volIA ? "on" : ""} onClick={() => ecrireParametres({ sourceVol: "historique" })}>Historique 3 ans</button>
         <button class={volIA ? "on" : ""} disabled={!dispo} onClick={() => ecrireParametres({ sourceVol: "ia" })}>{libelleIA ?? `Prévision ${libelleSource(fiab.source)}`}</button>
@@ -514,7 +514,7 @@ function JaugeRisque({ vol, source, teste }: { vol: number; source: string; test
   const k = (x: number) => (r.vol === VOL_REPERE_US ? x : (x / VOL_REPERE_US) * r.vol);
   const mot = vol < k(0.144) ? "plus calme que le marché" : vol <= k(0.216) ? "proche du marché" : vol < k(0.28) ? "plus agité que le marché" : "beaucoup plus agité que le marché";
   return (
-    <div style={{ marginTop: 10 }}>
+    <div style={{ marginTop: "10px" }}>
       <p style={{ margin: 0 }}>Risque : <b>{pct(vol, 0, false)}</b> de volatilité par an, <b>{mot}</b> ({r.nom} ≈ {pct(r.vol, 0, false)}).</p>
       <p class="hint" style={{ margin: "2px 0 0" }}>Mesuré avec : {source}{teste && <> <BadgeTeste texte="testé" /></>}</p>
       <div class="jauge"><span class="curseur" style={{ left: pos(vol) }} /><span class="spx" style={{ left: pos(r.vol) }}>{r.nom === "S&P 500" ? "S&P 500" : "Indice"}</span></div>
@@ -551,7 +551,7 @@ function ReglageNombre({ label, valeur, min, max, pas, pctAff, onChange }: {
   label: string; valeur: number; min: number; max: number; pas: number; pctAff?: boolean; onChange: (v: number) => void;
 }) {
   return (
-    <label class="field" style={{ marginTop: 8 }}>
+    <label class="field" style={{ marginTop: "8px" }}>
       <span>{label} : <b>{pctAff ? pct(valeur, 0, false) : num(valeur, pas < 1 ? 1 : 0)}</b></span>
       <input type="range" min={min} max={max} step={pas} value={valeur} onInput={(ev) => onChange(Number((ev.target as HTMLInputElement).value))} />
     </label>
