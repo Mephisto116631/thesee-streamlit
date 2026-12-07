@@ -72,7 +72,7 @@ describe("format", () => {
 });
 
 import { probaAuDessus } from "./portfolio";
-import { echeance, probaTexte } from "./screens/MonteCarlo";
+import { echeance, graduation, moisVise, probaTexte } from "./screens/MonteCarlo";
 describe("Monte-Carlo interactif", () => {
   const pr = Array.from({ length: 250 }, (_, i) => 0.01 * Math.sin(i * 1.7) + 0.0003);
   const mc = monteCarlo(pr, 1000, 60, 500);
@@ -91,6 +91,19 @@ describe("Monte-Carlo interactif", () => {
   });
   it("cohérente avec la probabilité de perte", () => {
     expect(1 - probaAuDessus(mc.grille, 59, 1000)).toBeCloseTo(mc.probPerte, 1);
+  });
+  it("temps au point touché et axe lisible (UX § 24)", () => {
+    const auj = new Date("2026-12-07T12:00:00Z");
+    expect(moisVise(125, auj)).toBe("juin 2027");      // 126 séances ≈ 6 mois
+    expect(moisVise(251, auj)).toBe("décembre 2027");  // 252 séances ≈ 1 an
+    // Horizon 1 an : tous les 3 mois
+    const un = Array.from({ length: 252 }, (_, i) => graduation(i, 252)).filter((x) => x);
+    expect(un).toEqual(["3 mois", "6 mois", "9 mois", "1 an"]);
+    // Horizon 5 ans : tous les ans
+    const cinq = Array.from({ length: 1260 }, (_, i) => graduation(i, 1260)).filter((x) => x);
+    expect(cinq).toEqual(["1 an", "2 ans", "3 ans", "4 ans", "5 ans"]);
+    // Horizon 3 mois : tous les mois
+    expect(Array.from({ length: 63 }, (_, i) => graduation(i, 63)).filter((x) => x)).toEqual(["1 mois", "2 mois", "3 mois"]);
   });
   it("libellés", () => {
     expect(echeance(20)).toBe("dans 1 mois");

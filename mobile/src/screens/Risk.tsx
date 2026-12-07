@@ -226,7 +226,7 @@ function ExamenApprofondi() {
     return (
       <li class="ligne-labo">
         <div class="tete"><b>{titre}</b><span class={`badge ${ton(x.verdict, x.diagnostics)}`}>{x.verdict}</span></div>
-        <p class="hint" style={{ marginTop: 4 }}>{detail(x.diagnostics ?? {})} <small class="muted">({dateFr(x.cree_le)})</small></p>
+        <p class="hint" style={{ marginTop: "4px" }}>{detail(x.diagnostics ?? {})} <small class="muted">({dateFr(x.cree_le)})</small></p>
       </li>
     );
   };
