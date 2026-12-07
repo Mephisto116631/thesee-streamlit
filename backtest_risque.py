@@ -302,16 +302,25 @@ class Fisc:
         return max(0.0, self.taux * net)
 
 
+LIQUIDITES = "_liquidites"   # argent vendu par un stop (§ 4.58), rémunéré au taux sans risque du jour
+
+
 def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: str = "ia", base: str = "sp500",
                   capital: float = CAPITAL, derive_max: float = DERIVE_MAX, revision_mois: int = 1,
-                  seuil_ligne: float = SEUIL_LIGNE, impot: float = 0.0) -> dict:
+                  seuil_ligne: float = SEUIL_LIGNE, impot: float = 0.0, stop: dict | None = None,
+                  rf_jour: pd.Series | None = None, garder_serie: bool = False) -> dict:
     """Rejoue jour par jour un portefeuille du backtest (lignes avec `poids`), frais déduits.
     revision_mois = 1 : on suit chaque nouvelle recommandation (si la composition change ou si une ligne dérive
     de plus de `derive_max`). revision_mois = 6 ou 12 : la cible n'est révisée qu'à ces dates ; entre deux,
     on ne rééquilibre que si une ligne dépasse `seuil_ligne` du portefeuille (comme l'appli).
     impot > 0 : compte-titres (METHODE § 4.45) : prix de revient par ligne (PMP), ventes nettes de l'année imposées au
     31 décembre, moins-values reportées, tout vendu à la fin ; l'impôt est prélevé sur le portefeuille (rendement_net
-    compte alors l'impôt payé en route ; rendement_apres_impot, aussi celui de la vente finale)."""
+    compte alors l'impôt payé en route ; rendement_apres_impot, aussi celui de la vente finale).
+    stop (METHODE § 4.58, seulement avec revision_mois > 1) : {"type": "titre", "seuil": 0.2} (cours 20 % sous celui de la
+    révision), {"type": "titre_vol", "k": 1.0} (k fois la volatilité 1 an du titre à la révision, bornée à [10 %, 60 %]) ou
+    {"type": "portefeuille", "seuil": 0.15} (valeur 15 % sous celle de la révision). Seuil constaté à la clôture, vente à la clôture
+    du jour suivant, argent en liquidités (rf_jour : taux quotidien) jusqu'à la révision suivante, jamais racheté avant.
+    garder_serie : ajoute `_valeurs` (valeur nette chaque jour, pd.Series) pour les comparaisons ; à retirer avant d'enregistrer."""
     g = res[(res["portefeuille"] == nom_pf) & (res["variante"] == variante) & (res["base"] == base)]
     g = g.dropna(subset=["poids"]).sort_values("date") if "poids" in g else g.iloc[0:0]
     if g.empty:
@@ -335,6 +344,27 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
     valeurs = []                                   # valeur nette (frais déduits) chaque jour : courbe publiée (METHODE § 4.36)
     dates_cibles = sorted(cibles)
     j = 0
+    actif_stop = stop is not None and revision_mois > 1
+    rf_j = rf_jour.reindex(ret.index).ffill().fillna(0.0) if rf_jour is not None else None
+    arrete, a_vendre = set(), set()      # lignes vendues par le stop (« * » : tout) ; ventes décidées pour la clôture du jour
+    croissance, seuils = {}, {}          # cours / cours à la révision ; seuil de chaque ligne
+    ref_valeur, n_ventes_stop, part_liq = None, 0, 0.0
+
+    def sans_liq(p: dict) -> dict:
+        return {k: v for k, v in p.items() if k != LIQUIDITES}
+
+    def cible_effective(c: dict) -> dict:
+        """Cible sans les lignes vendues par le stop : leur part reste en liquidités jusqu'à la révision suivante."""
+        if not actif_stop or not arrete:
+            return dict(c)
+        if "*" in arrete:
+            return {LIQUIDITES: 1.0}
+        e = {k: v for k, v in c.items() if k not in arrete}
+        liq = sum(v for k, v in c.items() if k in arrete)
+        if liq > 0:
+            e[LIQUIDITES] = e.get(LIQUIDITES, 0.0) + liq
+        return e
+
     for jour in jours:
         if impot > 0:
             valeur, w = fisc.fin_d_annee(jour, valeur, w)
@@ -344,24 +374,65 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
             cible = nouvelle
             j += 1
             derive = max([abs(w.get(s, 0) - cible.get(s, 0)) for s in set(w) | set(cible)] or [1])
+            if actif_stop and change:            # révision : les lignes vendues par le stop peuvent revenir
+                arrete, a_vendre = set(), set()
             if revision_mois > 1:
-                agir = change or (max(w.values()) if w else 1) > seuil_ligne
+                lignes = sans_liq(w)
+                agir = change or (max(lignes.values()) if lignes else (0.0 if w else 1.0)) > seuil_ligne
             else:
                 agir = set(k for k, v in w.items() if v > 1e-4) != set(cible) or derive > derive_max
             if agir:
-                cout, ordres, _ = frais_et_ordres(w, cible, valeur)
+                nouvelle_w = cible_effective(cible)
+                cout, ordres, _ = frais_et_ordres(sans_liq(w), sans_liq(nouvelle_w), valeur)
                 if impot > 0:
-                    fisc.reequilibrer(w, cible, valeur, valeur - cout)
+                    fisc.reequilibrer(w, nouvelle_w, valeur, valeur - cout)
                 valeur -= cout
                 cout_total += cout
                 n_ordres += ordres
                 n_reeq += 1
-                w = dict(cible)
-        r = sum(wi * ret.at[jour, s] for s, wi in w.items() if s in ret.columns)
+                w = nouvelle_w
+                if actif_stop and change:
+                    ref_valeur = valeur
+                    croissance = {k: 1.0 for k in w if k != LIQUIDITES}
+                    if stop["type"] == "titre_vol":
+                        passe = ret.loc[:jour].iloc[-253:-1]
+                        seuils = {k: float(np.clip(stop["k"] * passe[k].std() * np.sqrt(252), 0.10, 0.60))
+                                  if k in passe and passe[k].notna().sum() > 120 else 0.60 for k in croissance}
+                    elif stop["type"] == "titre":
+                        seuils = {k: float(stop["seuil"]) for k in croissance}
+        rc = float(rf_j.at[jour]) if rf_j is not None else 0.0
+        r = sum(wi * ret.at[jour, s] for s, wi in w.items() if s in ret.columns) + w.get(LIQUIDITES, 0.0) * rc
         valeur *= 1 + r
         if w:
-            tot = sum(wi * (1 + ret.at[jour, s]) for s, wi in w.items() if s in ret.columns) or 1
-            w = {s: wi * (1 + ret.at[jour, s]) / tot for s, wi in w.items() if s in ret.columns}
+            def facteur(s):
+                return 1 + (rc if s == LIQUIDITES else ret.at[jour, s])
+            tot = sum(wi * facteur(s) for s, wi in w.items() if s in ret.columns or s == LIQUIDITES) or 1
+            w = {s: wi * facteur(s) / tot for s, wi in w.items() if s in ret.columns or s == LIQUIDITES}
+        if actif_stop:
+            if a_vendre:                                   # ventes décidées hier, faites à la clôture d'aujourd'hui
+                vend = (set(w) - {LIQUIDITES}) if "*" in a_vendre else (a_vendre & set(w))
+                nouvelle_w = {k: v for k, v in w.items() if k not in vend}
+                nouvelle_w[LIQUIDITES] = nouvelle_w.get(LIQUIDITES, 0.0) + sum(w[k] for k in vend)
+                cout, ordres, _ = frais_et_ordres(sans_liq(w), sans_liq(nouvelle_w), valeur)
+                if impot > 0:
+                    fisc.reequilibrer(w, nouvelle_w, valeur, valeur - cout)
+                valeur -= cout
+                cout_total += cout
+                n_ordres += ordres
+                n_ventes_stop += len(vend)
+                w = nouvelle_w
+                arrete |= {"*"} if "*" in a_vendre else vend
+                a_vendre = set()
+            for k in croissance:
+                if k in ret.columns:
+                    croissance[k] *= 1 + ret.at[jour, k]
+            if stop["type"] == "portefeuille":
+                if ref_valeur and "*" not in arrete and valeur <= (1 - stop["seuil"]) * ref_valeur:
+                    a_vendre = {"*"}
+            else:
+                a_vendre = {k for k, g_ in croissance.items()
+                            if k not in arrete and w.get(k, 0.0) > 1e-9 and g_ <= 1 - seuils.get(k, 1.0)}
+            part_liq += w.get(LIQUIDITES, 0.0)
         serie.append((jour, r))
         valeurs.append((jour, valeur))
     r = pd.Series(dict(serie))
@@ -377,9 +448,13 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
         final = valeur - fisc.liquider(valeur, w)
         out.update({"impot": impot, "rendement_apres_impot": float((max(final, 0.0) / capital) ** (1 / annees) - 1),
                     "impot_en_route_par_an": fisc.paye / capital / annees, "impot_final": (valeur - final) / capital})
+    if actif_stop and annees:
+        out.update({"ventes_stop_par_an": n_ventes_stop / annees, "part_liquidites": part_liq / max(len(jours), 1)})
     v = pd.Series(dict(valeurs))
     if len(v):
         out.update(courbe_mensuelle(v / capital * 100.0))
+    if garder_serie:
+        out["_valeurs"] = v
     # Promesse de risque : volatilité réelle par semestre, comparée à la limite
     limite = PORTEFEUILLES_RISQUE.get(nom_pf)
     if limite:
@@ -417,6 +492,256 @@ def courbe_indice(px: pd.DataFrame, debut: str, fin: str, indice: str = "SPY") -
     out["rendement_net"] = float((s.iloc[-1] / s.iloc[0]) ** (1 / annees) - 1)
     out["volatilite"] = float(s.pct_change().std() * np.sqrt(252))
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Stop-loss (METHODE § 4.58) : règles fixées à l'avance, mélange de même perte, seuil appris par action
+# ---------------------------------------------------------------------------------------------------------------------
+REGLES_STOP = {                      # les 6 règles du protocole ; aucune autre ne sera ajoutée après coup
+    "titre_20": {"type": "titre", "seuil": 0.20},
+    "titre_30": {"type": "titre", "seuil": 0.30},
+    "titre_1sigma": {"type": "titre_vol", "k": 1.0},
+    "titre_1_5sigma": {"type": "titre_vol", "k": 1.5},
+    "portefeuille_15": {"type": "portefeuille", "seuil": 0.15},
+    "portefeuille_20": {"type": "portefeuille", "seuil": 0.20},
+}
+MOITIES_STOP = (("2006-01-01", "2015-12-31"), ("2016-01-01", "2099-12-31"))
+REDUCTION_PERTE_MIN = 0.05           # S1 : au moins 5 points de perte maximale en moins
+GRILLE_SEUILS = (0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50)   # + « aucun stop »
+GRILLE_K = (0.5, 1.0, 1.5, 2.0, 3.0)
+DEBUT_VERIF_SEUILS = "2016-01-01"
+MIN_FENETRES_TITRE = 6
+
+
+def taux_quotidien(taux_pct: pd.Series) -> pd.Series:
+    """Taux annuel en % (FRED DGS3MO) -> rendement d'un jour de bourse."""
+    return (1 + taux_pct.astype(float) / 100.0) ** (1 / 252) - 1
+
+
+def _periode(v: pd.Series, debut=None, fin=None) -> pd.Series:
+    v = v.dropna()
+    if debut is not None:
+        v = v[v.index >= pd.Timestamp(debut)]
+    if fin is not None:
+        v = v[v.index <= pd.Timestamp(fin)]
+    return v
+
+
+def mesures_valeurs(v: pd.Series, debut=None, fin=None) -> dict:
+    """Rendement annuel et perte maximale (du sommet au creux, chaque jour) d'une valeur quotidienne sur [debut, fin]."""
+    v = _periode(v, debut, fin)
+    if len(v) < 22:
+        return {}
+    annees = (len(v) - 1) / 252
+    return {"rendement_net": float((v.iloc[-1] / v.iloc[0]) ** (1 / annees) - 1),
+            "perte_max": float((v / v.cummax() - 1).min()),
+            "debut": pd.Timestamp(v.index[0]).strftime("%Y-%m-%d"), "fin": pd.Timestamp(v.index[-1]).strftime("%Y-%m-%d")}
+
+
+def melange(v: pd.Series, rf_jour: pd.Series | None, a: float) -> pd.Series:
+    """Référence (part a) + liquidités (1 − a), rééquilibré chaque jour, base = première valeur de v."""
+    r = v.pct_change().fillna(0.0)
+    c = rf_jour.reindex(r.index).ffill().fillna(0.0) if rf_jour is not None else 0.0
+    m = (1 + a * r + (1 - a) * c).cumprod()
+    return m * float(v.iloc[0])
+
+
+def melange_meme_perte(v: pd.Series, rf_jour: pd.Series | None, perte_cible: float, debut=None, fin=None) -> dict:
+    """§ 4.58 : part en actions a ∈ [0, 1] telle que le mélange référence + liquidités ait la perte maximale `perte_cible`
+    (négative) sur [debut, fin]. Si la règle perd plus que la référence, a = 1 (la référence elle-même)."""
+    v = _periode(v, debut, fin)
+    if len(v) < 22 or perte_cible is None:
+        return {}
+
+    def perte(a):
+        m = melange(v, rf_jour, a)
+        return float((m / m.cummax() - 1).min())
+
+    if perte(1.0) >= perte_cible:
+        a = 1.0
+    else:
+        lo, hi = 0.0, 1.0
+        for _ in range(40):
+            mid = (lo + hi) / 2
+            if perte(mid) < perte_cible:
+                hi = mid
+            else:
+                lo = mid
+        a = lo
+    return {"part_actions": a, **mesures_valeurs(melange(v, rf_jour, a))}
+
+
+def comparer_stop(v_stop: pd.Series, v_ref: pd.Series, rf_jour: pd.Series | None, moities=MOITIES_STOP) -> dict:
+    """Mesures du stop, de la référence et du mélange de même perte, sur toute la période puis sur chaque moitié."""
+    def bloc(debut=None, fin=None):
+        s = mesures_valeurs(v_stop, debut, fin)
+        return {"stop": s, "reference": mesures_valeurs(v_ref, debut, fin),
+                "melange": melange_meme_perte(v_ref, rf_jour, s.get("perte_max"), debut, fin) if s else {}}
+    return {"complet": bloc(), "moities": [bloc(a, b) for a, b in moities]}
+
+
+def decision_stop(cas: dict, reduction_min: float = REDUCTION_PERTE_MIN, portefeuilles=("sharpe_max", "risque_15")) -> dict:
+    """Règles S1, S2, S3 du § 4.58. cas = {règle: {portefeuille: comparer_stop(...)}}, sans impôt (PEA).
+    Une règle est retenue (comme option, jamais par défaut) si S1, S2 et S3 tiennent pour les deux portefeuilles."""
+    def s12(b):
+        s, r, m = b.get("stop") or {}, b.get("reference") or {}, b.get("melange") or {}
+        if None in (s.get("perte_max"), r.get("perte_max"), s.get("rendement_net"), m.get("rendement_net")):
+            return None, None
+        return bool(s["perte_max"] - r["perte_max"] >= reduction_min), bool(s["rendement_net"] > m["rendement_net"])
+
+    regles = {}
+    for regle, par_pf in cas.items():
+        detail = {}
+        for nom_pf in portefeuilles:
+            c = par_pf.get(nom_pf) or {}
+            s1, s2 = s12(c.get("complet") or {})
+            moities = [s12(b) for b in c.get("moities") or []]
+            s3 = len(moities) == 2 and all(a is True and b is True for a, b in moities)
+            detail[nom_pf] = {"S1": s1, "S2": s2, "S3": s3, "ok": s1 is True and s2 is True and s3}
+        regles[regle] = {"retenue": all(d["ok"] for d in detail.values()), "portefeuilles": detail}
+    retenues = [k for k, v in regles.items() if v["retenue"]]
+    texte = ("retenue comme option : " + ", ".join(retenues) if retenues
+             else "aucune règle de stop retenue : la protection reste la part en actions")
+    return {"retenues": retenues, "regles": regles, "texte": texte}
+
+
+def crises_valeur(v: pd.Series, indice: pd.Series) -> dict:
+    """Pour chaque crise : perte de v pendant la chute de l'indice (de son sommet à son creux dans la plage) et
+    rentabilité de v dans les 12 mois après le creux."""
+    out = {}
+    indice = indice.dropna()
+    for nom, (a, b) in pf.PLAGES_CRISES.items():
+        seg = indice[(indice.index >= pd.Timestamp(a)) & (indice.index <= pd.Timestamp(b))]
+        if len(seg) < 5 or v.index.min() > seg.index[0] or v.index.max() < seg.index[-1]:
+            continue
+        creux = seg.idxmin()
+        sommet = seg[:creux].idxmax()
+        if sommet >= creux:
+            continue
+        v_s, v_c = float(v.asof(sommet)), float(v.asof(creux))
+        apres = v[v.index > creux].iloc[:252]
+        out[nom] = {"sommet": sommet.strftime("%Y-%m-%d"), "creux": creux.strftime("%Y-%m-%d"),
+                    "chute": v_c / v_s - 1, "rebond_12m": float(apres.iloc[-1]) / v_c - 1 if len(apres) >= 200 else None}
+    return out
+
+
+def _gain_fenetres(P: np.ndarray, theta: np.ndarray, cum_rf: np.ndarray) -> np.ndarray:
+    """P (jours × titres), cours / cours d'entrée ; theta (titres,) : seuil de chaque titre (inf : aucun stop).
+    Seuil constaté à la clôture, sortie à la clôture du jour suivant, liquidités rémunérées jusqu'à la fin."""
+    n = P.shape[0]
+    touche = P <= (1 - theta)[None, :]
+    a_touche = touche.any(axis=0)
+    sortie = np.minimum(touche.argmax(axis=0) + 1, n - 1)
+    cols = np.arange(P.shape[1])
+    g_stop = P[sortie, cols] * (cum_rf[-1] / cum_rf[sortie]) - 1
+    return np.where(a_touche, g_stop, P[-1] - 1)
+
+
+def fenetres_stop(px: pd.DataFrame, composition: pd.DataFrame | None, debut: str = "2006-01-01",
+                  rf_jour: pd.Series | None = None, grille=GRILLE_SEUILS, grille_k=GRILLE_K) -> pd.DataFrame:
+    """§ 4.58, seuil appris par action : une ligne par (fenêtre de 6 mois, membre du S&P 500 à son début), avec le gain
+    de la fenêtre pour chaque seuil de la grille (« s10 »…), sans stop (« aucun ») et pour k × volatilité 1 an (« k0.5 »…)."""
+    px = px.sort_index()
+    ret = px.pct_change(fill_method=None)
+    debuts = dates_revision(px.index[px.index >= pd.Timestamp(debut)], 6)
+    rc = rf_jour.reindex(px.index).ffill().fillna(0.0) if rf_jour is not None else pd.Series(0.0, index=px.index)
+    lignes = []
+    for d0, d1 in zip(debuts[:-1], debuts[1:]):
+        membres = mh.membres_du_jour(composition, d0, px.columns)
+        membres = [s for s in pf.une_ligne_par_societe(list(membres)) if s != mh.INDICE]
+        fen = px.loc[d0:d1, membres]
+        depart = fen.iloc[0]
+        membres = [s for s in membres if np.isfinite(depart[s]) and depart[s] > 0]
+        if len(membres) < 20:
+            continue
+        P = (fen[membres].ffill() / depart[membres]).to_numpy(float)
+        cum = np.cumprod(1 + rc.loc[d0:d1].to_numpy(float))
+        cum = cum / cum[0]
+        passe = ret.loc[:d0, membres].iloc[-253:-1]
+        sigma = passe.std() * np.sqrt(252)
+        sigma[passe.notna().sum() < 120] = np.nan
+        out = pd.DataFrame({"date": d0, "symbol": membres, "sigma": sigma.to_numpy(float)})
+        out["aucun"] = P[-1] - 1
+        for s in grille:
+            out[f"s{round(s * 100)}"] = _gain_fenetres(P, np.full(len(membres), s), cum)
+        for k in grille_k:
+            th = np.where(np.isfinite(out["sigma"]), k * out["sigma"], np.inf)
+            out[f"k{k:g}"] = _gain_fenetres(P, th, cum)
+        lignes.append(out)
+    return pd.concat(lignes, ignore_index=True) if lignes else pd.DataFrame()
+
+
+def _resume_gains(g: pd.Series) -> dict:
+    g = g.dropna()
+    if g.empty:
+        return {}
+    q = g.quantile(0.05)
+    return {"gain_moyen": float(g.mean()), "pire_5pc": float(g[g <= q].mean()), "n": int(len(g))}
+
+
+def _ecart_par_date(fen: pd.DataFrame, a: pd.Series, b: pd.Series) -> dict:
+    """Écart moyen a − b, t regroupé par date de fenêtre (les titres d'une même fenêtre bougent ensemble)."""
+    d = (a - b).groupby(fen.loc[a.index, "date"]).mean().dropna()
+    if len(d) < 3:
+        return {"ecart": float(d.mean()) if len(d) else None, "n_dates": int(len(d))}
+    se = float(d.std(ddof=1) / np.sqrt(len(d)))
+    t = float(d.mean() / se) if se > 1e-12 else (0.0 if abs(d.mean()) < 1e-12 else None)
+    return {"ecart": float(d.mean()), "t": t, "n_dates": int(len(d))}
+
+
+def seuils_par_titre(fen: pd.DataFrame, debut_verif: str = DEBUT_VERIF_SEUILS, min_fenetres: int = MIN_FENETRES_TITRE) -> dict:
+    """§ 4.58 : apprend sur les fenêtres avant `debut_verif` (1) un seuil par action, (2) un seuil commun, (3) un multiple k
+    de la volatilité ; puis compare sur les fenêtres suivantes, jamais vues. « Meilleur » = gain moyen par fenêtre le plus haut."""
+    if fen.empty:
+        return {}
+    cols_s = [c for c in fen.columns if c.startswith("s") and c[1:].isdigit()] + ["aucun"]
+    cols_k = [c for c in fen.columns if c.startswith("k")]
+    app = fen[fen["date"] < pd.Timestamp(debut_verif)]
+    ver = fen[fen["date"] >= pd.Timestamp(debut_verif)]
+    if app.empty or ver.empty:
+        return {}
+    commun = str(app[cols_s].mean().idxmax())
+    k_meilleur = str(app[cols_k].mean().idxmax())
+    par_titre = {}
+    for s, g in app.groupby("symbol"):
+        if len(g) >= min_fenetres:
+            par_titre[s] = str(g[cols_s].mean().idxmax())
+
+    def choix(df, mode):
+        if mode == "aucun":
+            col = pd.Series("aucun", index=df.index)
+        elif mode == "commun":
+            col = pd.Series(commun, index=df.index)
+        elif mode == "k_volatilite":
+            col = pd.Series(k_meilleur, index=df.index)
+        else:
+            col = df["symbol"].map(par_titre).fillna(commun)
+        v = df[cols_s + cols_k].to_numpy(float)
+        idx = pd.Index(cols_s + cols_k).get_indexer(col)
+        return pd.Series(v[np.arange(len(df)), idx], index=df.index)
+
+    modes = ("aucun", "commun", "k_volatilite", "par_titre")
+    gains_app = {m: choix(app, m) for m in modes}
+    gains_ver = {m: choix(ver, m) for m in modes}
+    rangs = pd.Series(par_titre).value_counts()
+    seuil_num = pd.Series({s: (1.0 if c == "aucun" else int(c[1:]) / 100) for s, c in par_titre.items()})
+    sig = app.groupby("symbol")["sigma"].mean().reindex(seuil_num.index)
+    lien = float(seuil_num.corr(sig, method="spearman")) if len(seuil_num) > 10 else None
+    return {
+        "seuil_commun": commun, "k_meilleur": k_meilleur, "n_titres_par_titre": len(par_titre),
+        "repartition_par_titre": {k: int(v) for k, v in rangs.items()},
+        "lien_seuil_volatilite_spearman": lien,
+        "apprentissage": {m: _resume_gains(g) for m, g in gains_app.items()},
+        "verification": {m: _resume_gains(g) for m, g in gains_ver.items()},
+        "ecarts_verification": {
+            "par_titre_moins_commun": _ecart_par_date(ver, gains_ver["par_titre"], gains_ver["commun"]),
+            "par_titre_moins_aucun": _ecart_par_date(ver, gains_ver["par_titre"], gains_ver["aucun"]),
+            "k_moins_aucun": _ecart_par_date(ver, gains_ver["k_volatilite"], gains_ver["aucun"]),
+            "commun_moins_aucun": _ecart_par_date(ver, gains_ver["commun"], gains_ver["aucun"]),
+        },
+        "grille_verification": {c: _resume_gains(ver[c]) for c in cols_s + cols_k},
+        "n_fenetres": {"apprentissage": int(app["date"].nunique()), "verification": int(ver["date"].nunique())},
+    }
 
 
 LIMITES_MARGE = [0.08, 0.10, 0.12, 0.15, 0.18, 0.20, 0.22, 0.25, 0.28, 0.30, 0.35]   # grille affichée par l'appli (METHODE § 7.4)
