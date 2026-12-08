@@ -4102,3 +4102,32 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
   horizon) et aucun des 132 patterns testés ne donne un avantage fiable une fois les frais payés.
   - Ce qui se prévoit, c'est le **risque** (§ 4.9), pas la direction des cours. La méthode garde donc son principe : choisir la
     part en actions et la diversification, pas le moment d'acheter ou de vendre.
+
+## 49. Résultat : base + 10 % de poche risquée, rejoué depuis 2006 (§ 4.66 ; lot du 08/12/2026, PR #100)
+
+- **Base A** (« Je limite le risque » à 15 %, hybride, révision tous les 6 mois, frais réels) :
+  - 12,1 %/an, volatilité réalisée 26,7 %, perte maximale −48,4 %, ratio de Sharpe 0,39 ;
+  - pertes dans les crises : −41 % (2008), −30 % (2020), −32 % (2022).
+  - La volatilité réalisée sur toute la période dépasse nettement la limite. C'est déjà connu (essai de la marge du 04/12/2026 :
+    27,0 %) : les crises la font bondir, alors que la limite est tenue la plupart des semestres. Ce n'est pas un effet de la poche
+    risquée.
+
+| Poche risquée (10 %) | Seule : rendement / volatilité / perte max | Corrélation avec la base | B : rendement / volatilité / perte max / Sharpe | Part du risque (B) | C (risque constant) : rendement / volatilité / perte max | Part en actions de la base (C) |
+|---|---|---|---|---|---|---|
+| Nasdaq-100 (QQQ) | 15,9 % / 22 % / −53 % | 0,51 | 12,6 % / 25,2 % / −48,2 % / 0,43 | 5 % | identique à B | 100 % |
+| Petites capitalisations (IWM) | 8,8 % / 24 % / −59 % | 0,49 | 11,9 % / 25,4 % / −48,1 % / 0,40 | 5 % | 11,9 % / 25,3 % / −48,1 % | 100 % |
+| 10 actions les plus volatiles | 11,8 % / 43 % / −79 % | 0,61 | 12,5 % / 26,9 % / −51,1 % / 0,40 | 11 % | 12,2 % / 26,2 % / −50,0 % | 97 % en moyenne |
+
+- **Crises**, perte de B puis de C :
+  - 10 volatiles : 2008 −44 / −43 %, 2020 −32 / −30 %, 2022 −30 / −28 % ;
+  - Nasdaq-100 : −42, −30, −32 % (B et C identiques).
+- **Lecture** :
+  1. Une poche de 10 % change peu l'ensemble : elle prend de 5 à 12 % du risque, et la perte maximale varie de +0,3 à −2,7 points.
+  2. Le Nasdaq-100 et les petites capitalisations ont un risque proche de celui de la base, et ne lui sont liés qu'à moitié
+     (corrélation 0,5). Ils ont même **baissé** la volatilité réalisée (−1,3 à −1,5 point) : c'est l'effet de la diversification.
+     Le risque constant n'a alors rien eu à corriger.
+  3. Les 10 actions les plus volatiles sont vraiment risquées : −79 % au pire seules, soit environ −8 % du total à 10 %. Sans
+     ajustement, elles ont aggravé la perte maximale de 2,7 points. Avec le risque constant, la base est passée à 97 % d'actions en
+     moyenne et la volatilité réalisée est restée sous celle de la base (−0,5 point).
+  4. **Le risque constant a tenu** : dans les trois cas, la volatilité réalisée de C est inférieure ou égale à celle de A.
+- **Ce qui change** : rien. La poche risquée et le risque constant (§ 4.65) restent tels quels dans l'appli.
