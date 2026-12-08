@@ -3919,3 +3919,79 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
   - sur 2006-2026, ni stop-loss, ni seuil par horizon, ni pattern après une chute ne donne une règle fiable ;
   - après une chute, le comportement moyen est un rebond modeste, surtout porté par le marché, plus faible depuis 2016 et trop
     incertain pour être exploité une fois les frais payés.
+
+## 48. Résultats des trois candidats : hausses, résultats trimestriels, figures de graphique (§§ 4.61 à 4.63 ; lot du 08/12/2026, run n° 47961137758, PR #97)
+
+### 48.1 Décision : aucun pattern exploitable, dans aucune des trois familles
+- **Verdict des trois essais** : « aucun pattern exploitable : rien de net avant 2016 ».
+- Aucun pattern n'approche le seuil de Holm en découverte. Les p les plus petits sont 0,093 (hausses), 0,066 (résultats) et 0,117
+  (figures).
+- Avec les 54 patterns du § 4.60, cela fait **132 patterns** testés sur 2006-2026 et **aucun confirmé**.
+
+### 48.2 Après une forte hausse (§ 4.61)
+- **Données** : 154 089 hausses, dont 61 230 en découverte et 92 538 en confirmation. 248 ont été écartées par le filtre de
+  qualité, et 36 patterns sur 54 étaient testables.
+- **Écart au-delà de β × marché** : il est légèrement négatif presque partout, de −0,1 à −0,3 point, avant comme après 2016.
+  - C'est un petit repli, dans le sens du « retour à la moyenne » de court terme, mais loin d'être significatif et loin sous les
+    0,5 point de frais.
+  - Le plus net : une hausse d'au moins 5 % en 5 séances de marché, mesurée sur 10 séances, donne −0,19 point (t = −1,94,
+    p = 0,093) puis −0,22 point après 2016.
+- **Reprise** (constat, depuis la clôture du jour de la hausse, 2006-2026, hausses propres à l'action) :
+
+| Hausse propre à l'action | Hausses | 5 séances | 21 séances (médiane) | Dont marché / propre | Rendue en 21 séances (normal) |
+|---|---|---|---|---|---|
+| ≥ 5 % en 1 séance | 12 235 | +0,47 % | +1,31 % (+1,16 %) | +1,24 / +0,07 | 39 % (35 %) |
+| ≥ 10 % en 1 séance | 2 640 | +0,06 % | +1,39 % (+0,79 %) | +0,71 / +0,67 | 31 % (20 %) |
+| ≥ 15 % en 1 séance | 996 | +0,20 % | +3,71 % (+1,96 %) | +1,76 / +1,94 | 31 % (15 %) |
+| ≥ 10 % en 5 séances | 9 808 | −0,05 % | +0,81 % (+0,70 %) | +1,32 / −0,51 | 24 % (19 %) |
+
+  - « Rendue » : le cours est revenu sous son niveau d'avant la hausse.
+  - Comme pour les chutes, l'écart avec la chance normale vient au moins en partie du risque plus élevé après un grand mouvement.
+
+### 48.3 Après les résultats trimestriels (§ 4.62)
+- **Données** :
+  - 53 407 communiqués de résultats (8-K item 2.02) pour 690 titres ; 48 256 retenus, à raison d'un par 20 séances ;
+  - **512 titres sans identifiant SEC actuel**, c'est-à-dire des sociétés rachetées ou disparues, qui sont absentes (limite écrite
+    au § 4.62) ;
+  - 35 % des annonces font réagir le cours d'au moins 5 % au-delà du marché, sur 3 séances.
+  - **Réaction moyenne** : +9,1 % et −9,3 % dans les classes de ±5 % ; +14,7 % et −15,0 % dans celles de ±10 %.
+  - 12 387 événements au total, une annonce pouvant compter dans deux classes.
+- **Découverte** : rien de net. Le plus proche est une dérive de +0,62 point sur 21 séances après une réaction d'au moins +5 %
+  (t = 2,09, p = 0,066).
+- **Confirmation, 2016-2026, sur 63 séances** :
+  - après une réaction d'au moins +5 % : −0,79 point (t = −1,69) ;
+  - après une réaction d'au moins +10 % : +0,70 point (t = 0,52) ;
+  - après une réaction d'au plus −5 % : −0,87 point (t = −1,21) ;
+  - après une réaction d'au plus −10 % : −1,84 point (t = −2,17).
+- **Lecture** :
+  - pas de dérive après les bonnes nouvelles ;
+  - après les mauvaises, un léger retard sur le marché depuis 2016. Mais avant 2016, le sens était inverse (+1,76 et +1,44 point
+    sur 63 séances). Un effet qui change de signe d'une période à l'autre n'est pas un pattern.
+  - C'est conforme à la lecture écrite d'avance : la dérive après l'annonce n'est plus exploitable sur les grandes valeurs
+    américaines.
+
+### 48.4 Figures de graphique (§ 4.63)
+- **Données** : 24 891 signaux, dont 9 325 cassures de résistance, 4 376 cassures de support, 5 548 croisements haussiers et
+  5 642 croisements baissiers. 27 ont été écartés par le filtre de qualité.
+- **Découverte** : rien de net. Le plus proche est le croisement haussier, mesuré sur 21 séances : +0,35 point (t = 1,73,
+  p = 0,117).
+- **Confirmation, 2016-2026, sur 63 séances** :
+  - cassure de résistance : −0,87 point (t = −3,13) ;
+  - cassure de support : +0,59 point (t = 0,41) ;
+  - croisement haussier : −0,58 point (t = −0,91) ;
+  - croisement baissier : −0,26 point (t = −0,52).
+  - Dans chaque cas, à peu près une action sur deux fait mieux que β × marché (46 à 53 %).
+- **Constat, une piste seulement** :
+  - depuis 2016, une cassure du plus haut de l'année est suivie d'un léger **retard** sur le marché : −0,47 point sur 21 séances
+    (t = −4,29) et −0,87 point sur 63 séances. C'est l'inverse de ce qu'enseigne l'analyse technique ;
+  - avant 2016, l'écart était positif et non significatif (+0,51 et +0,27 point).
+  - Comme il n'apparaît qu'en confirmation, ce n'est pas un pattern au sens du protocole (§ 4.12, règle 7). L'éprouver
+    demanderait un protocole séparé sur des données nouvelles (autre marché, années à venir).
+
+### 48.5 Ce qui change
+- **Rien dans le conseil.**
+- Les trois résultats sont affichés dans Risque › Modèles IA › Examen approfondi (UX § 28), avec une entrée dans « Nouveautés ».
+- **Bilan des §§ 45 à 48** : sur 2006-2026 et les grandes valeurs américaines, aucune règle de vente (stop-loss, seuil par
+  horizon) et aucun des 132 patterns testés ne donne un avantage fiable une fois les frais payés.
+  - Ce qui se prévoit, c'est le **risque** (§ 4.9), pas la direction des cours. La méthode garde donc son principe : choisir la
+    part en actions et la diversification, pas le moment d'acheter ou de vendre.

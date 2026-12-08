@@ -13,6 +13,10 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 25, date: "2026-12-08", titre: "Hausses, résultats, graphiques : rien de fiable", marche: "us", lien: "#/risque/ia",
+    texte: "78 nouveaux patterns testés depuis 2006 : après une forte hausse, après l'annonce des résultats, après une cassure ou "
+      + "un croisement de moyennes. Aucun ne se répète de façon fiable, frais compris. Ce qui se prévoit, c'est le risque, pas la "
+      + "direction des cours." },
   { n: 24, date: "2026-12-07", titre: "Après une chute : pas de pattern fiable", marche: "us", lien: "#/risque/ia",
     texte: "54 patterns testés depuis 2006 : chute de 5 à 15 % en 1 à 10 jours, puis les jours suivants. Aucun ne se répète de façon "
       + "fiable après 2016. Le tableau donne la reprise moyenne et la part des actions revenues à leur cours d'avant en un mois." },

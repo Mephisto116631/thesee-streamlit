@@ -64,7 +64,7 @@ export function texteHausses(d: any): string {
 
 export function texteResultats(d: any): string {
   const n = d?.annonces?.retenues;
-  return `12 patterns testés${NB}: réaction d'au moins ±5 ou ±10${NB}% à l'annonce des résultats (formulaires 8-K de la SEC), `
+  return `12 patterns testés${NB}: réaction d'au moins ±5 ou ±10${NB}% à l'annonce des résultats (formulaires 8\u2011K de la SEC), `
     + `puis les 5, 21 et 63${NB}séances suivantes. Découverte avant 2016, confirmation après, frais compris${NB}: ${resultat(d).texte}. `
     + `Sur 2016-2026, dans les 3${NB}mois suivants, par rapport au marché${NB}: ${signe(conf63(d, "reaction_plus5"))} après une réaction `
     + `d'au moins +5${NB}%, ${signe(conf63(d, "reaction_moins5"))} après une réaction d'au plus −5${NB}%`
