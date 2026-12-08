@@ -95,6 +95,47 @@ def ciks(ua: str) -> dict[str, int]:
     return {str(v["ticker"]).upper().replace(".", "-"): int(v["cik_str"]) for v in data.values()}
 
 
+URL_SOUMISSIONS = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
+URL_SOUMISSIONS_FICHIER = "https://data.sec.gov/submissions/{nom}"
+ITEM_RESULTATS = "2.02"                   # 8-K : « Results of Operations and Financial Condition » (METHODE § 4.62)
+
+
+def _annonces_bloc(bloc: dict) -> list[str]:
+    """Dates de dépôt des 8-K portant l'item 2.02 dans un bloc de la liste des dépôts (colonnes parallèles)."""
+    formes, dates, items = (bloc or {}).get("form", []), (bloc or {}).get("filingDate", []), (bloc or {}).get("items", [])
+    out = []
+    for f, d, it in zip(formes, dates, items):
+        if f == "8-K" and d and ITEM_RESULTATS in [x.strip() for x in str(it or "").split(",")]:
+            out.append(d)
+    return out
+
+
+def annonces_resultats(symboles: list[str], ua: str | None = None, depuis: str = "2005-06-01") -> pd.DataFrame:
+    """§ 4.62 : dates des communiqués de résultats (8-K item 2.02) depuis `depuis`, lues dans la liste des dépôts EDGAR
+    (récents, puis fichiers plus anciens s'ils couvrent la période). Sociétés avec un CIK actuel seulement."""
+    ua = ua or os.environ.get("SEC_USER_AGENT", "")
+    if not ua.strip():
+        raise RuntimeError("Secret SEC_USER_AGENT absent : la SEC refuse les requêtes anonymes.")
+    table = ciks(ua)
+    lignes, manquants = [], 0
+    for s in symboles:
+        cik = table.get(s.upper())
+        if cik is None:
+            manquants += 1
+            continue
+        j = _get(URL_SOUMISSIONS.format(cik=cik), ua) or {}
+        depots = j.get("filings", {})
+        dates = _annonces_bloc(depots.get("recent", {}))
+        for f in depots.get("files", []):
+            if str(f.get("filingTo", "9999")) >= depuis:
+                dates += _annonces_bloc(_get(URL_SOUMISSIONS_FICHIER.format(nom=f.get("name", "")), ua) or {})
+        lignes += [(s, d) for d in dates if d >= depuis]
+    print(f"[SEC] annonces de résultats : {len(lignes)} pour {len(symboles) - manquants} titres ({manquants} sans CIK)")
+    out = pd.DataFrame(lignes, columns=["symbol", "date"]).drop_duplicates()
+    out["date"] = _ns(out["date"])
+    return out.sort_values(["symbol", "date"]).reset_index(drop=True)
+
+
 def extraire(faits: dict, symbol: str) -> pd.DataFrame:
     """companyfacts JSON -> lignes (symbol, variable, end, filed, val), dédoublonnées :
     pour chaque période, la PREMIÈRE publication (pas les corrections ultérieures)."""

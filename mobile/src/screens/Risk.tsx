@@ -11,6 +11,7 @@ import { fmt } from "../ranges";
 import { desaccords, listeMethodes, tonEnsemble } from "../methodes";
 import { CLASSES_RISQUE, resumeSeuilsHorizon, resumeStopLoss, texteSeuil, texteSeuilsHorizon, texteStopLoss } from "../stops";
 import { celluleReprise, celluleReprise21, celluleRetour, etiquettePatterns, resumePatterns, textePatterns } from "../chutes";
+import { etiquetteFamille, texteFigures, texteHausses, texteResultats, tonFamille } from "../patternsAutres";
 
 export function Risk({ tab, go }: { tab: "credit" | "ia"; go: (h: string) => void }) {
   return (
@@ -331,6 +332,12 @@ function ExamenApprofondi() {
                 Normal : la même hausse atteinte par la même action à des dates tirées au hasard ; après une chute, l'action bouge plus
                 fort dans les deux sens, ce qui explique une part de l'écart.</p>
             </>))}
+        {ligne("examen_patterns_hausses", "Après une forte hausse : poursuite ou repli ?", (_, d) => tonFamille(d),
+          (d) => texteHausses(d), (_, d) => etiquetteFamille(d))}
+        {ligne("examen_patterns_resultats", "Après les résultats trimestriels", (_, d) => tonFamille(d),
+          (d) => texteResultats(d), (_, d) => etiquetteFamille(d))}
+        {ligne("examen_patterns_figures", "Figures de graphique", (_, d) => tonFamille(d),
+          (d) => texteFigures(d), (_, d) => etiquetteFamille(d))}
       </ul>
       {eu && <p class="hint">Les autres épreuves (méthodes reconnues, placebo, crises, autre marché, frais réels…) n'ont été faites
         qu'aux États-Unis.</p>}

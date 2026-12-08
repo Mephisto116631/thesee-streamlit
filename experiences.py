@@ -145,6 +145,12 @@ EXPERIENCES_EXAMEN = {
     "examen_patterns_court_terme": "Patterns à court terme (§ 4.60) : après une chute de 5, 10 ou 15 % en 1, 5 ou 10 séances "
                                    "(propre à l'action ou de marché), rebond ou poursuite sur 5, 10 et 21 séances ? 54 patterns, "
                                    "découverte avant 2016, confirmation après, frais ; reprise moyenne et chance normale",
+    "examen_patterns_hausses": "Après une forte hausse (§ 4.61) : poursuite ou repli sur 5, 10 et 21 séances ? 54 patterns "
+                               "(hausse de 5, 10 ou 15 % en 1, 5 ou 10 séances), découverte avant 2016, confirmation après, frais",
+    "examen_patterns_resultats": "Résultats trimestriels (§ 4.62) : après une réaction d'au moins ±5 ou ±10 % à l'annonce (8-K 2.02 "
+                                 "de la SEC), la réaction se prolonge-t-elle sur 5, 21 et 63 séances ? 12 patterns",
+    "examen_patterns_figures": "Figures de graphique (§ 4.63) : cassure du plus haut ou du plus bas sur 52 semaines, croisements des "
+                               "moyennes 50 et 200 séances ; écart au-delà du marché sur 5, 21 et 63 séances ? 12 patterns",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
     "examen_ia_informee": "IA plus informée (+ volatilités 1 jour, 1 semaine, 1 mois, part baissière) contre l'IA actuelle sur l'ordre des titres, placebo (§ 4.24)",
     "examen_har_protege": "HAR relatif protégé en crise (le plus élevé du relatif et de HAR quand v22 > 2 × risque habituel) contre HAR (§ 4.25)",
@@ -939,6 +945,59 @@ def _examen_patterns_court_terme(ctx: Contexte, nom: str):
     _inserer(ctx.cli, ctx.lot, nom, d["texte"], c, n_essais=len(pa.CELLULES))
 
 
+def _juger_famille(ctx: Contexte, nom: str, ev: pd.DataFrame, exclus: int, cellules: dict, libelle, extra: dict,
+                   source_rf: str):
+    """Règles communes des §§ 4.60 à 4.63 : découverte avant 2016 (Holm sur la famille), confirmation après (unilatérale,
+    Holm sur les candidats), 0,5 point de frais ; enregistre le résultat."""
+    import patterns as pa
+    coupe = pd.Timestamp(pa.FIN_DECOUVERTE)
+    dec_ev = ev[ev["fin_fenetre"] < coupe] if not ev.empty else ev
+    conf_ev = ev[ev["date"] >= coupe] if not ev.empty else ev
+    dec, conf = pa.tester_cellules(dec_ev, cellules), pa.tester_cellules(conf_ev, cellules)
+    d = pa.decision_patterns(dec, conf, cellules=cellules, libelle=libelle)
+    c = {"decision": d, "decouverte": dec, "confirmation": conf,
+         "classes_candidats": pa.par_classe(conf_ev, list(d["candidats"]), cellules),
+         "n_evenements": {"total": int(len(ev)), "decouverte": int(len(dec_ev)), "confirmation": int(len(conf_ev))},
+         "exclus_qualite": int(exclus), "taux_liquidites": source_rf, "seuil_economique": pa.SEUIL_ECONOMIQUE,
+         "debut": str(pd.Timestamp(ev["date"].min()).date()) if not ev.empty else None, **extra}
+    _inserer(ctx.cli, ctx.lot, nom, d["texte"], c, n_essais=len(cellules))
+
+
+def _preparer_patterns(ctx: Contexte):
+    import patterns as pa
+    px = mh.cours_ajustes(ctx.raw)
+    rc, source_rf = _rf_quotidien_us()
+    return pa.preparer(px, ctx.compo, rf_jour=rc), source_rf
+
+
+def _examen_patterns_hausses(ctx: Contexte, nom: str):
+    """METHODE § 4.61 : 54 patterns après une hausse (mêmes règles que le § 4.60), reprises et hausses rendues."""
+    import patterns as pa
+    prep, source_rf = _preparer_patterns(ctx)
+    ev, exclus = pa.evenements(prep, sens=1)
+    _juger_famille(ctx, nom, ev, exclus, pa.CELLULES_HAUSSES, pa.libelle_hausse,
+                   {"reprises": pa.reprises(ev, prefixe="hausse")}, source_rf)
+
+
+def _examen_patterns_resultats(ctx: Contexte, nom: str):
+    """METHODE § 4.62 : réaction aux résultats (8-K 2.02) puis dérive sur 5, 21 et 63 séances, 12 patterns."""
+    import patterns as pa
+    prep, source_rf = _preparer_patterns(ctx)
+    annonces = fsec.annonces_resultats([s for s in (ctx.symboles or []) if s != mh.INDICE])
+    ev, infos = pa.evenements_resultats(prep, annonces)
+    _juger_famille(ctx, nom, ev, infos.get("exclus_qualite", 0), pa.CELLULES_RESULTATS, pa.libelle_resultats,
+                   {"annonces": infos}, source_rf)
+
+
+def _examen_patterns_figures(ctx: Contexte, nom: str):
+    """METHODE § 4.63 : cassures du plus haut ou du plus bas sur 52 semaines, croisements des moyennes 50 et 200 séances."""
+    import patterns as pa
+    prep, source_rf = _preparer_patterns(ctx)
+    ev, exclus = pa.evenements_signaux(prep, pa.signaux_graphique(prep))
+    par_signal = {s: int((ev["type"] == s).sum()) for s in pa.SIGNAUX_GRAPHIQUE} if not ev.empty else {}
+    _juger_famille(ctx, nom, ev, exclus, pa.CELLULES_FIGURES, pa.libelle_marche, {"par_signal": par_signal}, source_rf)
+
+
 DEBUT_DETRESSE = "2012-01-01"     # comptes XBRL de toutes les grandes entreprises (§ 4.52)
 TOLERANCES_DETRESSE = {"volatilite": 0.005, "perte_max": 0.02, "rendement_net": 0.005}
 
@@ -1237,6 +1296,9 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_stop_loss": (_examen_stop_loss, False),
     "examen_seuils_horizon": (_examen_seuils_horizon, False),
     "examen_patterns_court_terme": (_examen_patterns_court_terme, False),
+    "examen_patterns_hausses": (_examen_patterns_hausses, False),
+    "examen_patterns_resultats": (_examen_patterns_resultats, False),
+    "examen_patterns_figures": (_examen_patterns_figures, False),
     "examen_detresse": (_examen_detresse, False),
     "examen_plafond_secteur": (_examen_plafond_secteur, False),
     "examen_audit_biais": (_examen_audit_biais, True),
