@@ -1,6 +1,7 @@
 # patterns.py
 # ==============================================================================
-# PATTERNS À COURT TERME APRÈS UNE CHUTE (docs/METHODE.md § 4.60)
+# PATTERNS À COURT TERME (docs/METHODE.md § 4.60 : après une chute ; §§ 4.61 à 4.63 : après une hausse, après l'annonce des
+# résultats, après une figure de graphique)
 # Famille fixée à l'avance : chute d'au moins X % (5, 10, 15) en N séances (1, 5, 10), « de marché » ou « propre à l'action » ;
 # rendement anormal (action − β × S&P 500) sur 5, 10 et 21 séances, achat à la clôture du lendemain.
 # Découverte avant 2016 (bilatéral, Holm sur les 54 patterns), confirmation après (unilatéral dans le sens découvert, Holm sur
@@ -26,12 +27,25 @@ BETA_MIN, BETA_MAX = 0.0, 3.0
 ALPHA = 0.05
 
 
-def cle(x: float, n: int, nature: str, h: int) -> str:
+def cle(x: float, n: int, nature: str, h: int, prefixe: str = "chute") -> str:
     """« chute10_5j_propre_21j » : chute d'au moins 10 % en 5 séances, propre à l'action, mesurée sur 21 séances."""
-    return f"chute{round(x * 100)}_{n}j_{nature}_{h}j"
+    return f"{prefixe}{round(x * 100)}_{n}j_{nature}_{h}j"
 
 
-CELLULES = {cle(x, n, nat, h): (x, n, nat, h) for x in CHUTES for n in DUREES for nat in NATURES for h in HORIZONS}
+def cellules_mouvement(prefixe: str, seuils=CHUTES, durees=DUREES, natures=NATURES, horizons=HORIZONS) -> dict:
+    return {cle(x, n, nat, h, prefixe): (x, n, nat, h) for x in seuils for n in durees for nat in natures for h in horizons}
+
+
+CELLULES = cellules_mouvement("chute")                       # § 4.60
+CELLULES_HAUSSES = cellules_mouvement("hausse")              # § 4.61
+HORIZONS_LONGS = (5, 21, 63)                                 # §§ 4.62 et 4.63 : jusqu'à un trimestre
+SIGNAUX_GRAPHIQUE = ("cassure_resistance", "cassure_support", "croisement_haussier", "croisement_baissier")
+PAUSE_SIGNAL = 21                                            # § 4.63 : pas de nouveau plus haut (bas) sur les 21 séances d'avant
+CLASSES_REACTION = {"reaction_plus5": (1, 0.05), "reaction_plus10": (1, 0.10),
+                    "reaction_moins5": (-1, 0.05), "reaction_moins10": (-1, 0.10)}
+ECART_ANNONCES = 20                                          # § 4.62 : un 8-K 2.02 par société sur 20 séances
+CELLULES_FIGURES = {f"{s}_{h}j": (s, h) for s in SIGNAUX_GRAPHIQUE for h in HORIZONS_LONGS}
+CELLULES_RESULTATS = {f"{c}_{h}j": (c, h) for c in CLASSES_REACTION for h in HORIZONS_LONGS}
 
 
 def preparer(px: pd.DataFrame, composition: pd.DataFrame | None, rf_jour: pd.Series | None = None) -> dict:
@@ -57,8 +71,10 @@ def preparer(px: pd.DataFrame, composition: pd.DataFrame | None, rf_jour: pd.Ser
 
 
 def evenements(prep: dict, chutes=CHUTES, durees=DUREES, horizons=HORIZONS, debut: str = "2006-01-01",
-               n_controles: int = 3, graine: int = 0) -> tuple[pd.DataFrame, int]:
-    """Toutes les chutes de la famille, avec leur mesure. Retourne (événements, nombre écartés par le filtre de qualité).
+               n_controles: int = 3, graine: int = 0, sens: int = -1) -> tuple[pd.DataFrame, int]:
+    """Toutes les chutes (sens = −1, § 4.60) ou hausses (sens = +1, § 4.61) de la famille, avec leur mesure. Retourne
+    (événements, nombre écartés par le filtre de qualité). Pour une hausse, « retour » veut dire que la hausse est rendue
+    (cours revenu sous son niveau d'avant) et la chance normale porte sur la même baisse.
     Un événement = premier jour où l'action a perdu au moins x en n séances ; la même action ne compte de nouveau pour le même
     type qu'après la fin de la fenêtre de mesure (FENETRE séances).
     Mesures du test (achat au lendemain) : brut_h, anormal_h. Constats de l'amendement (depuis la clôture de la chute) :
@@ -89,7 +105,7 @@ def evenements(prep: dict, chutes=CHUTES, durees=DUREES, horizons=HORIZONS, debu
                 Mn[n:] = m[n:] / m[:-n] - 1
         for x in chutes:
             with np.errstate(invalid="ignore"):
-                C = (Rn <= -x) & base_ok
+                C = ((Rn <= -x) if sens < 0 else (Rn >= x)) & base_ok
             for j in np.flatnonzero(C.any(axis=0)):
                 suivant = -1
                 for t in np.flatnonzero(C[:, j]):
@@ -107,19 +123,21 @@ def evenements(prep: dict, chutes=CHUTES, durees=DUREES, horizons=HORIZONS, debu
     e = t + 1
     beta = prep["beta"][t, j]
     out = pd.DataFrame({
-        "date": idx[t], "symbol": np.asarray(cols, dtype=object)[j], "duree": ev[:, 2].astype(int), "chute": ev[:, 3],
-        "nature": np.where(ev[:, 4] <= -ev[:, 3] / 2, "marche", "propre"), "beta": beta,
+        "date": idx[t], "symbol": np.asarray(cols, dtype=object)[j], "duree": ev[:, 2].astype(int), "seuil": ev[:, 3],
+        "nature": np.where(sens * ev[:, 4] >= ev[:, 3] / 2, "marche", "propre"), "beta": beta,
         "classe": [bt.classe_risque(s) for s in prep["sigma"][t, j]], "fin_fenetre": idx[t + fen],
     })
+    out["chute" if sens < 0 else "hausse"] = out["seuil"]
     for h in horizons:
         ri = Af[e + h, j] / A[e, j] - 1
         rm = mf[e + h] / mf[e] - 1
         out[f"brut_{h}"] = ri
         out[f"anormal_{h}"] = ri - beta * rm
-    # Constats de l'amendement, depuis la clôture du jour de la chute
+    # Constats de l'amendement, depuis la clôture du jour de la chute (ou de la hausse)
     n_ev = ev[:, 2].astype(int)
     avant, bas = A[t - n_ev, j], A[t, j]
-    hausse = avant / bas - 1                                      # hausse qu'il faudrait pour effacer la chute
+    hausse = avant / bas - 1                    # mouvement qu'il faudrait pour effacer la chute (> 0) ou la hausse (< 0)
+    s_ = -sens                                  # chute : on attend une remontée ; hausse : une baisse
     for h in horizons:
         rt = Af[t + h, j] / bas - 1
         mt = beta * (mf[t + h] / mf[t] - 1)
@@ -129,7 +147,7 @@ def evenements(prep: dict, chutes=CHUTES, durees=DUREES, horizons=HORIZONS, debu
         out[f"part_reprise_{h}"] = (Af[t + h, j] - bas) / (avant - bas)
     k = np.arange(1, fen)
     chemin = Af[t[:, None] + k[None, :], j[:, None]]
-    revenu = chemin >= avant[:, None]
+    revenu = s_ * (chemin - avant[:, None]) >= 0
     deja = revenu.any(axis=1)
     delai = np.where(deja, revenu.argmax(axis=1) + 1, np.nan)
     out["delai_retour"] = delai
@@ -153,20 +171,24 @@ def evenements(prep: dict, chutes=CHUTES, durees=DUREES, horizons=HORIZONS, debu
         ok = sc >= 0
         s0 = np.where(ok, sc, 0)
         with np.errstate(invalid="ignore", divide="ignore"):
-            mont = np.maximum.accumulate(Af[s0[:, None] + k[None, :], j[:, None]] / A[s0, j][:, None] - 1, axis=1)
+            mont = np.maximum.accumulate(s_ * (Af[s0[:, None] + k[None, :], j[:, None]] / A[s0, j][:, None] - 1), axis=1)
             for h in horizons:
-                atteint[h] += np.where(ok, mont[:, h - 1] >= hausse, False)
+                atteint[h] += np.where(ok, mont[:, h - 1] >= s_ * hausse, False)
         compte += ok
     for h in horizons:
         out[f"chance_{h}"] = np.where(compte > 0, atteint[h] / np.maximum(compte, 1), np.nan)
     return out, exclus
 
 
-def _filtre(ev: pd.DataFrame, k: str) -> tuple[pd.DataFrame, int]:
-    x, n, nat, h = CELLULES[k]
+def _filtre(ev: pd.DataFrame, k: str, cellules: dict = CELLULES) -> tuple[pd.DataFrame, int]:
+    c = cellules[k]
+    if len(c) == 2:                                           # familles à types (§§ 4.62, 4.63)
+        typ, h = c
+        return (ev if ev.empty else ev[ev["type"] == typ]), h
+    x, n, nat, h = c
     if ev.empty:
         return ev, h
-    return ev[(ev["chute"] == x) & (ev["duree"] == n) & (ev["nature"] == nat)], h
+    return ev[(ev["seuil"] == x) & (ev["duree"] == n) & (ev["nature"] == nat)], h
 
 
 def resumer(g: pd.DataFrame, h: int) -> dict:
@@ -182,29 +204,48 @@ def resumer(g: pd.DataFrame, h: int) -> dict:
             "part_bat": float((a > 0).mean()), "brut_moyen": float(g.loc[a.index, f"brut_{h}"].mean())}
 
 
-def tester_cellules(ev: pd.DataFrame) -> dict:
-    """Les 54 patterns sur un ensemble d'événements."""
+def tester_cellules(ev: pd.DataFrame, cellules: dict = CELLULES) -> dict:
+    """Tous les patterns d'une famille sur un ensemble d'événements."""
     out = {}
-    for k in CELLULES:
-        g, h = _filtre(ev, k)
+    for k in cellules:
+        g, h = _filtre(ev, k, cellules)
         out[k] = resumer(g, h)
     return out
 
 
-def par_classe(ev: pd.DataFrame, cles) -> dict:
+def par_classe(ev: pd.DataFrame, cles, cellules: dict = CELLULES) -> dict:
     """Pour chaque pattern : écart anormal moyen et nombre d'événements par classe de risque (constat)."""
     out = {}
     for k in cles:
-        g, h = _filtre(ev, k)
+        g, h = _filtre(ev, k, cellules)
         out[k] = {c: {"n": int(len(x)), "ecart": float(x[f"anormal_{h}"].mean())}
                   for c, x in g.groupby("classe") if len(x)} if not g.empty else {}
     return out
 
 
-def decision_patterns(dec: dict, conf: dict, alpha: float = ALPHA, seuil: float = SEUIL_ECONOMIQUE) -> dict:
-    """§ 4.60 : candidats = significatifs en découverte (bilatéral, Holm sur les 54) ; confirmés = même sens en confirmation
-    (unilatéral, Holm sur les candidats) et écart d'au moins `seuil`."""
-    p1 = {k: (dec.get(k) or {}).get("p_bilatere") for k in CELLULES}
+def libelle_chute(k: str, s: float) -> str:
+    return "rebond" if s > 0 else "poursuite"
+
+
+def libelle_hausse(k: str, s: float) -> str:
+    return "poursuite" if s > 0 else "repli"
+
+
+def libelle_marche(k: str, s: float) -> str:
+    return "au-dessus du marché" if s > 0 else "en dessous du marché"
+
+
+def libelle_resultats(k: str, s: float) -> str:
+    """Réaction positive suivie d'un écart positif (ou négative suivie d'un écart négatif) : la réaction se prolonge."""
+    sens_reaction = CLASSES_REACTION.get(k.rsplit("_", 1)[0], (1, 0))[0]
+    return "poursuite" if s * sens_reaction > 0 else "retour"
+
+
+def decision_patterns(dec: dict, conf: dict, alpha: float = ALPHA, seuil: float = SEUIL_ECONOMIQUE,
+                      cellules: dict = CELLULES, libelle=libelle_chute) -> dict:
+    """§ 4.60 : candidats = significatifs en découverte (bilatéral, Holm sur toute la famille) ; confirmés = même sens en
+    confirmation (unilatéral, Holm sur les candidats) et écart d'au moins `seuil`."""
+    p1 = {k: (dec.get(k) or {}).get("p_bilatere") for k in cellules}
     p1 = {k: (1.0 if p is None else float(p)) for k, p in p1.items()}            # non testable : jamais retenu
     h1 = inf.holm(p1, alpha)
     candidats = {k: float(np.sign(dec[k]["ecart_mensuel"])) for k, r in h1.items() if r["rejete"]}
@@ -216,7 +257,7 @@ def decision_patterns(dec: dict, conf: dict, alpha: float = ALPHA, seuil: float 
     confirmes = [k for k, sens in candidats.items()
                  if h2.get(k, {}).get("rejete") and np.sign((conf.get(k) or {}).get("ecart_mensuel", 0.0)) == sens
                  and abs(conf[k]["ecart_mensuel"]) >= seuil]
-    sens_txt = {k: ("rebond" if s > 0 else "poursuite") for k, s in candidats.items()}
+    sens_txt = {k: libelle(k, s) for k, s in candidats.items()}
     if confirmes:
         texte = f"{len(confirmes)} pattern(s) confirmé(s) : " + ", ".join(f"{k} ({sens_txt[k]})" for k in confirmes)
     elif candidats:
@@ -224,8 +265,8 @@ def decision_patterns(dec: dict, conf: dict, alpha: float = ALPHA, seuil: float 
     else:
         texte = "aucun pattern exploitable : rien de net avant 2016"
     return {"candidats": sens_txt, "confirmes": confirmes, "holm_decouverte": {k: v for k, v in h1.items() if v["p"] < 1.0},
-            "p_confirmation": p2, "holm_confirmation": h2, "n_patterns": len(CELLULES),
-            "n_testables_decouverte": int(sum(1 for k in CELLULES if (dec.get(k) or {}).get("t") is not None)),
+            "p_confirmation": p2, "holm_confirmation": h2, "n_patterns": len(cellules),
+            "n_testables_decouverte": int(sum(1 for k in cellules if (dec.get(k) or {}).get("t") is not None)),
             "texte": texte}
 
 
@@ -246,14 +287,14 @@ def _reprise(g: pd.DataFrame, horizons=HORIZONS) -> dict:
     return out
 
 
-def reprises(ev: pd.DataFrame, fin_decouverte: str = FIN_DECOUVERTE) -> dict:
-    """Par type de chute et nature : sur 2006-2026, sur chaque moitié, et par classe de risque."""
+def reprises(ev: pd.DataFrame, fin_decouverte: str = FIN_DECOUVERTE, prefixe: str = "chute") -> dict:
+    """Par type de chute (ou de hausse) et nature : sur 2006-2026, sur chaque moitié, et par classe de risque."""
     out = {}
     if ev.empty:
         return out
     coupe = pd.Timestamp(fin_decouverte)
-    for (x, n, nat), g in ev.groupby(["chute", "duree", "nature"]):
-        out[f"chute{round(x * 100)}_{n}j_{nat}"] = {
+    for (x, n, nat), g in ev.groupby(["seuil", "duree", "nature"]):
+        out[f"{prefixe}{round(x * 100)}_{n}j_{nat}"] = {
             "toutes": _reprise(g),
             "avant_2016": _reprise(g[g["date"] < coupe]), "depuis_2016": _reprise(g[g["date"] >= coupe]),
             "classes": {c: _reprise(gc) for c, gc in g.groupby("classe")},
@@ -293,3 +334,153 @@ def reprise_indice(prep: dict, chutes=CHUTES, durees=DUREES, horizons=HORIZONS, 
                                  "part_hausse": float((r > 0).mean())}
             out[f"chute{round(x * 100)}_{n}j"] = d
     return out
+
+
+# ------------------------------------------------------------------------------------------------------------------------------
+# Familles à signaux (§ 4.62 résultats trimestriels, § 4.63 figures de graphique)
+# ------------------------------------------------------------------------------------------------------------------------------
+def _qualite(prep: dict) -> np.ndarray:
+    with np.errstate(invalid="ignore"):
+        mauvais = (prep["r1"] <= JOUR_MIN) | (prep["r1"] >= JOUR_MAX)
+    return np.vstack([np.zeros((1, mauvais.shape[1])), np.cumsum(mauvais, axis=0)])
+
+
+def _mesurer(prep: dict, t: np.ndarray, j: np.ndarray, e: np.ndarray, horizons) -> dict:
+    """Rendements brut et anormal (action − β × S&P 500, β du jour t) de l'achat à la clôture e jusqu'à e + h."""
+    A = prep["cours"]
+    Af = pd.DataFrame(A).ffill().to_numpy(float)
+    mf = pd.Series(prep["indice"]).ffill().to_numpy(float)
+    beta = prep["beta"][t, j]
+    out = {}
+    for h in horizons:
+        ri = Af[e + h, j] / A[e, j] - 1
+        rm = mf[e + h] / mf[e] - 1
+        out[f"brut_{h}"] = ri
+        out[f"anormal_{h}"] = ri - beta * rm
+    return out
+
+
+def evenements_signaux(prep: dict, signaux: dict, horizons=HORIZONS_LONGS, debut: str = "2006-01-01",
+                       decalage: int = 1, avant: int = 0, bloquer: bool = True) -> tuple[pd.DataFrame, int]:
+    """Événements de familles à signaux : `signaux` = {type: matrice booléenne séances × titres}. Achat à la clôture
+    t + `decalage` ; mesure jusqu'à t + decalage + h ; un événement par titre et par type tant que la fenêtre précédente n'est
+    pas finie (`bloquer`) ; filtre de qualité de t − `avant` à la fin de la mesure."""
+    A = prep["cours"]
+    T, J = A.shape
+    idx, cols = prep["index"], prep["cols"]
+    fin = decalage + max(horizons)
+    cs = _qualite(prep)
+    ok = prep["membre"] & np.isfinite(prep["sigma"]) & np.isfinite(prep["beta"])
+    achat = np.zeros((T, J), bool)
+    if T > decalage:
+        achat[:T - decalage] = np.isfinite(A[decalage:]) & (A[decalage:] > 0)
+    ok &= achat
+    ok[max(T - fin, 0):] = False
+    ok[:int(idx.searchsorted(pd.Timestamp(debut)))] = False
+    lignes, exclus = [], 0
+    for typ, M in signaux.items():
+        C = M & ok
+        for jj in np.flatnonzero(C.any(axis=0)):
+            suivant = -1
+            for t in np.flatnonzero(C[:, jj]):
+                if t < suivant:
+                    continue
+                if bloquer:
+                    suivant = t + fin + 1
+                if cs[t + fin + 1, jj] - cs[max(t - avant, 0), jj] > 0:
+                    exclus += 1
+                    continue
+                lignes.append((t, jj, typ))
+    if not lignes:
+        return pd.DataFrame(), exclus
+    t = np.array([x[0] for x in lignes], dtype=int)
+    j = np.array([x[1] for x in lignes], dtype=int)
+    out = pd.DataFrame({"date": idx[t], "symbol": np.asarray(cols, dtype=object)[j], "type": [x[2] for x in lignes],
+                        "beta": prep["beta"][t, j], "classe": [bt.classe_risque(s) for s in prep["sigma"][t, j]],
+                        "fin_fenetre": idx[t + fin]})
+    for k, v in _mesurer(prep, t, j, t + decalage, horizons).items():
+        out[k] = v
+    return out, exclus
+
+
+def signaux_graphique(prep: dict, pause: int = PAUSE_SIGNAL) -> dict:
+    """§ 4.63 : cassure du plus haut (bas) des 252 séances précédentes après `pause` séances sans nouveau plus haut (bas),
+    croisements de la moyenne 50 séances et de la moyenne 200 séances."""
+    px = pd.DataFrame(prep["cours"])
+    haut = px.rolling(252, min_periods=252).max().shift(1)
+    bas = px.rolling(252, min_periods=252).min().shift(1)
+    nh = (px > haut).to_numpy()
+    nb = (px < bas).to_numpy()
+    recent_h = pd.DataFrame(nh).rolling(pause, min_periods=1).max().shift(1).fillna(0).to_numpy().astype(bool)
+    recent_b = pd.DataFrame(nb).rolling(pause, min_periods=1).max().shift(1).fillna(0).to_numpy().astype(bool)
+    m50 = px.rolling(50, min_periods=50).mean()
+    m200 = px.rolling(200, min_periods=200).mean()
+    dessus = (m50 > m200).to_numpy()
+    dessous = (m50 < m200).to_numpy()
+    connu = (m50.notna() & m200.notna()).to_numpy()
+
+    def veille(x):
+        return np.vstack([np.zeros((1, px.shape[1]), bool), x[:-1]])
+
+    ok = connu & veille(connu)
+    return {
+        "cassure_resistance": nh & ~recent_h,
+        "cassure_support": nb & ~recent_b,
+        "croisement_haussier": dessus & ~veille(dessus) & ok,      # passe strictement au-dessus (égalité : pas un croisement)
+        "croisement_baissier": dessous & ~veille(dessous) & ok,
+    }
+
+
+def evenements_resultats(prep: dict, annonces: pd.DataFrame, horizons=HORIZONS_LONGS, debut: str = "2006-01-01",
+                         ecart: int = ECART_ANNONCES) -> tuple[pd.DataFrame, dict]:
+    """§ 4.62 : `annonces` = (symbol, date) des 8-K 2.02. Jour 0 = première séance à partir de la date de dépôt ; réaction
+    anormale de la clôture du jour −2 à celle du jour +1 ; achat à la clôture du jour +2 ; une annonce par titre sur `ecart`
+    séances. Une annonce peut compter dans deux classes (au moins +5 % et au moins +10 %)."""
+    A = prep["cours"]
+    T, J = A.shape
+    idx = prep["index"]
+    pos = {c: i for i, c in enumerate(prep["cols"])}
+    a = annonces[annonces["symbol"].isin(pos)].copy() if not annonces.empty else annonces
+    infos = {"annonces": int(len(annonces)), "titres_avec_annonces": int(annonces["symbol"].nunique()) if len(annonces) else 0}
+    if a is None or a.empty:
+        return pd.DataFrame(), {**infos, "retenues": 0}
+    a["j0"] = idx.searchsorted(pd.to_datetime(a["date"]).values)
+    a = a[(a["j0"] >= 2) & (a["j0"] < T)].sort_values(["symbol", "j0"])
+    garde = []
+    for s, g in a.groupby("symbol"):
+        dernier = -10 ** 9
+        for j0 in g["j0"]:
+            if j0 - dernier >= ecart:
+                garde.append((pos[s], int(j0)))
+                dernier = j0
+    if not garde:
+        return pd.DataFrame(), {**infos, "retenues": 0}
+    j = np.array([x[0] for x in garde], dtype=int)
+    j0 = np.array([x[1] for x in garde], dtype=int)
+    m = prep["indice"]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ri = A[np.minimum(j0 + 1, T - 1), j] / A[j0 - 2, j] - 1
+        rm = m[np.minimum(j0 + 1, T - 1)] / m[j0 - 2] - 1
+    beta = prep["beta"][j0 - 2, j]
+    reaction = ri - beta * rm
+    signaux = {c: np.zeros((T, J), bool) for c in CLASSES_REACTION}
+    for c, (sgn, x) in CLASSES_REACTION.items():
+        with np.errstate(invalid="ignore"):
+            sel = np.isfinite(reaction) & (sgn * reaction >= x) & (j0 + 1 < T)
+        signaux[c][j0[sel], j[sel]] = True
+    tout = pd.DataFrame({"j0": j0, "j": j, "reaction": reaction})
+    ev, exclus = evenements_signaux(prep, signaux, horizons, debut, decalage=2, avant=2, bloquer=False)
+    if not ev.empty:
+        cle_r = {(int(r.j0), int(r.j)): float(r.reaction) for r in tout.itertuples()}
+        ev["reaction"] = [cle_r.get((int(idx.get_loc(d)), int(pos[s])), np.nan) for d, s in zip(ev["date"], ev["symbol"])]
+    dates_j0 = idx[np.minimum(tout["j0"].to_numpy(), T - 1)]
+    finies = tout[np.isfinite(tout["reaction"].to_numpy()) & (dates_j0 >= pd.Timestamp(debut))]
+    annees = pd.Series(idx[finies["j0"].to_numpy()].year)
+    infos.update({
+        "retenues": int(len(finies)), "exclus_qualite": int(exclus),
+        "par_an": {int(k): int(v) for k, v in annees.value_counts().sort_index().items()},
+        "part_reaction_5pc": float((finies["reaction"].abs() >= 0.05).mean()) if len(finies) else None,
+        "reaction_moyenne": {c: float(ev.loc[ev["type"] == c, "reaction"].mean()) for c in CLASSES_REACTION
+                             if not ev.empty and (ev["type"] == c).any()},
+    })
+    return ev, infos
