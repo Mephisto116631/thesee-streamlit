@@ -5,6 +5,7 @@ import { useNonVues } from "../nouveautes";
 const ENTREES: { h: string; titre: string; txt: string }[] = [
   { h: "#/guide", titre: "Bien utiliser Thésée", txt: "Ce qu'elle sait faire, ce qu'elle ne sait pas, et comment t'en servir." },
   { h: "#/parametres/calculs", titre: "Vérifier les calculs de mon portefeuille", txt: "Chaque chiffre, formule par formule, avec sa définition et tes valeurs." },
+  { h: "#/explorer", titre: "Explorer les hausses et les chutes", txt: "Après un mouvement de 5 à 30 %, ce qui a suivi depuis 2006, avec des exemples vérifiables." },
   { h: "#/risque/ia", titre: "Le modèle IA est-il fiable ?", txt: "Ce que prédisent les modèles, leurs tests et les essais du laboratoire." },
   { h: "#/risque", titre: "Le marché est-il nerveux ?", txt: "Volatilité attendue (VIX), crédit, santé financière des entreprises." },
   { h: "#/marche", titre: "Tous les titres suivis", txt: "Par secteur, avec leurs indicateurs ; touche un titre pour sa fiche." },

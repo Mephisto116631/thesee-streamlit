@@ -484,3 +484,110 @@ def evenements_resultats(prep: dict, annonces: pd.DataFrame, horizons=HORIZONS_L
                              if not ev.empty and (ev["type"] == c).any()},
     })
     return ev, infos
+
+
+# ------------------------------------------------------------------------------------------------------------------------------
+# Explorateur des mouvements et exemples vérifiables (§ 4.64) : constats, aucune décision
+# ------------------------------------------------------------------------------------------------------------------------------
+SEUILS_EXPLORATEUR = (0.05, 0.10, 0.15, 0.20, 0.30)
+DUREES_EXPLORATEUR = (1, 5, 10)
+HORIZONS_EXPLORATEUR = (5, 21, 63)
+PERIODES_EXPLORATEUR = {"2006-2026": (None, None), "avant_2016": (None, "2016-01-01"), "depuis_2016": ("2016-01-01", None)}
+CLASSES_EXPLORATEUR = ("toutes", "calme", "moyenne", "agitee")
+N_EXEMPLES = 12
+
+
+def _f(x) -> float | None:
+    return None if x is None or not np.isfinite(x) else float(x)
+
+
+def stats_explorateur(g: pd.DataFrame, horizons=HORIZONS_EXPLORATEUR) -> dict:
+    """Mesures d'un réglage, depuis la clôture du jour du mouvement."""
+    d = g["delai_retour"]
+    out = {"delai_median": _f(d.median()) if d.notna().any() else None}
+    for h in horizons:
+        b = g[f"brut_t_{h}"].dropna()
+        if b.empty:
+            continue
+        out[str(h)] = {
+            "moyenne": _f(b.mean()), "mediane": _f(b.median()), "p10": _f(b.quantile(0.10)), "p90": _f(b.quantile(0.90)),
+            "part_hausse": _f((b > 0).mean()), "marche": _f(g[f"marche_t_{h}"].mean()), "propre": _f(g[f"anormal_t_{h}"].mean()),
+            "retour": _f(g[f"retour_{h}"].mean()), "chance_normale": _f(g[f"chance_{h}"].mean()),
+        }
+    return out
+
+
+def _periode(g: pd.DataFrame, a, b) -> pd.DataFrame:
+    if a is not None:
+        g = g[g["date"] >= pd.Timestamp(a)]
+    if b is not None:
+        g = g[g["date"] < pd.Timestamp(b)]
+    return g
+
+
+def _jour(d) -> str:
+    return pd.Timestamp(d).strftime("%Y-%m-%d")
+
+
+def explorateur(prep: dict, seuils=SEUILS_EXPLORATEUR, durees=DUREES_EXPLORATEUR, horizons=HORIZONS_EXPLORATEUR,
+                n_exemples: int = N_EXEMPLES, graine: int = 0) -> tuple[list[dict], list[dict]]:
+    """Lignes de `explorateur_mouvements` (une par réglage) et de `explorateur_exemples` (chutes et hausses)."""
+    A = prep["cours"]
+    idx = prep["index"]
+    pos = {c: i for i, c in enumerate(prep["cols"])}
+    lignes, exemples = [], []
+    for sens, nom in ((-1, "chute"), (1, "hausse")):
+        ev, _ = evenements(prep, chutes=seuils, durees=durees, horizons=horizons, sens=sens, graine=graine)
+        if ev.empty:
+            continue
+        t = idx.get_indexer(ev["date"])
+        j = ev["symbol"].map(pos).to_numpy(int)
+        ev["mouvement"] = A[t, j] / A[t - ev["duree"].to_numpy(int), j] - 1
+        for (x, n), g in ev.groupby(["seuil", "duree"]):
+            for nat in ("propre", "marche", "toutes"):
+                gn = g if nat == "toutes" else g[g["nature"] == nat]
+                if gn.empty:
+                    continue
+                base = f"{nom}_{round(x * 100)}_{int(n)}_{nat}"
+                for per, (a, b) in PERIODES_EXPLORATEUR.items():
+                    gp = _periode(gn, a, b)
+                    for cl in CLASSES_EXPLORATEUR:
+                        gc = gp if cl == "toutes" else gp[gp["classe"] == cl]
+                        if gc.empty:
+                            continue
+                        lignes.append({"cle": f"{base}_{per}_{cl}", "sens": nom, "seuil": float(x), "duree": int(n),
+                                       "nature": nat, "periode": per, "classe": cl, "n": int(len(gc)),
+                                       "stats": stats_explorateur(gc, horizons)})
+                for r in gn.sample(min(n_exemples, len(gn)), random_state=graine).sort_values("date").itertuples():
+                    exemples.append({"famille": nom, "cle": base, "date": _jour(r.date), "symbol": r.symbol,
+                                     "mouvement": _f(r.mouvement), "r5": _f(getattr(r, "brut_t_5")),
+                                     "r21": _f(getattr(r, "brut_t_21")), "r63": _f(getattr(r, "brut_t_63")),
+                                     "a63": _f(getattr(r, "anormal_t_63"))})
+    return lignes, exemples
+
+
+def exemples_signaux(prep: dict, ev: pd.DataFrame, famille: str, decalage: int = 0, par_type: int = N_EXEMPLES,
+                     graine: int = 0) -> list[dict]:
+    """Exemples des §§ 4.62 et 4.63 : rendements depuis la clôture du jour de l'événement + `decalage` (résultats : jour +1,
+    après la réaction), après 5, 21 et 63 séances, et écart au-delà de β × S&P 500 sur 63 séances."""
+    if ev is None or ev.empty:
+        return []
+    A = prep["cours"]
+    T = A.shape[0]
+    Af = pd.DataFrame(A).ffill().to_numpy(float)
+    mf = pd.Series(prep["indice"]).ffill().to_numpy(float)
+    idx = prep["index"]
+    pos = {c: i for i, c in enumerate(prep["cols"])}
+    out = []
+    for typ, g in ev.groupby("type"):
+        for r in g.sample(min(par_type, len(g)), random_state=graine).sort_values("date").itertuples():
+            t = int(idx.get_loc(r.date)) + decalage
+            j = pos[r.symbol]
+            if t + 63 >= T or not np.isfinite(A[t, j]):
+                continue
+            rh = {h: Af[t + h, j] / A[t, j] - 1 for h in (5, 21, 63)}
+            a63 = rh[63] - r.beta * (mf[t + 63] / mf[t] - 1)
+            out.append({"famille": famille, "cle": typ, "date": _jour(idx[t]), "symbol": r.symbol,
+                        "mouvement": _f(getattr(r, "reaction", np.nan)), "r5": _f(rh[5]), "r21": _f(rh[21]),
+                        "r63": _f(rh[63]), "a63": _f(a63)})
+    return out

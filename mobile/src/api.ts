@@ -7,6 +7,7 @@ import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
 import { adresseRetourWeb, analyserRetour, RETOUR_GOOGLE } from "./auth";
 import type { LaboVol } from "./fiabilite";
+import type { Exemple } from "./explorateur";
 import { definirTauxMarche } from "./settings";
 import { cleMarche, definirRepere, infoMarche, lireMarche, type Marche } from "./marche";
 
@@ -181,6 +182,21 @@ export const api = {
     return duMarche((data ?? []) as { nom: string; verdict: string; diagnostics: any; cree_le: string }[])
       .map((r) => ({ ...r, nom: sansSuffixe(r.nom) }))
       .filter((r) => (vus.has(r.nom) ? false : (vus.add(r.nom), true)));
+  }, []),
+
+  /** Explorateur des mouvements (docs/METHODE.md § 4.64) : mesures d'un réglage. */
+  explorateur: (cle: string) => cached<{ n: number; stats: any; calcule_le: string } | null>(`explorateur:${cle}`, async () => {
+    const { data, error } = await sb!.from("explorateur_mouvements").select("n,stats,calcule_le").eq("cle", cle).maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as any) ?? null;
+  }, null),
+
+  /** Exemples vérifiables d'un réglage (§ 4.64), du plus récent au plus ancien. */
+  exemples: (famille: string, cle: string) => cached<Exemple[]>(`exemples:${famille}:${cle}`, async () => {
+    const { data, error } = await sb!.from("explorateur_exemples").select("date,symbol,mouvement,r5,r21,r63,a63")
+      .eq("famille", famille).eq("cle", cle).order("date", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as Exemple[];
   }, []),
 
   /** Dernier examen de l'impôt des révisions sur le compte-titres (docs/METHODE.md § 4.45). */

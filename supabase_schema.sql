@@ -512,3 +512,39 @@ alter table market_overview add column if not exists credit_depuis date;
 -- repère de la ligne « Concentration » du portefeuille. Vide en Europe (capitalisations inconnues).
 -- ==============================================================================
 alter table sector_medians add column if not exists poids_indice double precision;
+
+-- V22 — Explorateur des mouvements et exemples vérifiables (docs/METHODE.md § 4.64, docs/UX_2026-12.md § 29) : constats sur
+-- le passé, remplis par l'examen « examen_explorateur » (chaque passage remplace tout). Lecture publique, écriture par le
+-- laboratoire seulement (clé de service).
+create table if not exists explorateur_mouvements (
+    cle text primary key,                    -- « hausse_20_5_propre_2006-2026_toutes »
+    sens text not null,                      -- chute | hausse
+    seuil double precision not null,         -- 0,20 = au moins 20 %
+    duree integer not null,                  -- séances : 1, 5, 10
+    nature text not null,                    -- propre | marche | toutes
+    periode text not null,                   -- 2006-2026 | avant_2016 | depuis_2016
+    classe text not null,                    -- toutes | calme | moyenne | agitee
+    n integer not null,
+    stats jsonb not null,                    -- {"5": {...}, "21": {...}, "63": {...}, "delai_median": ...}
+    calcule_le timestamptz not null default now()
+);
+create table if not exists explorateur_exemples (
+    id bigserial primary key,
+    famille text not null,                   -- chute | hausse | resultats | figures
+    cle text not null,                       -- « hausse_20_5_propre », « reaction_plus5 », « cassure_resistance »
+    date date not null,
+    symbol text not null,
+    mouvement double precision,              -- mouvement mesuré (chute, hausse ou réaction)
+    r5 double precision,                     -- rendement après 5, 21 et 63 séances
+    r21 double precision,
+    r63 double precision,
+    a63 double precision,                    -- écart au-delà de β × S&P 500 sur 63 séances
+    calcule_le timestamptz not null default now()
+);
+create index if not exists explorateur_exemples_cle on explorateur_exemples (famille, cle);
+alter table explorateur_mouvements enable row level security;
+alter table explorateur_exemples enable row level security;
+drop policy if exists "lecture publique" on explorateur_mouvements;
+create policy "lecture publique" on explorateur_mouvements for select to anon, authenticated using (true);
+drop policy if exists "lecture publique" on explorateur_exemples;
+create policy "lecture publique" on explorateur_exemples for select to anon, authenticated using (true);
