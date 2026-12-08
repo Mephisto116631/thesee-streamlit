@@ -45,6 +45,12 @@ export function CartePoche({ etat, maj, res, capitalTotal, liste, nomMarche }: {
             <input type="search" value={q} aria-label="Ajouter un titre risqué" placeholder="Ajouter un titre risqué (ex. NVDA, TSLA)"
               onInput={(ev) => setQ((ev.target as HTMLInputElement).value)} />
           </div>
+          {!etat.symbols.length && nomMarche === "USA" && (
+            <div class="chips wrap" role="group" aria-label="Pour démarrer">
+              {[["XLK", "Tech"], ["QQQ", "Nasdaq-100"]].filter(([sy]) => liste.some((t) => t.symbol === sy)).map(([sy, l]) => (
+                <button class="chip" onClick={() => ajouter(sy)}>+ {sy} ({l})</button>))}
+            </div>
+          )}
           {trouves.length > 0 && (
             <ul class="achats">
               {trouves.map((t) => (

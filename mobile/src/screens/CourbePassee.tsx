@@ -10,8 +10,8 @@ export interface CourbesPassees { risque_15?: Courbe; sharpe_max?: Courbe; indic
 
 const nomIndice = () => (lireMarche() === "eu" ? "Indice zone euro" : "S&P 500");
 const series = (): { k: keyof CourbesPassees; nom: string; couleur: string; pointille?: boolean }[] => [
-  { k: "risque_15", nom: "Appli, limite 15 %", couleur: "--accent" },
-  { k: "sharpe_max", nom: "Appli, meilleur ratio", couleur: "--info" },
+  { k: "risque_15", nom: "Je limite le risque (15 %)", couleur: "--accent" },
+  { k: "sharpe_max", nom: "Meilleur ratio rendement / risque", couleur: "--info" },
   { k: "indice", nom: nomIndice(), couleur: "--muted", pointille: true },
 ];
 
@@ -76,9 +76,10 @@ function CourbeEtats({ c }: { c: CourbesPassees | null | undefined }) {
         })}</tbody>
       </table>
       {c?.risque_15?.volatilite != null && c.risque_15.volatilite > 0.17 && (
-        <p class="hint">À noter : le portefeuille « limite 15 % » a eu un risque réel de <b>{pct(c.risque_15.volatilite, 0, false)}</b>, bien au-dessus de sa
+        <p class="hint">À noter : le portefeuille « Je limite le risque » (15 %) a eu un risque réel de <b>{pct(c.risque_15.volatilite, 0, false)}</b>, bien au-dessus de sa
           limite. C'est pour cela que l'appli vise désormais sous ta limite (marge de prudence).</p>
       )}
+      <p class="hint">« Je vise une rentabilité » se place sur la même frontière que ces deux portefeuilles, selon la rentabilité que tu vises.</p>
       <p class="hint">Base 100 au départ, frais compris, dividendes compris, portefeuille révisé tous les 6 mois avec les règles de l'appli.
         <Info>{lireMarche() === "eu"
           ? <>Rejoué avec les grandes valeurs de la zone euro d'aujourd'hui : les sociétés disparues ou sorties des indices manquent
