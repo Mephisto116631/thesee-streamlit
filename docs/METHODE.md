@@ -2425,6 +2425,93 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - module `patterns.py` : `preparer`, `evenements`, `tester_cellules`, `decision_patterns`, `reprises`, `reprise_indice` ;
   - examen `examen_patterns_court_terme`, lancé à la main.
 
+
+### 4.61 Après une forte hausse : poursuite ou repli ? (protocole écrit le 08/12/2026, AVANT tout code et tout résultat ; demande de l'utilisateur)
+- **Origine** : l'utilisateur demande de « préparer 3 candidats et exécuter », parmi les familles proposées au § 47 : les hausses
+  (§ 4.61), les résultats trimestriels (§ 4.62) et les figures de graphique (§ 4.63). Les trois protocoles sont écrits ensemble,
+  avant tout code.
+- **Méthode** : celle du § 4.60, à l'identique, en remplaçant les chutes par des **hausses**.
+  - **Événements** : l'action gagne au moins X % en N séances (X = 5, 10, 15 % ; N = 1, 5, 10).
+  - **Nature** : « de marché » si le S&P 500 a gagné au moins la moitié de X sur les mêmes séances, sinon « propre à l'action ».
+  - **Mesure** :
+    - achat à la clôture du lendemain ;
+    - rendement anormal (action − β × S&P 500) sur 5, 10 et 21 séances ;
+    - filtre de qualité du § 4.60, et une seule fois par fenêtre (22 séances).
+  - **Famille** : 54 patterns.
+  - **Décision** :
+    - découverte avant 2016, Holm à 5 % sur les 54 ;
+    - confirmation à partir de 2016, unilatérale dans le sens découvert, Holm sur les candidats ;
+    - au moins 0,5 point d'écart, pour couvrir les frais.
+- **Constats**, depuis la clôture du jour de la hausse :
+  - reprise moyenne et médiane, décomposée en part du marché et part propre à l'action ;
+  - part des hausses « rendues », c'est-à-dire du cours revenu à son niveau d'avant la hausse, en 5, 10 et 21 séances ;
+  - **chance normale** : la même baisse atteinte par la même action à 3 dates tirées au hasard.
+- **Lecture écrite à l'avance** :
+  - à court terme, la littérature trouve plutôt un léger repli après les plus fortes hausses (Jegadeesh 1990) ;
+  - après une hausse due aux résultats, elle trouve plutôt une poursuite (voir § 4.62).
+  - **Limite** : une offre de rachat fait bondir le cours, qui reste ensuite figé près du prix offert. Cela peut fabriquer une
+    « poursuite négative » apparente après les hausses brutales.
+- **Essais comptés** : 54.
+
+### 4.62 Résultats trimestriels : la réaction se prolonge-t-elle ? (protocole écrit le 08/12/2026, AVANT tout code et tout résultat)
+- **Question** : après une forte réaction du cours à l'annonce des résultats, le cours continue-t-il dans le même sens, au-delà du
+  marché ? C'est la « dérive après l'annonce » (Bernard et Thomas 1989).
+- **Dates d'annonce** :
+  - formulaires 8-K déposés à la SEC avec l'item 2.02 (« Results of Operations and Financial Condition »), à leur date de dépôt ;
+  - liste lue sur EDGAR (data.sec.gov/submissions), avec le même User-Agent que les comptes du § 4.52.
+  - **Limite** : seules les sociétés qui ont un identifiant SEC aujourd'hui sont présentes. Les sociétés rachetées ou disparues
+    manquent, ce qui peut flatter les résultats d'avant 2016.
+- **Jour 0** : première séance à partir de la date de dépôt.
+  - **Réaction** : rendement anormal (action − β × S&P 500) de la clôture du jour −2 à celle du jour +1. Ces 3 séances couvrent
+    une annonce faite avant l'ouverture, pendant la séance, après la clôture, ou un dépôt fait le lendemain de l'annonce.
+  - Un seul 8-K 2.02 compte par société dans une fenêtre de 20 séances.
+  - La société doit être membre du S&P 500 au jour 0.
+  - Filtre de qualité du § 4.60, appliqué du jour −2 à la fin de la mesure.
+- **Classes de réaction** : au moins +5 %, au moins +10 %, au plus −5 %, au plus −10 %.
+- **Mesure** :
+  - achat à la clôture du jour +2, une fois la réaction connue ;
+  - rendement anormal sur 5, 21 et 63 séances (63 séances = un trimestre, l'horizon classique de la dérive).
+- **Famille** : 4 classes × 3 horizons = **12 patterns**.
+- **Décision** : celle du § 4.60 (découverte avant 2016 avec Holm sur les 12, confirmation après, 0,5 point de frais).
+- **Constats** :
+  - nombre d'annonces par an ;
+  - part des réactions d'au moins 5 % en valeur absolue ;
+  - réaction moyenne de chaque classe.
+- **Lecture écrite à l'avance** : cette dérive a été forte jusqu'aux années 2000. Des travaux récents la trouvent presque disparue
+  pour les grandes valeurs (Martineau 2022). « Aucun pattern » est donc le résultat le plus probable.
+- **Essais comptés** : 12.
+
+### 4.63 Figures de graphique : cassures et croisements de moyennes (protocole écrit le 08/12/2026, AVANT tout code et tout résultat)
+- **Signaux**, définis ici sans aucun réglage :
+  1. **Cassure de résistance** : la clôture dépasse le plus haut des 252 séances précédentes, sans nouveau plus haut sur les
+     21 séances d'avant (une cassure après une pause).
+  2. **Cassure de support** : la clôture passe sous le plus bas des 252 séances précédentes, sans nouveau plus bas sur les
+     21 séances d'avant.
+  3. **Croisement haussier** : la moyenne des 50 dernières clôtures passe au-dessus de celle des 200 dernières.
+  4. **Croisement baissier** : elle passe en dessous.
+- **Mesure** :
+  - achat à la clôture du lendemain ;
+  - rendement anormal sur 5, 21 et 63 séances ;
+  - un signal par action et par type tant que la fenêtre de mesure précédente (64 séances) n'est pas finie ;
+  - membres du S&P 500 au jour du signal, filtre de qualité du § 4.60.
+- **Famille** : 4 signaux × 3 horizons = **12 patterns**.
+- **Décision** : celle du § 4.60 (Holm sur les 12 en découverte).
+- **Lecture écrite à l'avance** :
+  - l'approche du plus haut sur 52 semaines a été associée à une poursuite (George et Hwang 2004) ;
+  - les croisements de moyennes ont surtout été étudiés sur les indices, avec des résultats qui s'effacent avec le temps.
+- **Essais comptés** : 12.
+
+### Commun aux §§ 4.61 à 4.63
+- Les trois essais tournent ensemble : 78 patterns au total, chaque famille avec sa propre correction de Holm.
+- Un pattern n'est confirmé qu'après deux corrections successives (découverte, puis confirmation sur des années jamais vues). Le
+  risque qu'une famille sans aucun vrai pattern en confirme un par hasard est donc bien inférieur à 5 %.
+- **Usage** : un pattern confirmé devient un repère dans l'examen approfondi, jamais un ordre. L'afficher ailleurs passera d'abord
+  par des questions à l'utilisateur.
+- **Mise en œuvre** :
+  - `patterns.py`, généralisé : les hausses, les signaux de graphique et les annonces de résultats ;
+  - `fondamentaux_sec.annonces_resultats` (8-K 2.02) ;
+  - examens `examen_patterns_hausses`, `examen_patterns_resultats` et `examen_patterns_figures`, lancés à la main.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
