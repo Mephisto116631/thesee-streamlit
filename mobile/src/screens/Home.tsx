@@ -11,6 +11,7 @@ import { EntrainerButton } from "./Relance";
 import { InfoHypotheseRendement, RatiosRisque } from "../ratios";
 import { infoMarche, lireMarche, tauxConversion } from "../marche";
 import { combiner, useResumes, type ResumePortefeuille } from "../ensemble";
+import { alertePoche } from "../poche";
 
 /** Accueil : trois questions — où en est mon argent, que me conseille l'appli, comment va le marché. */
 export function Home({ go }: { go: (h: string) => void }) {
@@ -131,7 +132,8 @@ function Ensemble() {
             <li><b>{nom} · base</b><span class="muted ellipsis">{pct((r.capital - (r.poche?.capital ?? 0)) / x.total, 0, false)} du total</span>
               <b class="nowrap">{num(r.capital - (r.poche?.capital ?? 0), 0)} €</b></li>,
             ...(r.poche ? [<li><b>{nom} · risqué</b><span class="muted ellipsis">{pct(r.poche.capital / x.total, 0, false)} du total ·
-              {" "}{pct(r.poche.partRisque, 0, false)} du risque {nom === "USA" ? "américain" : "européen"}</span>
+              {" "}<span class={alertePoche(r.poche.partRisque) ? "down" : ""}>{pct(r.poche.partRisque, 0, false)} du risque {nom === "USA" ? "américain" : "européen"}
+              {alertePoche(r.poche.partRisque) ? " (au-dessus de 25 %)" : ""}</span></span>
               <b class="nowrap">{num(r.poche.capital, 0)} €</b></li>] : []),
           ])}
         </ul>

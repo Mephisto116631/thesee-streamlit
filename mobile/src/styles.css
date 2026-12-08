@@ -663,3 +663,6 @@ body.avec-rail .screen { padding-right: 28px; }
 .exemples { list-style: none; margin: 0; padding: 0; }
 .exemples li { padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
 .exemples .ex-chiffres { display: block; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Alerte de la poche risquée (UX § 30) */
+.alerte { color: var(--down); font-weight: 600; margin: 8px 0; }
