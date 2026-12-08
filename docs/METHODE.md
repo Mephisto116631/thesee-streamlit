@@ -2547,6 +2547,78 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Limite** : les titres sortis de la cote sans historique disponible manquent (§ 4.22). Pour les résultats trimestriels, les
   sociétés sans identifiant SEC actuel manquent aussi (§ 4.62).
 
+
+### 4.65 Portefeuille « risqué » à côté du portefeuille « de base » (écrit le 08/12/2026, avant le code ; demande de l'utilisateur ; règles de construction, aucun essai)
+- **Demande** : l'utilisateur veut un petit portefeuille plus risqué, avec sa covariance et sa corrélation avec les autres. L'idée est
+  de prendre plus de risque, mais à petite échelle.
+- **Choix de l'utilisateur** :
+  - 10 % du montant ;
+  - risque total constant ;
+  - essai au laboratoire (§ 4.66) ;
+  - quatre poches clairement nommées : « USA · base », « USA · risqué », « Europe · base », « Europe · risqué ».
+- **Construction**, sur chaque marché séparément, pour garder le compte-titres et le PEA à part :
+  1. **Montants** : le montant de l'objectif du marché est le total. La poche risquée en reçoit p = 10 %, la base 90 %. Sans
+     poche risquée, rien ne change.
+  2. **Contenu de la poche risquée** : des titres choisis par l'utilisateur parmi les titres suivis du marché (S&P 500, Nasdaq-100 et
+     ETF suivis aux États-Unis ; univers européen sur le PEA), à poids égaux.
+     - L'appli **ne propose pas** de titres « dynamiques » : aucun signal de rendement n'a été trouvé (§§ 4.2, 45 à 48).
+     - Elle montre seulement, pour chaque titre envisagé, son risque et sa corrélation avec la base.
+  3. **Risque**, avec la même covariance que la base (3 ans, forme factorielle publiée par le serveur ; prévision IA + HAR si elle est
+     en service) :
+     - σ_s : risque de la poche risquée ;
+     - σ_b : risque des actions de la base ;
+     - **covariance** cov = w_sᵀ Σ w_b, **corrélation** ρ = cov / (σ_s σ_b).
+  4. **Risque du marché, base et poche risquée ensemble** : σ² = ((1 − p) x σ_b)² + (p σ_s)² + 2 (1 − p) x p cov, où x est la part en
+     actions de la base ; le reste de la base est en poche sans risque (§ 4.34).
+  5. **Risque total constant** (option, activée par défaut avec la poche risquée) :
+     - x est abaissé pour que σ reste égal au risque de la base seule, sans poche risquée ;
+     - x est la racine positive de ((1 − p) σ_b)² x² + 2 (1 − p) p cov x + (p σ_s)² − σ_cible² = 0, bornée entre 0 et la part
+       d'origine ;
+     - si la poche risquée seule dépasse déjà la cible (x = 0), l'appli le dit et conseille une poche plus petite.
+  6. **Part du risque de la poche risquée** (décomposition d'Euler) : p (p σ_s² + (1 − p) x cov) / σ². C'est le chiffre « 10 % de
+     ton argent, N % de ton risque ».
+  7. **Stress** : si la poche risquée perd 50 %, le marché perd p × 50 % = 5 %. On donne aussi la perte de la poche dans les crises
+     2008, 2020 et 2022, sur les cours de ses titres, quand ils existent.
+  8. **Rentabilité** (hypothèse) : même modèle que la base (§ 7) pour les titres de la poche risquée ; celle du marché est la moyenne
+     pondérée.
+- **Entre les deux marchés** : la vue d'ensemble (§ 4.46) prend pour chaque marché son risque total, base et poche risquée
+  ensemble.
+  - Aux États-Unis, ce risque est vu d'euros en appliquant à la base le rapport σ_euros / σ_dollars de la base (§ 4.43). C'est une
+    approximation, écrite dans l'appli.
+- **Positions** : une position dont le titre est dans la poche risquée est marquée « risqué ».
+- **Limites** :
+  - les poids sont égaux ;
+  - on ne calcule pas de covariance entre la poche risquée américaine et la base européenne autrement que par la corrélation des
+    indices (§ 4.46).
+
+### 4.66 Essai : base + 10 % de poche risquée, rejoué depuis 2006 (protocole écrit le 08/12/2026, AVANT le code et tout résultat ; constat)
+- **Question** : sur le passé, que fait une poche risquée de 10 % à côté de la base, avec et sans « risque total constant » ?
+- **Base** : la méthode en service, « Je limite le risque » à 15 %, révision tous les 6 mois, frais réels, membres du S&P 500 de chaque
+  date (§§ 4.22, 4.58).
+- **Trois poches risquées**, fixées ici :
+  1. **Nasdaq-100** (ETF QQQ) ;
+  2. **petites capitalisations** américaines (ETF IWM) ;
+  3. **les 10 actions les plus volatiles du S&P 500** à chaque révision, sur 1 an, à poids égaux. C'est un substitut à des choix
+     personnels risqués.
+- **Trois montages pour chaque poche risquée** :
+  - (A) base seule ;
+  - (B) 90 % base + 10 % risqué, remis à 10 % à chaque révision ;
+  - (C) comme B, mais avec le risque total constant : à chaque révision, la part en actions de la base est abaissée avec les
+    covariances de l'année passée, pour que le risque prévu égale celui de la base seule.
+- **Mesures**, de 2006 à 2026 :
+  - rendement annuel ;
+  - volatilité réalisée ;
+  - perte maximale ;
+  - ratio de Sharpe ;
+  - corrélation réalisée entre la poche risquée et la base ;
+  - part réalisée du risque venant de la poche risquée ;
+  - perte de chaque montage en 2008, 2020 et 2022 (plages du § 4.58).
+- **Constat, sans décision** : l'utilisateur a déjà choisi la poche risquée. On vérifie seulement deux points :
+  - C tient-il bien le risque de A, en volatilité réalisée et en perte maximale ?
+  - Combien B ajoute-t-il au risque ?
+- **Frais de la poche risquée** : écart de 0,1 % sur les montants échangés à chaque remise à 10 %, comme pour la base.
+- **Mise en œuvre** : `backtest_risque.poche_risquee` ; examen `examen_poche_risquee`, lancé à la main.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)

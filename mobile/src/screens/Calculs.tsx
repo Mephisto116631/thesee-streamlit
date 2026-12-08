@@ -28,7 +28,7 @@ function Etape({ titre, formule, definition, calcul, children }: {
 
 /** Fiche de calculs : chaque chiffre du portefeuille affiché, recalculé pas à pas (même portefeuille que l'onglet Portefeuille). */
 export function Calculs({ section }: { section?: string }) {
-  const { e, h, u: u0, choix, params: p, reco, ov, volIA, fiab } = usePortefeuilleCible();
+  const { e, h, u: u0, choix, params: p, reco, ov, volIA, fiab, capitalBase } = usePortefeuilleCible();
   const models = useData(api.models);
   // Ouvre et montre la section demandée par un lien « Vérifier ce calcul »
   useEffect(() => {
@@ -59,10 +59,10 @@ export function Calculs({ section }: { section?: string }) {
   // cela rapporte en rendement composé (≈ σ²/2 de moins perdu chaque année, si l'on rééquilibre)
   const volMoy = lignes.reduce((a, l) => a + l.poids * l.vol, 0);
   const gainCompose = (volMoy * volMoy - vol * vol) / 2;
-  const pr = projection(e.capital, er, vol, h.annees, e.mode === "risque" ? er : e.cible, p.confiance);
+  const pr = projection(capitalBase, er, vol, h.annees, e.mode === "risque" ? er : e.cible, p.confiance);
   const prix = Object.fromEntries(Object.entries(reco.data?.titres ?? {}).map(([k, v]) => [k, v.prix]));
   const fx = tauxConversion(ov.data?.eurusd);   // Europe : cours en euros (taux 1)
-  const plan = planAchat(e.capital, pt.lignes, prix, fx, { fraisOrdre: p.fraisOrdre, fraisChange: p.fraisChange, fractions: p.fractions, margeLimite: p.margeLimite, tranches: 1, frequence: "mois" });
+  const plan = planAchat(capitalBase, pt.lignes, prix, fx, { fraisOrdre: p.fraisOrdre, fraisChange: p.fraisChange, fractions: p.fractions, margeLimite: p.margeLimite, tranches: 1, frequence: "mois" });
   const coutAn = coutAnnualise(plan.partFrais, p.fraisChange, h.annees);
   const ex = lignes[0];
   const exOrdre = plan.tranches[0]?.ordres.find((o) => o.symbol === ex.symbol);
@@ -72,7 +72,7 @@ export function Calculs({ section }: { section?: string }) {
       <header class="screen-head">
         <a class="back" href={section ? "#/portefeuille" : "#/analyse"} aria-label="Retour">‹</a>
         <div class="grow"><h1>Fiche de calculs</h1>
-          <p class="sub">Ton portefeuille · {num(e.capital, 0)} € · {e.mode === "risque" ? `risque max ${pct(e.volMax, 0, false)}` : `objectif ${pct(e.cible, 0, false)}/an`} · {h.label}
+          <p class="sub">Ton portefeuille{capitalBase < e.capital ? " (base)" : ""} · {num(capitalBase, 0)} € · {e.mode === "risque" ? `risque max ${pct(e.volMax, 0, false)}` : `objectif ${pct(e.cible, 0, false)}/an`} · {h.label}
             {volIA ? ` · risque prévu (${fiab.source === "hybride" ? "IA + HAR" : fiab.source === "har" ? "HAR" : "IA"})` : ""}{e.exclus.length ? ` · ${e.exclus.length} exclu(s)` : ""}</p></div>
       </header>
 
@@ -162,7 +162,7 @@ export function Calculs({ section }: { section?: string }) {
         {exOrdre && (
           <Etape titre={`Exemple : ${ex.symbol}`} formule="quantité = (capital × poids × (1 − change) × EUR/USD) / prix ; limite = prix × (1 + marge)"
             definition={<>Combien d'actions acheter avec le montant prévu pour ce titre, et le prix maximum à accepter (ordre « à cours limité »).</>}
-            calcul={<>({num(e.capital, 0)} × {pct(ex.poids, 1, false)} × {num(1 - p.fraisChange, 4)} × {num(fx, 4)}) / {num(exOrdre.prix, 2)} $ = <b>{num(exOrdre.quantite, 4)}</b> ;
+            calcul={<>({num(capitalBase, 0)} × {pct(ex.poids, 1, false)} × {num(1 - p.fraisChange, 4)} × {num(fx, 4)}) / {num(exOrdre.prix, 2)} $ = <b>{num(exOrdre.quantite, 4)}</b> ;
               limite = {num(exOrdre.prix, 2)} × {num(1 + p.margeLimite, 3)} = <b>{num(exOrdre.limite, 2)} $</b></>} />
         )}
         <Etape titre="Frais d'entrée" formule="frais = nb d'ordres × frais par ordre + investi × frais de change"
