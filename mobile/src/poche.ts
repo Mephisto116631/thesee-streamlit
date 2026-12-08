@@ -6,6 +6,9 @@ import { covariance, type Univers } from "./optim";
 import { cleMarche } from "./marche";
 
 export interface EtatPoche { actif: boolean; part: number; symbols: string[]; risqueConstant: boolean }
+/** Au-delà, la poche risquée prend trop de risque (choix de l'utilisateur, UX § 30). */
+export const ALERTE_PART_RISQUE = 0.25;
+export const alertePoche = (partRisque: number | null | undefined) => partRisque != null && partRisque > ALERTE_PART_RISQUE;
 export const POCHE_DEFAUT: EtatPoche = { actif: false, part: 0.1, symbols: [], risqueConstant: true };
 
 const cle = () => cleMarche("thesee:poche:v1");

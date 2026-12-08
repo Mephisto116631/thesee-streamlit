@@ -2,7 +2,7 @@
 import { useMemo, useState } from "preact/hooks";
 import { Card, Info, Stat, toneOf } from "../components";
 import { num, pct } from "../format";
-import type { EtatPoche, ResultatPoche } from "../poche";
+import { alertePoche, type EtatPoche, type ResultatPoche } from "../poche";
 import { chercherTitres, type TitreListe } from "../titres";
 
 export function CartePoche({ etat, maj, res, capitalTotal, liste, nomMarche }: {
@@ -65,6 +65,8 @@ export function CartePoche({ etat, maj, res, capitalTotal, liste, nomMarche }: {
               <p class="verdict"><b>{pct(etat.part, 0, false)}</b> de ton argent, <b>{pct(res.partRisque, 0, false)}</b> de ton risque.
                 <Info>Part du risque = p (p σ²_risqué + (1 − p) x cov) / σ²_total (décomposition d'Euler) ; p = part de la poche, x = part
                   en actions de la base. Corrélation : cov / (σ_risqué σ_base), avec la même covariance sur 3 ans que la base.</Info></p>
+              {alertePoche(res.partRisque) && <p class="alerte">Ta poche risquée prend <b>{pct(res.partRisque, 0, false)}</b> de ton risque,
+                au-dessus de ta limite de 25 % : retire un titre ou ajoute un indice plus large.</p>}
               <p class="hint">Si la poche risquée perd 50 % : <b>−{pct(res.stress50, 0, false)}</b> sur ce marché ({num(montant * 0.5, 0)} €).</p>
               <label class="toggle">
                 <input type="checkbox" checked={etat.risqueConstant} onChange={(ev) => maj({ risqueConstant: (ev.target as HTMLInputElement).checked })} />

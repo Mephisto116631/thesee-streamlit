@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculerPoche, partActionsConstante } from "./poche";
+import { alertePoche, calculerPoche, partActionsConstante } from "./poche";
 import type { Univers } from "./optim";
 
 // 3 titres : A, B dans la base (vol 15 %), R risqué (vol 40 %), corrélation 0,5 avec A et B, A-B 0,6
@@ -37,5 +37,10 @@ describe("poche risquée (§ 4.65)", () => {
     expect(r.xApres).toBeLessThan(0.8);
     expect(r.cibleIntenable).toBe(false);
     expect(calculerPoche(u, base, ["ZZZ"], mu, 1, 0.1, true, 0.02)).toBeNull();
+  });
+  it("alerte au-delà de 25 % du risque", () => {
+    expect(alertePoche(0.23)).toBe(false);
+    expect(alertePoche(0.26)).toBe(true);
+    expect(alertePoche(null)).toBe(false);
   });
 });
