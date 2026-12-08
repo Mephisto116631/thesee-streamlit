@@ -497,24 +497,21 @@ function SuiviReel({ b, s, capital, debut }: { b: BilanSuivi; s: SuiviRevision; 
   return (
     <Card title={<>Depuis la révision : {pct(b.rendement, 1)} <small class="muted">({indice} {pct(b.indice, 1)})</small></>}
       repliable ouvert={false} id="suivi" rail="Suivi réel">
-      <p style={{ marginTop: 0 }}>Ton portefeuille conseillé, acheté le <b>{dateFr(s.date)}</b> et gardé tel quel :
-        {" "}<b class={b.rendement < 0 ? "down" : "up"}>{pct(b.rendement, 1)}</b> ({gain > 0 ? "+" : ""}{num(gain, 0)} €) ;
-        {" "}{indice} : <b>{pct(b.indice, 1)}</b>.</p>
-      <p class="hint">Dividendes compris, {s.seances} séance{s.seances > 1 ? "s" : ""} de bourse, jusqu'au {dateFr(s.date_fin)}.</p>
-      <p>Vu ce qu'a fait le marché (bêta {num(b.beta, 2)}), on attendait <b>{pct(b.attendu, 1)}</b>, entre {pct(b.bas, 1)} et
-        {" "}{pct(b.haut, 1)} : <b>{verdict}</b>.
-        <Info>Le bêta dit combien le portefeuille suit le marché : avec un bêta de {num(b.beta, 2)}, quand l'indice fait 10 %, on attend
-          environ {pct(b.beta * 0.1, 0, false)}. Le reste de l'écart vient des titres eux-mêmes (leur risque propre, mesuré sur 3 ans) :
-          la zone est celle où cet écart tombe 9 fois sur 10 d'après le modèle. Même calcul que les scénarios de marché.</Info></p>
-      <p class="hint">{b.couverture != null
-        ? <>Au backtest{debut ? <> depuis {debut.slice(0, 4)}</> : null}, l'écart à {HORIZON_TEXTE[b.horizon]} est resté dans cette zone
-          {" "}<b>{pct(b.couverture, 0, false)}</b> des fois (le modèle dit 90 %).</>
-        : <>Zone selon le modèle, pas encore vérifiée au backtest.</>}</p>
-      {b.eur && <p class="hint">Vu d'euros : <b>{pct(b.eur.rendement, 1)}</b> ; {indice} {pct(b.eur.indice, 1)} (le dollar a fait
-        {" "}{pct(b.eur.change, 1)} face à l'euro).</p>}
+      <p style={{ marginTop: 0 }}>Si tu avais acheté le portefeuille conseillé à la révision du <b>{dateFr(s.date)}</b> et l'avais gardé :
+        {" "}<b class={b.rendement < 0 ? "down" : "up"}>{pct(b.rendement, 1)}</b> ({gain > 0 ? "+" : ""}{num(gain, 0)} € sur {num(capital, 0)} €),
+        contre {pct(b.indice, 1)} pour le {indice}, en {s.seances} jour{s.seances > 1 ? "s" : ""} de bourse.</p>
+      <p><b>{b.position === 0 ? "C'est normal" : b.position > 0 ? "C'est mieux que d'habitude" : "C'est moins bien que d'habitude"}</b> :
+        vu le marché, on attendait entre {pct(b.bas, 1)} et {pct(b.haut, 1)}.
+        <Info>Le bêta ({num(b.beta, 2)}) dit combien le portefeuille suit le marché : quand l'indice fait 10 %, on attend environ
+          {" "}{pct(b.beta * 0.1, 0, false)}. Le reste de l'écart vient des titres eux-mêmes ; la zone est celle où cet écart tombe 9 fois
+          sur 10. {b.couverture != null
+            ? <>Au backtest{debut ? <> depuis {debut.slice(0, 4)}</> : null}, l'écart à {HORIZON_TEXTE[b.horizon]} est resté dans cette zone
+              {" "}{pct(b.couverture, 0, false)} des fois. </>
+            : <>Zone pas encore vérifiée au backtest. </>}Dividendes compris, jusqu'au {dateFr(s.date_fin)}.</Info></p>
+      {b.eur && <p class="hint">En euros : {pct(b.eur.rendement, 1)}, contre {pct(b.eur.indice, 1)} pour le {indice} (le dollar a
+        {" "}{b.eur.change >= 0 ? "pris" : "perdu"} {pct(Math.abs(b.eur.change), 1, false)}).</p>}
       {b.manquant > 0.001 && <p class="hint">{pct(b.manquant, 0, false)} du portefeuille sans cours depuis la révision (compté à 0).</p>}
-      <p class="hint">Sur quelques semaines, l'écart avec l'indice vient surtout du hasard : ce suivi ne juge la méthode qu'au bout de
-        plusieurs années. Tes vrais gains sont dans l'onglet Positions.</p>
+      <p class="hint">Sur quelques semaines, l'écart avec l'indice tient surtout au hasard. Tes vrais gains sont dans Positions.</p>
     </Card>
   );
 }
