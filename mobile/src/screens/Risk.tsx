@@ -11,7 +11,9 @@ import { fmt } from "../ranges";
 import { desaccords, listeMethodes, tonEnsemble } from "../methodes";
 import { CLASSES_RISQUE, resumeSeuilsHorizon, resumeStopLoss, texteSeuil, texteSeuilsHorizon, texteStopLoss } from "../stops";
 import { celluleReprise, celluleReprise21, celluleRetour, etiquettePatterns, resumePatterns, textePatterns } from "../chutes";
-import { etiquetteFamille, texteFigures, texteHausses, texteResultats, tonFamille } from "../patternsAutres";
+import { etiquetteFamille, NOMS_TYPES, texteFigures, texteHausses, texteResultats, tonFamille } from "../patternsAutres";
+import { lienExplorateur } from "../explorateur";
+import { Exemples } from "./Explorateur";
 
 export function Risk({ tab, go }: { tab: "credit" | "ia"; go: (h: string) => void }) {
   return (
@@ -331,13 +333,36 @@ function ExamenApprofondi() {
                 parenthèses, est plus basse : quelques gros rebonds tirent la moyenne. Revenue : le cours d'avant la chute est retrouvé.
                 Normal : la même hausse atteinte par la même action à des dates tirées au hasard ; après une chute, l'action bouge plus
                 fort dans les deux sens, ce qui explique une part de l'écart.</p>
+              <Details summary="Exemples vérifiables (chute d'au moins 10 % en 1 séance)" paresseux>
+                <Exemples famille="chute" cle="chute_10_1_propre" />
+              </Details>
+              <a href={lienExplorateur("chute", 10, 1, "propre")}>Explorer et voir des exemples ›</a>
             </>))}
         {ligne("examen_patterns_hausses", "Après une forte hausse : poursuite ou repli ?", (_, d) => tonFamille(d),
-          (d) => texteHausses(d), (_, d) => etiquetteFamille(d))}
+          (d) => texteHausses(d), (_, d) => etiquetteFamille(d), () => (
+            <>
+              <Details summary="Exemples vérifiables (hausse d'au moins 10 % en 1 séance)" paresseux>
+                <Exemples famille="hausse" cle="hausse_10_1_propre" />
+              </Details>
+              <a href={lienExplorateur("hausse", 10, 1, "propre")}>Explorer et voir des exemples ›</a>
+            </>))}
         {ligne("examen_patterns_resultats", "Après les résultats trimestriels", (_, d) => tonFamille(d),
-          (d) => texteResultats(d), (_, d) => etiquetteFamille(d))}
+          (d) => texteResultats(d), (_, d) => etiquetteFamille(d), () => (
+            <Details summary="Exemples vérifiables" paresseux>
+              <p class="hint">Réaction d'au moins +5 % (mesuré depuis la clôture du lendemain de l'annonce) :</p>
+              <Exemples famille="resultats" cle="reaction_plus5" max={6} />
+              <p class="hint">Réaction d'au plus −5 % :</p>
+              <Exemples famille="resultats" cle="reaction_moins5" max={6} />
+            </Details>))}
         {ligne("examen_patterns_figures", "Figures de graphique", (_, d) => tonFamille(d),
-          (d) => texteFigures(d), (_, d) => etiquetteFamille(d))}
+          (d) => texteFigures(d), (_, d) => etiquetteFamille(d), () => (
+            <Details summary="Exemples vérifiables" paresseux>
+              {(["cassure_resistance", "cassure_support", "croisement_haussier", "croisement_baissier"] as const).map((k) => (
+                <>
+                  <p class="hint">{NOMS_TYPES[k].replace(/^une? /, "")} :</p>
+                  <Exemples famille="figures" cle={k} max={3} />
+                </>))}
+            </Details>))}
       </ul>
       {eu && <p class="hint">Les autres épreuves (méthodes reconnues, placebo, crises, autre marché, frais réels…) n'ont été faites
         qu'aux États-Unis.</p>}

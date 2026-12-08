@@ -151,6 +151,8 @@ EXPERIENCES_EXAMEN = {
                                  "de la SEC), la réaction se prolonge-t-elle sur 5, 21 et 63 séances ? 12 patterns",
     "examen_patterns_figures": "Figures de graphique (§ 4.63) : cassure du plus haut ou du plus bas sur 52 semaines, croisements des "
                                "moyennes 50 et 200 séances ; écart au-delà du marché sur 5, 21 et 63 séances ? 12 patterns",
+    "examen_explorateur": "Explorateur des mouvements (§ 4.64) : constats après une chute ou une hausse de 5 à 30 % en 1 jour à "
+                          "2 semaines, et exemples vérifiables ; remplit les tables de l'appli, aucun essai",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
     "examen_ia_informee": "IA plus informée (+ volatilités 1 jour, 1 semaine, 1 mois, part baissière) contre l'IA actuelle sur l'ordre des titres, placebo (§ 4.24)",
     "examen_har_protege": "HAR relatif protégé en crise (le plus élevé du relatif et de HAR quand v22 > 2 × risque habituel) contre HAR (§ 4.25)",
@@ -998,6 +1000,35 @@ def _examen_patterns_figures(ctx: Contexte, nom: str):
     _juger_famille(ctx, nom, ev, exclus, pa.CELLULES_FIGURES, pa.libelle_marche, {"par_signal": par_signal}, source_rf)
 
 
+def _remplacer(cli, table: str, lignes: list[dict], cle: str):
+    """Remplace tout le contenu d'une table de l'explorateur (§ 4.64)."""
+    db.avec_relances(lambda: cli.table(table).delete().neq(cle, "__aucun__" if cle == "cle" else -1).execute())
+    lignes = [_clean(x) for x in lignes]
+    for i in range(0, len(lignes), 500):
+        lot = lignes[i:i + 500]
+        db.avec_relances(lambda: cli.table(table).insert(lot).execute())
+
+
+def _examen_explorateur(ctx: Contexte, nom: str):
+    """METHODE § 4.64 : statistiques par réglage et exemples (chutes, hausses, figures, résultats) pour l'appli."""
+    import patterns as pa
+    prep, source_rf = _preparer_patterns(ctx)
+    lignes, exemples = pa.explorateur(prep)
+    evf, _ = pa.evenements_signaux(prep, pa.signaux_graphique(prep))
+    exemples += pa.exemples_signaux(prep, evf, "figures", 0)
+    try:
+        annonces = fsec.annonces_resultats([s for s in (ctx.symboles or []) if s != mh.INDICE])
+        evr, _ = pa.evenements_resultats(prep, annonces)
+        exemples += pa.exemples_signaux(prep, evr, "resultats", 1)
+    except Exception as e:                      # sans la SEC, le reste de l'explorateur reste utile
+        print(f"[LABO][AVERTISSEMENT] exemples des résultats trimestriels : {type(e).__name__} : {e}")
+    _remplacer(ctx.cli, "explorateur_mouvements", lignes, "cle")
+    _remplacer(ctx.cli, "explorateur_exemples", exemples, "id")
+    familles = pd.Series([x["famille"] for x in exemples]).value_counts().to_dict() if exemples else {}
+    _inserer(ctx.cli, ctx.lot, nom, f"explorateur mis à jour : {len(lignes)} réglages, {len(exemples)} exemples",
+             {"reglages": len(lignes), "exemples": familles, "taux_liquidites": source_rf}, n_essais=0)
+
+
 DEBUT_DETRESSE = "2012-01-01"     # comptes XBRL de toutes les grandes entreprises (§ 4.52)
 TOLERANCES_DETRESSE = {"volatilite": 0.005, "perte_max": 0.02, "rendement_net": 0.005}
 
@@ -1299,6 +1330,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_patterns_hausses": (_examen_patterns_hausses, False),
     "examen_patterns_resultats": (_examen_patterns_resultats, False),
     "examen_patterns_figures": (_examen_patterns_figures, False),
+    "examen_explorateur": (_examen_explorateur, False),
     "examen_detresse": (_examen_detresse, False),
     "examen_plafond_secteur": (_examen_plafond_secteur, False),
     "examen_audit_biais": (_examen_audit_biais, True),

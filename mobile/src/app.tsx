@@ -13,6 +13,7 @@ import { Analyse } from "./screens/Analyse";
 import { Glossaire } from "./screens/Glossaire";
 import { Guide } from "./screens/Guide";
 import { Nouveautes } from "./screens/Nouveautes";
+import { Explorateur } from "./screens/Explorateur";
 import { useNonVues } from "./nouveautes";
 import { PositionsEcran } from "./screens/EcransSecondaires";
 import { Progression } from "./screens/Progression";
@@ -74,11 +75,12 @@ export function App() {
     case "glossaire": screen = <Glossaire />; break;
     case "guide": screen = <Guide />; break;
     case "nouveautes": screen = <Nouveautes />; break;
+    case "explorer": screen = <Explorateur arg={arg} />; break;
     case "parametres": screen = arg.startsWith("calculs") ? <Calculs section={arg.split("/")[1]} /> : <Settings />; break;
     default: screen = <Home go={go} />;
   }
   // Onglet actif : les écrans d'analyse (marché, risque, réglages…) sont rangés sous « Analyse »
-  const ANALYSE = ["marche", "titre", "risque", "parametres", "analyse", "glossaire", "guide", "nouveautes"];
+  const ANALYSE = ["marche", "titre", "risque", "parametres", "analyse", "glossaire", "guide", "nouveautes", "explorer"];
   const active = ANALYSE.includes(route ?? "") ? "#/analyse" : `#/${route ?? ""}`;
 
   return (

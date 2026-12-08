@@ -658,3 +658,8 @@ body.avec-rail .screen { padding-right: 28px; }
 .nouveautes p { margin: 4px 0; color: var(--text); line-height: 1.45; }
 .nouveautes a { font-size: 13.5px; color: var(--accent); text-decoration: none; }
 .tag-marche { font-size: 10.5px; font-weight: 600; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 6px; margin-left: 6px; vertical-align: 2px; }
+
+/* Exemples vérifiables (docs/UX_2026-12.md § 29) */
+.exemples { list-style: none; margin: 0; padding: 0; }
+.exemples li { padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.exemples .ex-chiffres { display: block; color: var(--muted); font-variant-numeric: tabular-nums; }
