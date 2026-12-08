@@ -2512,6 +2512,41 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - `fondamentaux_sec.annonces_resultats` (8-K 2.02) ;
   - examens `examen_patterns_hausses`, `examen_patterns_resultats` et `examen_patterns_figures`, lancés à la main.
 
+
+### 4.64 Explorateur des mouvements et exemples vérifiables (écrit le 08/12/2026, avant le code ; demande de l'utilisateur ; constat, aucun essai)
+- **Origine** : l'utilisateur ne peut pas vérifier lui-même les chiffres des §§ 45 à 48, faute d'accès aux cas. Il a choisi :
+  - des **exemples réels** sous chaque résultat ;
+  - un **explorateur** dans l'appli, qui demande une nouvelle table.
+  - Un tableur complet a été écarté : il est difficile à lire sur un téléphone.
+- **Nature** : c'est un outil de **constat**. Il ne décide rien et ne compte aucun essai.
+  - Les décisions restent celles des §§ 4.60 à 4.63.
+  - L'appli le rappelle à côté de chaque chiffre : « constat sur le passé, pas une prévision ; aucun pattern fiable n'a été trouvé ».
+- **Mouvements** : chute ou hausse d'au moins X %, en N séances.
+  - Le choix est plus large que dans les essais : X = 5, 10, 15, 20 ou 30 % ; N = 1, 5 ou 10 séances, soit 1 jour, 1 semaine ou
+    2 semaines.
+  - **Origine** : propre à l'action, de tout le marché (même règle qu'au § 4.60), ou les deux.
+  - **Univers et filtres** : membres du S&P 500 du jour, une ligne par société, filtre de qualité du § 4.60.
+  - **Comptage** : un seul mouvement par action et par type tant que la fenêtre de mesure de 63 séances n'est pas finie.
+- **Mesures** : depuis la **clôture du jour du mouvement**, après 5, 21 et 63 séances (1 semaine, 1 mois, 3 mois) :
+  - rendement moyen et médian ;
+  - pire 10 % et meilleur 10 % ;
+  - part des cas en hausse ;
+  - part due au marché (β × S&P 500) et part propre à l'action ;
+  - part des cas revenus au cours d'avant le mouvement, avec la chance normale (§ 4.60, amendement) ;
+  - délai médian de ce retour.
+- **Découpage** : 2006-2026, avant 2016, depuis 2016, et par classe de risque (calme, moyenne, agitée, § 4.59).
+- **Exemples** : 12 cas tirés au hasard (graine 0) pour chaque réglage de mouvement. Pour chacun : date, action, mouvement réel,
+  puis rendement après 1 semaine, 1 mois et 3 mois, et écart au marché sur 3 mois.
+  - On compte en séances de bourse : la date et le cours de clôture se vérifient sur n'importe quel graphique.
+  - Exemples aussi pour les résultats trimestriels (§ 4.62, mesurés depuis la clôture du jour +1, après la réaction) et pour les
+    figures de graphique (§ 4.63, depuis la clôture du jour du signal).
+- **Stockage (V22)** : deux tables en lecture publique.
+  - `explorateur_mouvements` : une ligne par réglage, avec ses mesures.
+  - `explorateur_exemples` : les cas.
+  - Elles sont remplies par l'examen `examen_explorateur`, lancé à la main. Chaque passage remplace tout.
+- **Limite** : les titres sortis de la cote sans historique disponible manquent (§ 4.22). Pour les résultats trimestriels, les
+  sociétés sans identifiant SEC actuel manquent aussi (§ 4.62).
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
