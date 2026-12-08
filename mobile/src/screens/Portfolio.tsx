@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import { api } from "../api";
 import { BarreSeuil, Card, ChartBox, cssVar, HelpButton, Info, Loading, OfflineNote, ReglagesButton, Stat, toneOf, useData, Verifier, ChoixMarche } from "../components";
-import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, secondairesNonImposees, sousUnivers, variance, type Univers } from "../optim";
+import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, rendementsAttendus, secondairesNonImposees, sousUnivers, variance, type Univers } from "../optim";
+import { calculerPoche, usePoche } from "../poche";
+import { CartePoche } from "./PocheRisquee";
 import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
 import { choisirMarge, seuilRentabilite, choisirPoint, choisirPointRisque, HORIZON_DEFAUT, HORIZONS, melangePoche, planAchat, projection } from "../strategy";
@@ -94,10 +96,22 @@ export function usePortefeuilleCible() {
   const modifies = nbModifies(params);
   const choix = e.mode === "risque" ? choisirPointRisque(frontiere, e.volMax * marge) : choisirPoint(frontiere, e.cible);
   // Poche sans risque (METHODE § 4.34) : en « Je limite le risque », si le risque visé est sous le portefeuille d'actions le plus calme
-  const melange = choix ? (e.mode === "risque"
+  const melangeBase = choix ? (e.mode === "risque"
     ? melangePoche(choix.point, e.volMax * marge, params.pocheSansRisque !== false, params.rendementPoche ?? 0.02)
     : { partActions: 1, volatilite: choix.point.volatilite, rendement: choix.point.rendement }) : null;
-  const capitalActions = e.capital * (melange?.partActions ?? 1);
+  // Poche risquée (METHODE § 4.65) : 10 % du montant ; risque total constant = part en actions de la base abaissée
+  const [poche, majPoche] = usePoche();
+  const muU = useMemo(() => (u ? rendementsAttendus(u, params) : null),
+    [u, params.tauxSansRisque, params.primeRisque, params.poidsHistorique, params.sourceVol]);
+  const resPoche = poche.actif && poche.symbols.length && u && muU && choix && melangeBase
+    ? calculerPoche(u, choix.point.lignes, poche.symbols, muU, melangeBase.partActions, poche.part, poche.risqueConstant,
+      params.rendementPoche ?? 0.02) : null;
+  const melange = resPoche && choix
+    ? { partActions: resPoche.xApres, volatilite: resPoche.xApres * choix.point.volatilite,
+      rendement: resPoche.xApres * choix.point.rendement + (1 - resPoche.xApres) * (params.rendementPoche ?? 0.02) }
+    : melangeBase;
+  const capitalBase = resPoche ? e.capital * (1 - poche.part) : e.capital;
+  const capitalActions = capitalBase * (melange?.partActions ?? 1);
   const volIA = params.sourceVol === "ia" && Boolean(u?.vol_ia?.length);
   const volHistDe = new Map((u?.symbols ?? []).map((sy, i) => [sy, Math.sqrt(Math.max(variance(u!, i), 0))]));
   const volIADe = new Map((u?.symbols ?? []).map((sy, i) => [sy, u?.vol_ia?.[i] ?? null]));
@@ -116,19 +130,29 @@ export function usePortefeuilleCible() {
   const lien = (uJour as { lien_us?: LienMarches | null } | undefined)?.lien_us ?? null;
   useEffect(() => {
     if (!melange || !choix) return;
+    // Avec une poche risquée (§ 4.65) : risque et rentabilité du marché entier (base + poche) ; vu d'euros, on applique à la base
+    // le rapport euros / dollars de la base (approximation écrite dans l'appli)
+    const rapport = vuEur && melange.volatilite > 0 ? vuEur.volatilite / melange.volatilite : 1;
+    const baseVol = vuEur?.volatilite ?? melange.volatilite, baseRend = vuEur?.rendement ?? melange.rendement;
     ecrireResume(marche, {
-      capital: e.capital, partActions: melange.partActions, date: new Date().toISOString().slice(0, 10),
-      volatilite: vuEur?.volatilite ?? melange.volatilite, rendement: vuEur?.rendement ?? melange.rendement,
+      capital: e.capital, partActions: resPoche ? (1 - poche.part) * melange.partActions + poche.part : melange.partActions,
+      date: new Date().toISOString().slice(0, 10),
+      volatilite: resPoche ? resPoche.volTotal * rapport : baseVol,
+      rendement: resPoche ? (1 - poche.part) * baseRend + poche.part * resPoche.rendementPoche : baseRend,
       ...(marche === "us" && !vuEur ? { enDollars: true } : {}), ...(marche === "eu" ? { lien } : {}),
+      ...(resPoche ? { poche: { capital: e.capital * poche.part, volatilite: resPoche.volPoche, partRisque: resPoche.partRisque,
+        volBase: baseVol } } : {}),
     });
-  }, [marche, e.capital, melange?.partActions, melange?.volatilite, melange?.rendement, vuEur?.volatilite, vuEur?.rendement, lien?.correlation]);
+  }, [marche, e.capital, melange?.partActions, melange?.volatilite, melange?.rendement, vuEur?.volatilite, vuEur?.rendement, lien?.correlation,
+    resPoche?.volTotal, resPoche?.partRisque, poche.part]);
   const revisionInfo = { date: revision?.date ?? null, prochaine: prochaineRevision(params.rythmeRevision ?? 6, new Date(), revision?.date),
     sautee: revisionSautee(revision?.date) };   // § 4.51
   const margeInfo = { ...infoMarge, source: sourceMarge, depuis: margeRun?.diagnostics?.depuis as string | undefined, connue: Boolean(margeRun),
     // Europe (§ 4.47) : quel laboratoire a donné la marge retenue (la plus prudente des deux)
     labo: lireMarche() === "eu" ? (margeEU && margeRun === margeEU ? "eu" : "us") : null };
   return { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
-    revisionInfo, margeInfo, melange, capitalActions, uJour, uRevision, surRevision: Boolean(uRevision) && uBase === uRevision,
+    revisionInfo, margeInfo, melange, melangeBase, capitalActions, capitalBase, poche, majPoche, resPoche,
+    uJour, uRevision, surRevision: Boolean(uRevision) && uBase === uRevision,
     change, vuEur, plafondSecteur,
     // Courbe passée : celle du marché affiché seulement (l'Europe n'en a pas tant que son laboratoire n'a rien publié)
     courbesPassees: (lireMarche() === "eu" ? margeEU : margeUS)?.diagnostics?.courbes as CourbesPassees | undefined };
@@ -136,8 +160,8 @@ export function usePortefeuilleCible() {
 
 export function Portfolio() {
   const { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
-    revisionInfo, margeInfo, melange, capitalActions, courbesPassees, uJour, uRevision, surRevision, change, vuEur,
-    plafondSecteur } = usePortefeuilleCible();
+    revisionInfo, margeInfo, melange, melangeBase, capitalActions, capitalBase, poche: etatPoche, majPoche, resPoche, courbesPassees,
+    uJour, uRevision, surRevision, change, vuEur, plafondSecteur } = usePortefeuilleCible();
   const poche = melange && melange.partActions < 1 ? melange : null;
   // Scénarios de marché bull / flat / bear par le bêta (METHODE § 4.35)
   const sc = scenariosDe(params);
@@ -145,14 +169,14 @@ export function Portfolio() {
   const [ligneOuverte, setLigneOuverte] = useState<string | null>(null);
   const [menuOuvert, setMenuOuvert] = useState<string | null>(null);
   const bvPf = u && lignes.length ? betaEtVariance(u, lignes) : null;
-  const courbesPf = bvPf && melange ? courbesScenarios(e.capital, bvPf.beta, bvPf.variance, params.tauxSansRisque, h.annees, sc,
+  const courbesPf = bvPf && melange ? courbesScenarios(capitalBase, bvPf.beta, bvPf.variance, params.tauxSansRisque, h.annees, sc,
     melange.partActions, params.rendementPoche ?? 0.02, repereMarche().vol) : null;
   const nomPrev = `prévu (${libelleSource(fiab.source)})`;
   const prix: Record<string, number | null | undefined> = {
     ...Object.fromEntries(Object.entries(reco.data?.titres ?? {}).map(([k, v]) => [k, v.prix])),
     ...Object.fromEntries((snap.data ?? []).map((x) => [x.symbol, x.close])),
   };
-  const proj = melange ? projection(e.capital, melange.rendement, melange.volatilite, h.annees, e.cible, params.confiance) : null;
+  const proj = melange ? projection(capitalBase, melange.rendement, melange.volatilite, h.annees, e.cible, params.confiance) : null;
   const fx = tauxConversion(ov.data?.eurusd);   // Europe : cours en euros (taux 1)
   const frais = choix ? planAchat(capitalActions, lignes, prix, fx, { fraisOrdre: params.fraisOrdre, fraisChange: params.fraisChange,
     fractions: params.fractions, margeLimite: params.margeLimite, tranches: 1, frequence: "mois" }) : null;
@@ -208,7 +232,9 @@ export function Portfolio() {
   return (
     <div class="screen">
       <header class="screen-head">
-        <div><h1>Portefeuille</h1><p class="sub">{num(e.capital, 0)} € · horizon {h.label}{ajuste ? ` · ${ajuste} ajustement(s)` : ""}</p></div>
+        <div><h1>Portefeuille</h1><p class="sub">{resPoche
+          ? <>{infoMarche().code === "eu" ? "Europe" : "USA"} · base {num(capitalBase, 0)} € + risqué {num(e.capital - capitalBase, 0)} €</>
+          : <>{num(e.capital, 0)} €</>} · horizon {h.label}{ajuste ? ` · ${ajuste} ajustement(s)` : ""}</p></div>
         <HelpButton keys={["source_risque", "projection", "monte_carlo", "sharpe", "volatility", "max_drawdown", "markowitz", "capm", "beta", "revision", "marge_securite", "student"]} intro={<>
           <p><b>Objectif</b> : tu fixes soit la rentabilité visée, soit le risque maximal. L'appli choisit, parmi les {infoMarche().candidats},
             le meilleur compromis (frontière efficiente de Markowitz, 20 % max par titre).</p>
@@ -278,7 +304,8 @@ export function Portfolio() {
       ) : (
         <>
           {/* Niveau 1 — la réponse en un écran */}
-          <Card title="Ce que je te conseille" class={`edge-${choix.atteignable || poche ? "good" : "neutral"}`} id="synthese" rail="Réponse">
+          <Card title={resPoche ? `Ce que je te conseille · ${infoMarche().code === "eu" ? "Europe" : "USA"} · base` : "Ce que je te conseille"}
+            class={`edge-${choix.atteignable || poche ? "good" : "neutral"}`} id="synthese" rail="Réponse">
             {!choix.atteignable && !poche && (
               <p class="hint" style={{ marginTop: 0 }}>{e.mode === "risque"
                 ? <>Ta limite est plus basse que le portefeuille le plus calme possible : voici <b>le plus calme</b>.</>
@@ -288,8 +315,8 @@ export function Portfolio() {
               <Stat label="Risque" value={pct(melange.volatilite, 0, false)} tone={toneOf("volatility", melange.volatilite)}
                 sub={volIA ? <>prévu <BadgeTeste texte="testé" /></> : "historique 3 ans"} />
               <Stat label={<>Rentabilité<InfoHypotheseRendement /></>} value={`${pct(melange.rendement, 1, false)}/an`.replace(" ", "\u00a0")} sub="hypothèse" />
-              {proj && <Stat label={`Mauvais cas, ${h.label}`} value={`${num(proj.bas, 0)} €`} tone={proj.bas < e.capital ? "bad" : "good"}
-                sub={<>sur {num(e.capital, 0)} € (1 fois sur {Math.round(2 / (1 - params.confiance))})</>} />}
+              {proj && <Stat label={`Mauvais cas, ${h.label}`} value={`${num(proj.bas, 0)} €`} tone={proj.bas < capitalBase ? "bad" : "good"}
+                sub={<>sur {num(capitalBase, 0)} € (1 fois sur {Math.round(2 / (1 - params.confiance))})</>} />}
             </div>
             <JaugeRisque vol={melange.volatilite} source={volIA ? nomPrev : "historique 3 ans"} teste={volIA} />
             {vuEur && change && <LigneVuDEuros v={vuEur} ch={change} volDollars={melange.volatilite} rendDollars={melange.rendement}
@@ -297,7 +324,7 @@ export function Portfolio() {
             {courbesPf && (
               <>
                 <h3 class="h3">Si le marché monte, stagne ou baisse ({h.label})</h3>
-                <CourbesScenarios c={courbesPf} sc={sc} montant={e.capital} objet={poche ? "la part en actions" : "ce portefeuille"}
+                <CourbesScenarios c={courbesPf} sc={sc} montant={capitalBase} objet={poche ? "la part en actions" : "ce portefeuille"}
                   label={`Portefeuille : scénarios bull, flat et bear sur ${h.label}`} />
               </>
             )}
@@ -308,7 +335,7 @@ export function Portfolio() {
               {poche && (
                 <li class="achat-poche"><b>Poche sans risque</b>
                   <span class="muted ellipsis">livret, fonds euros, ETF monétaire<InfoPoche rendementPoche={params.rendementPoche ?? 0.02} /></span>
-                  <b class="nowrap">{num(e.capital * (1 - poche.partActions), 0)} €</b></li>
+                  <b class="nowrap">{num(capitalBase * (1 - poche.partActions), 0)} €</b></li>
               )}
             </ul>
             <ResumeReglages reglages={e} maj={(r) => maj(r)} retenus={lignes.map((l) => l.symbol)} />
@@ -320,23 +347,27 @@ export function Portfolio() {
                 du {dateFr(revisionInfo.date)}, figée moins de 3 mois avant, vaut aussi pour ce semestre.</>}</p>
           </Card>
 
+          {/* Poche risquée à côté de la base (METHODE § 4.65, UX § 30) */}
+          <CartePoche etat={etatPoche} maj={majPoche} res={resPoche} capitalTotal={e.capital} liste={liste}
+            nomMarche={infoMarche().code === "eu" ? "Europe" : "USA"} />
+
           {/* Juste sous la réponse : les probabilités (Monte Carlo), complément des scénarios */}
           <Card title={`Probabilités sur ${h.label} (Monte Carlo)`} repliable ouvert={false} rail="Probabilités" id="probabilites">
             <h3 class="h3" style={{ marginTop: 0 }}>Probabilité d'être en gain selon la durée</h3>
             <ProbaGainBarres rendement={melange.rendement} volatilite={melange.volatilite} choisi={h.annees} />
             {proj && (
               <>
-                <h3 class="h3">Dans {h.label}, tes {num(e.capital, 0)} € deviendraient</h3>
+                <h3 class="h3">Dans {h.label}, tes {num(capitalBase, 0)} € deviendraient</h3>
                 <div class="stats">
-                  <Stat label={`Mauvais cas (${queue})`} value={`${num(proj.bas, 0)} €`} tone={proj.bas < e.capital ? "bad" : "good"} />
-                  <Stat label="Cas médian" value={`${num(proj.median, 0)} €`} tone={proj.median >= e.capital ? "good" : "bad"} />
+                  <Stat label={`Mauvais cas (${queue})`} value={`${num(proj.bas, 0)} €`} tone={proj.bas < capitalBase ? "bad" : "good"} />
+                  <Stat label="Cas médian" value={`${num(proj.median, 0)} €`} tone={proj.median >= capitalBase ? "good" : "bad"} />
                   <Stat label={`Bon cas (${queue})`} value={`${num(proj.haut, 0)} €`} tone="good" />
                 </div>
                 <div class="barre-proba"><span>Risque de finir en perte</span><b class={proj.probPerte > 0.3 ? "down" : ""}>{pct(proj.probPerte, 0, false)}</b></div>
                 <div class="jauge-simple"><div style={{ width: `${Math.min(100, proj.probPerte * 100)}%` }} /></div>
               </>
             )}
-            <MonteCarlo lignes={lignes} capital={e.capital} annees={h.annees} volCible={melange.volatilite} rendement={melange.rendement}
+            <MonteCarlo lignes={lignes} capital={capitalBase} annees={h.annees} volCible={melange.volatilite} rendement={melange.rendement}
               source={volIA ? "prévue par l'IA" : "historique 3 ans"} />
             <Verifier href="#/parametres/calculs/projection" />
           </Card>
@@ -344,7 +375,7 @@ export function Portfolio() {
           {/* Niveau 2 — le pourquoi, replié */}
           <Card title="Pourquoi ce portefeuille" repliable ouvert={false} id="pourquoi">
             <div class="stats stats-2"><RatiosRisque rendement={melange.rendement} vol={melange.volatilite} /></div>
-            <MontantsObjectif capital={e.capital} point={melange} />
+            <MontantsObjectif capital={capitalBase} point={melange} />
             {maxAuRisque != null && !poche && (
               <p class="hint">Avec ce risque, la rentabilité de long terme maximale est <b>{pct(maxAuRisque, 1, false)}/an</b> (hypothèse).
                 {e.mode === "rendement" && <> Pour fixer d'abord le risque, choisis « Je limite le risque ».</>}</p>
@@ -355,7 +386,7 @@ export function Portfolio() {
             <Verifier href="#/parametres/calculs/rendement" />
           </Card>
 
-          {bilan && sRev && <SuiviReel b={bilan} s={sRev} capital={e.capital} debut={suivi?.couverture?.debut ?? null} />}
+          {bilan && sRev && <SuiviReel b={bilan} s={sRev} capital={capitalBase} debut={suivi?.couverture?.debut ?? null} />}
 
           <Card title="Fiabilité du risque" repliable ouvert={false} id="fiabilite">
             {e.mode === "risque" && (margeInfo.connue ? (

@@ -153,6 +153,8 @@ EXPERIENCES_EXAMEN = {
                                "moyennes 50 et 200 séances ; écart au-delà du marché sur 5, 21 et 63 séances ? 12 patterns",
     "examen_explorateur": "Explorateur des mouvements (§ 4.64) : constats après une chute ou une hausse de 5 à 30 % en 1 jour à "
                           "2 semaines, et exemples vérifiables ; remplit les tables de l'appli, aucun essai",
+    "examen_poche_risquee": "Poche risquée (§ 4.66) : base « risque 15 % » + 10 % de Nasdaq-100, de petites capitalisations ou des "
+                            "10 actions les plus volatiles, avec et sans risque total constant, depuis 2006 ; constat",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
     "examen_ia_informee": "IA plus informée (+ volatilités 1 jour, 1 semaine, 1 mois, part baissière) contre l'IA actuelle sur l'ordre des titres, placebo (§ 4.24)",
     "examen_har_protege": "HAR relatif protégé en crise (le plus élevé du relatif et de HAR quand v22 > 2 × risque habituel) contre HAR (§ 4.25)",
@@ -1029,6 +1031,52 @@ def _examen_explorateur(ctx: Contexte, nom: str):
              {"reglages": len(lignes), "exemples": familles, "taux_liquidites": source_rf}, n_essais=0)
 
 
+def _examen_poche_risquee(ctx: Contexte, nom: str):
+    """METHODE § 4.66 : base + 10 % de poche risquée (A seule, B sans ajustement, C risque constant), constat."""
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut="2006-01-01", base="sp500", variantes=["hybride"],
+                      secteurs=ctx.secteurs, portefeuilles={"risque_15": 0.15}, garder_poids=True)
+    px = mh.cours_ajustes(ctx.raw)
+    rc, source_rf = _rf_quotidien_us()
+    base = bt.backtest_reel(res, px, "risque_15", "hybride", revision_mois=6, rf_jour=rc, garder_serie=True)
+    v_base = base.pop("_valeurs")
+    raw2, _ = charger_cours(["QQQ", "IWM"], debut=DEBUT_EXAMEN)
+    px2 = mh.cours_ajustes(raw2) if raw2 is not None and not raw2.empty else pd.DataFrame()
+    poches = {"dix_volatiles": bt.serie_volatiles(px, ctx.compo, v_base.index)}
+    for nom_p, sym in (("nasdaq100", "QQQ"), ("petites_capi", "IWM")):
+        if sym in px2:
+            poches[nom_p] = px2[sym].pct_change()
+    indice = px[mh.INDICE] if mh.INDICE in px else None
+    rf_an = float(((1 + rc.reindex(v_base.index).fillna(0)).prod()) ** (252 / len(v_base)) - 1) if rc is not None else 0.0
+
+    def mesurer(v):
+        m = bt.mesures_valeurs(v)
+        r = v.pct_change().dropna()
+        vol = float(r.std() * np.sqrt(252))
+        m.update({"volatilite": vol, "sharpe": (m["rendement_net"] - rf_an) / vol if vol else None,
+                  "crises": bt.crises_valeur(v, indice) if indice is not None else {}})
+        return m
+
+    out = {"A_base": mesurer(v_base), "poches": {}}
+    for nom_p, rs in poches.items():
+        b = bt.poche_risquee(v_base, rs, rc, constant=False)
+        c = bt.poche_risquee(v_base, rs, rc, constant=True)
+        rb = v_base.pct_change()
+        rs_ = rs.reindex(v_base.index)
+        out["poches"][nom_p] = {
+            "poche_seule": mesurer((1 + rs_.fillna(0)).cumprod()),
+            "B": {**mesurer(b["valeurs"]), "part_risque": b["part_risque"]},
+            "C": {**mesurer(c["valeurs"]), "part_risque": c["part_risque"], "part_actions_base": c["part_actions_base_moyenne"]},
+            "correlation": float(rb.corr(rs_)),
+        }
+    a_vol = out["A_base"]["volatilite"]
+    ecarts = {k: v["C"]["volatilite"] - a_vol for k, v in out["poches"].items()}
+    ajouts = {k: v["B"]["volatilite"] - a_vol for k, v in out["poches"].items()}
+    verdict = ("risque constant : volatilité réalisée C − A de " + ", ".join(f"{k} {e * 100:+.1f} pt" for k, e in ecarts.items())
+               + " ; sans ajustement (B) : " + ", ".join(f"{k} {e * 100:+.1f} pt" for k, e in ajouts.items()))
+    out.update({"taux_liquidites": source_rf, "part_poche": bt.PART_POCHE})
+    _inserer(ctx.cli, ctx.lot, nom, verdict, out, n_essais=0)
+
+
 DEBUT_DETRESSE = "2012-01-01"     # comptes XBRL de toutes les grandes entreprises (§ 4.52)
 TOLERANCES_DETRESSE = {"volatilite": 0.005, "perte_max": 0.02, "rendement_net": 0.005}
 
@@ -1331,6 +1379,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_patterns_resultats": (_examen_patterns_resultats, False),
     "examen_patterns_figures": (_examen_patterns_figures, False),
     "examen_explorateur": (_examen_explorateur, False),
+    "examen_poche_risquee": (_examen_poche_risquee, False),
     "examen_detresse": (_examen_detresse, False),
     "examen_plafond_secteur": (_examen_plafond_secteur, False),
     "examen_audit_biais": (_examen_audit_biais, True),

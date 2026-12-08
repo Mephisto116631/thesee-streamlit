@@ -219,7 +219,7 @@ export function isIG(r: string) {
 
 /** Ce titre dans mon portefeuille conseillé et dans mes positions : tout au même endroit. */
 function DansMonPortefeuille({ symbol, etf, zScore, secteur }: { symbol: string; etf: boolean; zScore: number | null; secteur: string | null }) {
-  const { e, maj, lignes, uJour } = usePortefeuilleCible();
+  const { e, maj, lignes, uJour, capitalBase } = usePortefeuilleCible();
   const [mes, setMes] = useState<Position[] | null>(null);
   useEffect(() => { utilisateurCourant().then((u) => { if (u) lirePositions().then((p) => setMes(p.filter((x) => x.symbol === symbol))).catch(() => {}); }); }, [symbol]);
   const conseil = lignes.find((l) => l.symbol === symbol);
@@ -230,7 +230,7 @@ function DansMonPortefeuille({ symbol, etf, zScore, secteur }: { symbol: string;
   return (
     <Card title="Dans mon portefeuille" class={conseil || qte ? "tint-accent" : ""}>
       <div class="stats">
-        <Stat label="Part conseillée" value={conseil ? pct(conseil.poids, 1, false) : "0 %"} sub={conseil ? `${num(conseil.poids * e.capital, 2)} € sur ${num(e.capital, 0)} €` : "pas retenu"} />
+        <Stat label="Part conseillée" value={conseil ? pct(conseil.poids, 1, false) : "0 %"} sub={conseil ? `${num(conseil.poids * capitalBase, 2)} € sur ${num(capitalBase, 0)} €` : "pas retenu"} />
         {qte > 0 && <Stat label="Je possède" value={num(qte, 4)} sub="actions" />}
       </div>
       {(!etf || dansCalcul) && <ChoixTitre symbol={symbol} etat={etatTitre(symbol, e)} regler={(v) => maj(reglerTitre(e, symbol, v))}

@@ -13,6 +13,8 @@ export interface ResumePortefeuille {
   enDollars?: boolean;      // États-Unis sans mesure du change : chiffres en dollars
   date: string;             // jour du calcul
   lien?: LienMarches | null; // Europe : corrélation avec les États-Unis publiée par le serveur
+  // Poche risquée de ce marché (METHODE § 4.65) : le reste (capital, volatilité, rendement) porte sur le marché entier
+  poche?: { capital: number; volatilite: number; partRisque: number; volBase: number } | null;
 }
 
 const cle = (m: Marche) => `thesee:resume:v1:${m}`;

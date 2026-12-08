@@ -8,6 +8,7 @@ import { dateFr, num, pct, signClass } from "../format";
 import { useParametres } from "../settings";
 import { PlanAchat } from "./PlanAchat";
 import { lireMarche, tauxConversion } from "../marche";
+import { usePoche } from "../poche";
 import { achatsArgentNeuf, argentNeufNecessaire, FLAT_TAX_DEFAUT, impotVentes, plusValueVente } from "../fiscal";
 
 /** Onglet « Positions » : ce que je possède, sa valeur, mon gain ou ma perte, et l'écart avec ma cible. */
@@ -58,6 +59,9 @@ function Connexion() {
 }
 
 function MesPositions({ email, cible }: { email: string; cible: { symbol: string; poids: number }[] }) {
+  // Lignes de la poche risquée du marché (METHODE § 4.65, UX § 30)
+  const [etatPoche] = usePoche();
+  const risques = new Set(etatPoche.actif ? etatPoche.symbols : []);
   const p = useParametres();
   const snap = useData(api.snapshot);
   const ov = useData(api.overview);
@@ -145,7 +149,7 @@ function MesPositions({ email, cible }: { email: string; cible: { symbol: string
             <thead><tr><th>Titre</th><th>Valeur</th><th>+/−</th></tr></thead>
             <tbody>{lignes.map((l) => (
               <tr>
-                <td><b>{l.symbol}</b><br /><small class="muted">{num(l.quantite, 4)} × {l.coursEur != null ? `${num(l.coursEur, 2)} €` : "cours n.d."}</small></td>
+                <td><b>{l.symbol}</b>{risques.has(l.symbol) && <span class="badge-exp" title="Poche risquée">risqué</span>}<br /><small class="muted">{num(l.quantite, 4)} × {l.coursEur != null ? `${num(l.coursEur, 2)} €` : "cours n.d."}</small></td>
                 <td>{l.valeur != null ? `${num(l.valeur, 2)} €` : "—"}<br /><small class="muted">{total > 0 && l.valeur != null ? pct(l.valeur / total, 1, false) : ""}</small></td>
                 <td class={signClass(l.pv)}>{l.pv != null ? `${l.pv >= 0 ? "+" : ""}${num(l.pv, 2)} €` : "—"}<br />
                   <small>{l.pv != null && l.investi > 0 ? pct(l.pv / l.investi, 1) : ""}</small></td>

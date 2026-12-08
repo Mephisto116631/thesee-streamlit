@@ -1003,6 +1003,89 @@ def decision_seuils_horizon(b1: dict, b2: dict | None, alpha: float = 0.05) -> d
     return {"horizons": horizons, "holm": holm, "b2_passe": b2_ok, "option": option, "texte": texte}
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Poche risquée à côté de la base (METHODE §§ 4.65, 4.66)
+# ---------------------------------------------------------------------------------------------------------------------
+PART_POCHE = 0.10
+FENETRE_COV = 252          # covariances de l'année passée pour le risque constant
+
+
+def part_actions_constante(sb: float, ss: float, cov: float, p: float, cible: float, x_max: float = 1.0) -> float:
+    """§ 4.65 : part x des actions de la base telle que ((1−p)x σ_b)² + (p σ_s)² + 2(1−p)x p cov = cible², bornée à [0, x_max]."""
+    a = ((1 - p) * sb) ** 2
+    b = 2 * (1 - p) * p * cov
+    c = (p * ss) ** 2 - cible ** 2
+    if a <= 0:
+        return x_max
+    disc = b * b - 4 * a * c
+    if disc < 0:
+        return 0.0
+    x = (-b + np.sqrt(disc)) / (2 * a)
+    return float(min(max(x, 0.0), x_max))
+
+
+def poche_risquee(v_base: pd.Series, r_poche: pd.Series, rf_jour: pd.Series | None = None, p: float = PART_POCHE,
+                  constant: bool = False, revision_mois: int = 6, ecart: float = ECART_PRIX) -> dict:
+    """§ 4.66 : base (valeur quotidienne, frais déjà comptés) + poche risquée p, remise à p à chaque révision ; `constant` abaisse
+    la part en actions de la base (reste en liquidités) pour que le risque prévu égale celui de la base seule (covariances de
+    l'année passée). Retourne la valeur quotidienne et la part du risque réalisée de la poche."""
+    rb = v_base.pct_change().fillna(0.0)
+    rs = r_poche.reindex(rb.index).fillna(0.0)
+    rc = rf_jour.reindex(rb.index).ffill().fillna(0.0) if rf_jour is not None else pd.Series(0.0, index=rb.index)
+    revs = set(dates_revision(rb.index, revision_mois))
+    w = np.array([1 - p, 0.0, p])                 # actions de la base, liquidités de la base, poche risquée
+    valeur, vals, contrib, parts_x = 1.0, [], [], []
+    for i, jour in enumerate(rb.index):
+        if jour in revs:
+            x = 1.0
+            if constant and i >= 120:
+                a, b_ = rb.iloc[max(0, i - FENETRE_COV):i], rs.iloc[max(0, i - FENETRE_COV):i]
+                sb_, ss_ = a.std() * np.sqrt(252), b_.std() * np.sqrt(252)
+                cov = np.cov(a, b_)[0, 1] * 252
+                x = part_actions_constante(sb_, ss_, cov, p, sb_)
+            cible = np.array([(1 - p) * x, (1 - p) * (1 - x), p])
+            valeur *= 1 - ecart * np.abs(cible - w).sum()
+            w = cible
+            parts_x.append(x)
+        r = np.array([rb.iloc[i], rc.iloc[i], rs.iloc[i]])
+        rt = float(w @ r)
+        contrib.append((w[2] * r[2], rt))
+        valeur *= 1 + rt
+        vals.append(valeur)
+        w = w * (1 + r) / (1 + rt) if (1 + rt) != 0 else w
+    v = pd.Series(vals, index=rb.index)
+    c = np.array(contrib)
+    part_risque = float(np.cov(c[:, 0], c[:, 1])[0, 1] / np.var(c[:, 1], ddof=1)) if len(c) > 2 else None
+    return {"valeurs": v, "part_risque": part_risque, "part_actions_base_moyenne": float(np.mean(parts_x)) if parts_x else None}
+
+
+def serie_volatiles(px: pd.DataFrame, composition: pd.DataFrame | None, index: pd.DatetimeIndex, n: int = 10,
+                    revision_mois: int = 6) -> pd.Series:
+    """§ 4.66, poche 3 : les n membres du S&P 500 les plus volatils sur l'année passée, à chaque révision, à poids égaux, gardés
+    jusqu'à la révision suivante (les poids dérivent). Rendement quotidien."""
+    ret = px.pct_change(fill_method=None)
+    vol = ret.rolling(252, min_periods=200).std()
+    out = pd.Series(0.0, index=index)
+    revs = dates_revision(index, revision_mois)
+    for d0, d1 in zip(revs, revs[1:] + [index[-1] + pd.Timedelta(days=1)]):
+        membres = [s for s in mh.membres_du_jour(composition, d0, px.columns) if s != mh.INDICE]
+        if d0 not in vol.index:
+            continue
+        v0 = vol.loc[d0, membres].dropna()
+        choisis = list(v0.sort_values(ascending=False).index[:n])
+        if not choisis:
+            continue
+        periode = index[(index > d0) & (index < d1)]
+        r = ret.loc[periode, choisis].fillna(0.0)
+        w = np.full(len(choisis), 1 / len(choisis))
+        for jour in periode:
+            rj = r.loc[jour].to_numpy()
+            rt = float(w @ rj)
+            out.at[jour] = rt
+            w = w * (1 + rj) / (1 + rt) if (1 + rt) != 0 else w
+    return out
+
+
 LIMITES_MARGE = [0.08, 0.10, 0.12, 0.15, 0.18, 0.20, 0.22, 0.25, 0.28, 0.30, 0.35]   # grille affichée par l'appli (METHODE § 7.4)
 
 

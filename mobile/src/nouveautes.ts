@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 27, date: "2026-12-08", titre: "Une poche risquée à côté de la base", lien: "#/portefeuille",
+    texte: "Dans Portefeuille, carte « USA · risqué » ou « Europe · risqué » : 10 % du montant dans des titres de ton choix. L'appli "
+      + "montre leur corrélation avec la base, la part du risque qu'ils prennent, et peut garder ton risque total constant." },
   { n: 26, date: "2026-12-08", titre: "Explorer les hausses et les chutes", marche: "us", lien: "#/explorer",
     texte: "Choisis un mouvement (par exemple +20 % en une semaine) et vois ce qui a suivi depuis 2006 : moyenne, médiane, pires "
       + "et meilleurs cas, avec des exemples réels à vérifier sur un graphique. Des exemples aussi sous chaque résultat du labo." },
