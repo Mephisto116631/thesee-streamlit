@@ -548,3 +548,18 @@ drop policy if exists "lecture publique" on explorateur_mouvements;
 create policy "lecture publique" on explorateur_mouvements for select to anon, authenticated using (true);
 drop policy if exists "lecture publique" on explorateur_exemples;
 create policy "lecture publique" on explorateur_exemples for select to anon, authenticated using (true);
+
+-- V23 — Présentation des entreprises (docs/UX_2026-12.md § 35) : deux phrases de Wikipédia (français, à défaut anglais), ou une
+-- ligne écrite à la main pour les ETF. Remplie chaque mois par le workflow « Présentations ». Lecture publique.
+create table if not exists presentations (
+    symbol text primary key,
+    texte text not null,
+    langue text not null,                    -- fr | en
+    source text not null,                    -- wikipedia | thesee
+    titre text,                              -- titre de la page Wikipédia
+    url text,                                -- lien vers la page (attribution CC BY-SA)
+    maj timestamptz not null default now()
+);
+alter table presentations enable row level security;
+drop policy if exists "lecture publique" on presentations;
+create policy "lecture publique" on presentations for select to anon, authenticated using (true);
