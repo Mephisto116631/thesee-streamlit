@@ -157,7 +157,7 @@ export function MonteCarlo({ lignes, capital, annees, volCible, source, rendemen
       <ChartBox config={cfg} height={260} interactif label="Éventail des trajectoires simulées du portefeuille ; toucher un point affiche la probabilité de dépasser cette valeur à cette date" />
       {sel ? (
         <p class="verdict">
-          {echeance(sel.jour).replace(/^d/, "D")} ({moisVise(sel.jour)}), plus de <b>{num(sel.valeur, 0)} €</b> ({pct(sel.valeur / capital - 1, 0)} par rapport à la mise) :{" "}
+          {echeance(sel.jour).replace(/^d/, "D")} ({moisVise(sel.jour)}), plus de <b>{num(sel.valeur, 0)} €</b> ({capital > 0 ? pct(sel.valeur / capital - 1, 0) : "—"} par rapport à la mise) :{" "}
           <b class={sel.proba < 0.5 ? "down" : "up"}>{probaTexte(sel.proba)}</b> des trajectoires, moins : {probaTexte(1 - sel.proba)}
         </p>
       ) : (

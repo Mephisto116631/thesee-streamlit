@@ -270,10 +270,11 @@ export function Portfolio() {
       <Card title="Mon objectif" class="tint-accent" repliable rail="Objectif">
         <div class="stats">
           <label class="field" style={{ flex: 1 }}>Montant (€)
-            <input type="number" inputMode="numeric" min={50} step={50} value={e.capital}
-              onChange={(ev) => maj({ capital: Math.max(50, Number((ev.target as HTMLInputElement).value) || 200) })} />
+            <input type="number" inputMode="numeric" min={0} step={50} value={e.capital}
+              onChange={(ev) => { const v = Number((ev.target as HTMLInputElement).value); maj({ capital: Number.isFinite(v) && v >= 0 ? v : e.capital }); }} />
           </label>
         </div>
+        {e.capital === 0 && <p class="hint">Montant à 0 € : seuls les pourcentages comptent.</p>}
         <div class="field" style={{ marginTop: "8px" }}>Durée de placement
           <div class="chips wrap" role="group" aria-label="Horizon">
             {HORIZONS_HOLD.map((x) => <button class={`chip ${e.horizon === x.k ? "on" : ""}`} onClick={() => maj({ horizon: x.k })}>{x.label}</button>)}
@@ -453,7 +454,7 @@ export function Portfolio() {
 
           {/* Passer à l'action (le bouton de la réponse y mène) */}
           <PlanAchat capital={capitalActions} lignes={lignes} prix={prix} eurusd={ov.data?.eurusd ?? null} annees={h.annees}
-            seuil={frais ? seuilRentabilite(capitalActions, frais.totalFrais, frais.nbOrdres, params.fraisOrdre, params.fraisChange, choix.point.rendement) : null} />
+            seuil={frais && capitalActions > 0 ? seuilRentabilite(capitalActions, frais.totalFrais, frais.nbOrdres, params.fraisOrdre, params.fraisChange, choix.point.rendement) : null} />
 
           <Card title="Réglages du calcul" repliable ouvert={false}>
             <p class="hint" style={{ marginTop: 0 }}>Les réglages qui changent ce portefeuille. Tous les autres sont dans les <a href="#/parametres">Paramètres</a>.</p>
