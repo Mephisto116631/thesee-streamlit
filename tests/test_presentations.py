@@ -20,6 +20,11 @@ def test_resumer_deux_phrases_sans_parentheses():
 def test_titre_lien():
     assert pr.titre_lien(("Apple Inc.", "/wiki/Apple_Inc.")) == "Apple Inc."
     assert pr.titre_lien(("x", "/wiki/L%27Or%C3%A9al")) == "L'Oréal"
+    assert pr.titre_lien(("3M", "https://en.wikipedia.org/wiki/3M")) == "3M"            # lien complet (pages réelles)
+    assert pr.titre_lien(("x", "//en.wikipedia.org/wiki/Elisa_(company)#Histoire")) == "Elisa (company)"
+    assert pr.titre_lien(("x", "https://fr.wikipedia.org/wiki/Accor")) is None          # autre langue : pas un titre anglais
+    assert pr.titre_lien(("x", "/w/index.php?title=Inconnue&action=edit&redlink=1")) is None
+    assert pr.titre_lien(("x", "https://en.wikipedia.org/wiki/File:Logo.svg")) is None
     assert pr.titre_lien(("x", "/wiki/File:Logo.svg")) is None
     assert pr.titre_lien(("x", "https://www.nyse.com/quote/AAPL")) is None
     assert pr.titre_lien("texte seul") is None

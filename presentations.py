@@ -70,13 +70,14 @@ def resumer(texte: str, max_car: int = MAX_CAR, n_phrases: int = 2) -> str:
 
 
 def titre_lien(cellule) -> str | None:
-    """Cellule lue avec extract_links : (texte, '/wiki/Apple_Inc.') -> 'Apple Inc.' ; None hors article."""
+    """Cellule lue avec extract_links : (texte, '/wiki/Apple_Inc.') -> 'Apple Inc.' ; None hors article de Wikipédia anglais.
+    Le lien peut être relatif ou complet (https://en.wikipedia.org/wiki/…, ce que renvoient les pages lues par le workflow)."""
     if not isinstance(cellule, tuple) or len(cellule) < 2 or not cellule[1]:
         return None
-    lien = str(cellule[1])
-    if not lien.startswith("/wiki/"):
+    m = re.match(r"(?:(?:https?:)?//en\.wikipedia\.org)?/wiki/([^?#]+)", str(cellule[1]))
+    if not m:
         return None
-    t = unquote(lien[6:].split("#")[0]).replace("_", " ").strip()
+    t = unquote(m.group(1)).replace("_", " ").strip()
     if not t or ":" in t:                                # Fichier:, Aide:, Special: …
         return None
     return t
