@@ -43,4 +43,10 @@ describe("poche risquée (§ 4.65)", () => {
     expect(alertePoche(0.26)).toBe(true);
     expect(alertePoche(null)).toBe(false);
   });
+  it("poids de la poche automatique", () => {
+    const base = [{ symbol: "A", poids: 1 }];
+    const r = calculerPoche(u, base, [], mu, 1, 0.1, false, 0.02, [{ symbol: "R", poids: 0.75 }, { symbol: "B", poids: 0.25 }])!;
+    expect(r.parTitre.map((t) => t.poids)).toEqual([0.75, 0.25]);
+    expect(r.rendementPoche).toBeCloseTo(0.75 * 0.10 + 0.25 * 0.07, 10);
+  });
 });

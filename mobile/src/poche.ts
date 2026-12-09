@@ -5,11 +5,26 @@ import { useEffect, useState } from "preact/hooks";
 import { covariance, type Univers } from "./optim";
 import { cleMarche } from "./marche";
 
-export interface EtatPoche { actif: boolean; part: number; symbols: string[]; risqueConstant: boolean }
+export interface EtatPoche {
+  actif: boolean; part: number; risqueConstant: boolean;
+  mode: "auto" | "manuel";   // auto : lignes choisies par l'appli dans le secteur (METHODE § 4.65, amendement) ; manuel : poids égaux
+  secteur: string;           // secteur de la poche automatique
+  symbols: string[];         // titres ajoutés à la main (imposés en automatique)
+}
 /** Au-delà, la poche risquée prend trop de risque (choix de l'utilisateur, UX § 30). */
 export const ALERTE_PART_RISQUE = 0.25;
 export const alertePoche = (partRisque: number | null | undefined) => partRisque != null && partRisque > ALERTE_PART_RISQUE;
-export const POCHE_DEFAUT: EtatPoche = { actif: false, part: 0.1, symbols: [], risqueConstant: true };
+export const POCHE_DEFAUT: EtatPoche = { actif: false, part: 0.1, symbols: [], risqueConstant: true, mode: "auto", secteur: "Information Technology" };
+export const NOM_SECTEUR_POCHE: Record<string, string> = { "Information Technology": "Tech" };
+
+/** Lignes effectives de la poche (auto ou manuelle), gardées pour l'onglet Positions (étiquette « risqué »). */
+const cleLignes = () => cleMarche("thesee:poche:lignes:v1");
+export function ecrireLignesPoche(symbols: string[]) {
+  try { localStorage.setItem(cleLignes(), JSON.stringify(symbols)); } catch { /* ignore */ }
+}
+export function lireLignesPoche(): string[] {
+  try { return JSON.parse(localStorage.getItem(cleLignes()) ?? "[]"); } catch { return []; }
+}
 
 const cle = () => cleMarche("thesee:poche:v1");
 export function lirePoche(): EtatPoche {
@@ -41,7 +56,7 @@ export function partActionsConstante(sb: number, ss: number, cov: number, p: num
   return Math.min(Math.max((-b + Math.sqrt(d)) / (2 * a), 0), xMax);
 }
 
-export interface ParTitre { symbol: string; vol: number; correlation: number }
+export interface ParTitre { symbol: string; vol: number; correlation: number; poids: number }
 export interface ResultatPoche {
   retenus: string[]; absents: string[];
   volPoche: number; rendementPoche: number;
@@ -60,15 +75,19 @@ export interface ResultatPoche {
  * xBase : part en actions de la base avant la poche ; rendementSansRisque : rendement de la poche sans risque de la base.
  */
 export function calculerPoche(u: Univers, base: { symbol: string; poids: number }[], symbols: string[], mu: ArrayLike<number>,
-                              xBase: number, part: number, risqueConstant: boolean, rendementSansRisque: number): ResultatPoche | null {
+                              xBase: number, part: number, risqueConstant: boolean, rendementSansRisque: number,
+                              poidsPoche?: { symbol: string; poids: number }[] | null): ResultatPoche | null {
   const pos = new Map(u.symbols.map((s, i) => [s, i]));
-  const retenus = symbols.filter((s) => pos.has(s));
-  const absents = symbols.filter((s) => !pos.has(s));
+  const lignesP = poidsPoche?.length ? poidsPoche : symbols.map((s) => ({ symbol: s, poids: 1 }));
+  const retenus = lignesP.map((l) => l.symbol).filter((s) => pos.has(s));
+  const absents = lignesP.map((l) => l.symbol).filter((s) => !pos.has(s));
   const ib = base.map((l) => pos.get(l.symbol)).filter((i): i is number => i != null);
   const wb = base.filter((l) => pos.has(l.symbol)).map((l) => l.poids);
   if (!retenus.length || !ib.length) return null;
   const is = retenus.map((s) => pos.get(s)!);
-  const ws = is.map(() => 1 / is.length);
+  const brut = lignesP.filter((l) => pos.has(l.symbol)).map((l) => l.poids);
+  const tot = brut.reduce((a, b) => a + b, 0) || 1;
+  const ws = brut.map((w) => w / tot);
   const quad = (ia: number[], wa: number[], ic: number[], wc: number[]) =>
     ia.reduce((t, i, k) => t + wa[k] * ic.reduce((t2, j, l) => t2 + wc[l] * covariance(u, i, j), 0), 0);
   const varB = quad(ib, wb, ib, wb), varS = quad(is, ws, is, ws), cov = quad(is, ws, ib, wb);
@@ -88,7 +107,7 @@ export function calculerPoche(u: Univers, base: { symbol: string; poids: number 
     parTitre: is.map((i, k) => {
       const vi = Math.sqrt(Math.max(covariance(u, i, i), 0));
       const ci = ib.reduce((t, j, l) => t + wb[l] * covariance(u, i, j), 0);
-      return { symbol: retenus[k], vol: vi, correlation: vi > 0 && sb > 0 ? ci / (vi * sb) : 0 };
+      return { symbol: retenus[k], vol: vi, correlation: vi > 0 && sb > 0 ? ci / (vi * sb) : 0, poids: ws[k] };
     }),
   };
 }

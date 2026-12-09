@@ -179,7 +179,7 @@ function LigneValo({ nom, aide, v, med, fmt, sens }: {
       <td><b>{nom}</b><br /><small class="muted">{aide}</small></td>
       <td class="nowrap"><b>{v == null ? "n.d." : fmt(v)}</b></td>
       <td class="nowrap">{med == null ? "n.d." : fmt(med)}</td>
-      <td class={ton}>{mot}</td>
+      <td class={ton}>{mot || "—"}</td>
     </tr>
   );
 }
@@ -191,10 +191,11 @@ function Valorisation({ s, m }: { s: Snapshot; m: SectorMedian | undefined }) {
   return (
     <>
       <table class="table small valo">
-        <thead><tr><th></th><th>Ce titre</th><th>Secteur<br /><small>médiane</small></th><th></th></tr></thead>
+        <thead><tr><th></th><th>Ce titre</th><th>Secteur<br /><small>médiane</small></th><th>Lecture</th></tr></thead>
         <tbody>
           {enPerte(s) ? (
-            <tr><td><b>PER</b><br /><small class="muted">cours / bénéfice par action</small></td><td colSpan={3}>en perte sur le dernier exercice</td></tr>
+            <tr><td><b>PER</b><br /><small class="muted">cours / bénéfice par action</small></td><td class="nowrap"><b>en perte</b></td>
+              <td class="nowrap">{m?.per == null ? "n.d." : x(m.per)}</td><td class="down">pas de bénéfice</td></tr>
           ) : <LigneValo nom="PER" aide="cours / bénéfice par action (années de bénéfice payées)" v={per(s)} med={m?.per} fmt={x} sens="prix" />}
           <LigneValo nom="Cours / valeur comptable" aide="prix payé pour 1 $ de fonds propres" v={coursVC(s)} med={m?.cours_vc} fmt={x} sens="prix" />
           <LigneValo nom="ROE" aide="Return on Equity : bénéfice / fonds propres" v={s.roe_sec} med={m?.roe_sec} fmt={p} sens="haut" />
