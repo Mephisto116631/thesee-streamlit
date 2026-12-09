@@ -2599,6 +2599,9 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - **Ce n'est pas une prévision** des gagnantes : les rendements attendus sont ceux du modèle (§ 7). Au pire, la poche fait comme
     le secteur, avec plus d'ordres qu'un ETF.
   - Le mode « Mes titres » (poids égaux) reste disponible.
+  - **Au plus 5 lignes** (10/12/2026, choix de l'utilisateur) : sur 1 000 €, 12 ordres coûtaient environ 1,2 %. Pour que 5 lignes
+    ne soient pas toutes forcées à 20 %, une ligne de la poche peut aller jusqu'à 40 %. Les titres ajoutés à la main s'ajoutent à ces
+    5 lignes.
   - Les poids de la poche entrent dans la covariance, la corrélation et la part du risque (§ 4.65, points 3 à 6) à la place des poids
     égaux.
 
