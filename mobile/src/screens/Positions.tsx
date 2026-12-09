@@ -8,7 +8,7 @@ import { dateFr, num, pct, signClass } from "../format";
 import { useParametres } from "../settings";
 import { PlanAchat } from "./PlanAchat";
 import { lireMarche, tauxConversion } from "../marche";
-import { usePoche } from "../poche";
+import { lireLignesPoche, usePoche } from "../poche";
 import { achatsArgentNeuf, argentNeufNecessaire, FLAT_TAX_DEFAUT, impotVentes, plusValueVente } from "../fiscal";
 
 /** Onglet « Positions » : ce que je possède, sa valeur, mon gain ou ma perte, et l'écart avec ma cible. */
@@ -61,7 +61,7 @@ function Connexion() {
 function MesPositions({ email, cible }: { email: string; cible: { symbol: string; poids: number }[] }) {
   // Lignes de la poche risquée du marché (METHODE § 4.65, UX § 30)
   const [etatPoche] = usePoche();
-  const risques = new Set(etatPoche.actif ? etatPoche.symbols : []);
+  const risques = new Set(etatPoche.actif ? [...etatPoche.symbols, ...lireLignesPoche()] : []);
   const p = useParametres();
   const snap = useData(api.snapshot);
   const ov = useData(api.overview);

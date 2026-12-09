@@ -2,7 +2,7 @@
 import { useMemo, useState } from "preact/hooks";
 import { Card, Info, Stat, toneOf } from "../components";
 import { num, pct } from "../format";
-import { alertePoche, type EtatPoche, type ResultatPoche } from "../poche";
+import { alertePoche, NOM_SECTEUR_POCHE, type EtatPoche, type ResultatPoche } from "../poche";
 import { chercherTitres, type TitreListe } from "../titres";
 
 export function CartePoche({ etat, maj, res, capitalTotal, liste, nomMarche }: {
@@ -13,6 +13,8 @@ export function CartePoche({ etat, maj, res, capitalTotal, liste, nomMarche }: {
   const trouves = useMemo(() => chercherTitres(q, liste, 8).filter((t) => !etat.symbols.includes(t.symbol)), [q, liste, etat.symbols]);
   const montant = capitalTotal * etat.part;
   const parTitre = new Map((res?.parTitre ?? []).map((t) => [t.symbol, t]));
+  // Lignes affichées : celles du calcul (auto ou manuel), puis les titres ajoutés hors calcul
+  const lignes = [...(res?.parTitre ?? []).map((t) => t.symbol), ...etat.symbols.filter((s) => !parTitre.has(s))];
   const nom = new Map(liste.map((t) => [t.symbol, t.nom]));
   const ajouter = (s: string) => { maj({ symbols: [...etat.symbols, s] }); setQ(""); };
   const retirer = (s: string) => maj({ symbols: etat.symbols.filter((x) => x !== s) });
@@ -24,28 +26,39 @@ export function CartePoche({ etat, maj, res, capitalTotal, liste, nomMarche }: {
       </label>
       {etat.actif && (
         <>
-          <p class="hint">Tes titres, à parts égales. L'appli ne te propose pas de titres « dynamiques » : ses tests n'ont trouvé aucun
-            signal fiable pour prévoir les rendements. Elle mesure leur risque et leur lien avec ta base.</p>
-          {etat.symbols.length > 0 && (
+          <div class="chips wrap" role="group" aria-label="Choix des titres">
+            <button class={`chip ${etat.mode === "auto" ? "on" : ""}`} onClick={() => maj({ mode: "auto" })}>
+              Automatique ({NOM_SECTEUR_POCHE[etat.secteur] ?? etat.secteur})</button>
+            <button class={`chip ${etat.mode === "manuel" ? "on" : ""}`} onClick={() => maj({ mode: "manuel" })}>Mes titres</button>
+          </div>
+          <p class="hint">{etat.mode === "auto"
+            ? <>Même calcul que ta base, sur les actions {NOM_SECTEUR_POCHE[etat.secteur] ?? etat.secteur} du S&P 500 : le meilleur rapport
+              rendement / risque, révisé tous les 6 mois. Ce n'est pas une prévision des gagnantes.</>
+            : <>Tes titres, à parts égales. L'appli ne prévoit pas les gagnants (aucun signal fiable trouvé) : elle mesure leur risque et
+              leur lien avec ta base.</>}</p>
+          {lignes.length > 0 && (
             <ul class="achats">
-              {etat.symbols.map((s) => {
+              {lignes.map((s) => {
                 const t = parTitre.get(s);
+                const poids = t?.poids ?? 1 / lignes.length;
+                const aLaMain = etat.symbols.includes(s);
                 return (
                   <li>
                     <b>{s}</b>
-                    <span class="muted ellipsis">{t ? `risque ${pct(t.vol, 0, false)} · corr. ${num(t.correlation, 2)}` : "hors calcul"}</span>
-                    <span class="nowrap"><b>{num(montant / etat.symbols.length, 0)} €</b>{" "}
-                      <button class="link" onClick={() => retirer(s)} aria-label={`Retirer ${s}`}>✕</button></span>
+                    <span class="muted ellipsis">{t ? `${etat.mode === "auto" ? `${pct(poids, 0, false)} · ` : ""}risque ${pct(t.vol, 0, false)} · corr. ${num(t.correlation, 2)}` : "hors calcul"}
+                      {aLaMain && etat.mode === "auto" ? " · ajouté" : ""}</span>
+                    <span class="nowrap"><b>{num(montant * poids, 0)} €</b>{aLaMain && <>{" "}
+                      <button class="link" onClick={() => retirer(s)} aria-label={`Retirer ${s}`}>✕</button></>}</span>
                   </li>
                 );
               })}
             </ul>
           )}
           <div class="recherche-ligne">
-            <input type="search" value={q} aria-label="Ajouter un titre risqué" placeholder="Ajouter un titre risqué (ex. NVDA, TSLA)"
+            <input type="search" value={q} aria-label="Ajouter un titre risqué" placeholder={etat.mode === "auto" ? "Ajouter une action à la poche" : "Ajouter un titre risqué (ex. NVDA, TSLA)"}
               onInput={(ev) => setQ((ev.target as HTMLInputElement).value)} />
           </div>
-          {!etat.symbols.length && nomMarche === "USA" && (
+          {etat.mode === "manuel" && !etat.symbols.length && nomMarche === "USA" && (
             <div class="chips wrap" role="group" aria-label="Pour démarrer">
               {[["XLK", "Tech"], ["QQQ", "Nasdaq-100"]].filter(([sy]) => liste.some((t) => t.symbol === sy)).map(([sy, l]) => (
                 <button class="chip" onClick={() => ajouter(sy)}>+ {sy} ({l})</button>))}
@@ -84,7 +97,8 @@ export function CartePoche({ etat, maj, res, capitalTotal, liste, nomMarche }: {
                   le reste va dans sa poche sans risque (montants dans « Ce que je te conseille »).</p>)}
               {res.absents.length > 0 && <p class="hint">Hors calcul (moins de 3 ans de cours) : {res.absents.join(", ")}.</p>}
             </>
-          ) : etat.symbols.length > 0 ? <p class="hint">Aucun de ces titres n'a assez d'historique pour entrer dans le calcul.</p>
+          ) : etat.mode === "auto" ? <p class="hint">Calcul de la poche automatique en cours…</p>
+            : etat.symbols.length > 0 ? <p class="hint">Aucun de ces titres n'a assez d'historique pour entrer dans le calcul.</p>
             : <p class="hint">Ajoute un ou plusieurs titres pour voir leur risque et leur lien avec ta base.</p>}
         </>
       )}

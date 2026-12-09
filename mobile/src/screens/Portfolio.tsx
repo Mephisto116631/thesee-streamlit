@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import { api } from "../api";
 import { BarreSeuil, Card, ChartBox, cssVar, HelpButton, Info, Loading, OfflineNote, ReglagesButton, Stat, toneOf, useData, Verifier, ChoixMarche } from "../components";
-import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, rendementsAttendus, secondairesNonImposees, sousUnivers, variance, type Univers } from "../optim";
-import { calculerPoche, usePoche } from "../poche";
+import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, rendementsAttendus, secondairesNonImposees, sousUnivers, tangent, variance, type Univers } from "../optim";
+import { calculerPoche, ecrireLignesPoche, usePoche } from "../poche";
 import { CartePoche } from "./PocheRisquee";
 import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
@@ -103,9 +103,22 @@ export function usePortefeuilleCible() {
   const [poche, majPoche] = usePoche();
   const muU = useMemo(() => (u ? rendementsAttendus(u, params) : null),
     [u, params.tauxSansRisque, params.primeRisque, params.poidsHistorique, params.sourceVol]);
-  const resPoche = poche.actif && poche.symbols.length && u && muU && choix && melangeBase
-    ? calculerPoche(u, choix.point.lignes, poche.symbols, muU, melangeBase.partActions, poche.part, poche.risqueConstant,
-      params.rendementPoche ?? 0.02) : null;
+  // Poche automatique (§ 4.65, amendement) : même frontière, restreinte au secteur ; titres ajoutés à la main imposés
+  const secteurDe = useMemo(() => new Map((snap.data ?? []).map((t) => [t.symbol, t.secteur])), [snap.data]);
+  const lignesAuto = useMemo(() => {
+    if (!(poche.actif && poche.mode === "auto" && u)) return null;
+    const hors = u.symbols.filter((sy) => secteurDe.get(sy) !== poche.secteur && !poche.symbols.includes(sy));
+    const sous = sousUnivers(u, [...hors, ...horsIndiceNonImposes(u, poche.symbols), ...secondairesNonImposees(u, poche.symbols, [])]);
+    if (sous.symbols.length < 2) return null;
+    return tangent(calculerFrontiere(sous, { ...params, imposes: poche.symbols }))?.lignes ?? null;
+  }, [poche.actif, poche.mode, poche.secteur, poche.symbols.join(","), u, secteurDe, params.tauxSansRisque, params.primeRisque,
+    params.poidsHistorique, params.poidsMax, params.nMaxLignes, params.poidsMin, params.sourceVol]);
+  const lignesPoche = poche.mode === "auto" ? lignesAuto : poche.symbols.map((sy) => ({ symbol: sy, poids: 1 / poche.symbols.length }));
+  useEffect(() => { ecrireLignesPoche(poche.actif ? (lignesPoche ?? []).map((l) => l.symbol) : []); },
+    [poche.actif, (lignesPoche ?? []).map((l) => l.symbol).join(",")]);
+  const resPoche = poche.actif && lignesPoche?.length && u && muU && choix && melangeBase
+    ? calculerPoche(u, choix.point.lignes, [], muU, melangeBase.partActions, poche.part, poche.risqueConstant,
+      params.rendementPoche ?? 0.02, lignesPoche) : null;
   const melange = resPoche && choix
     ? { partActions: resPoche.xApres, volatilite: resPoche.xApres * choix.point.volatilite,
       rendement: resPoche.xApres * choix.point.rendement + (1 - resPoche.xApres) * (params.rendementPoche ?? 0.02) }
