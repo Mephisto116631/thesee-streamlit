@@ -25,6 +25,12 @@ export function CartePoche({ etat, maj, res, capitalTotal, liste, nomMarche }: {
         {" "}Ajouter une poche risquée : {pct(etat.part, 0, false)} du montant ({num(montant, 0)} €), le reste dans la base
       </label>
       {etat.actif && (
+        <div class="chips wrap" role="group" aria-label="Taille de la poche risquée">
+          {[0, 0.05, 0.1, 0.15, 0.2].map((x) => (
+            <button class={`chip ${Math.abs(etat.part - x) < 1e-9 ? "on" : ""}`} onClick={() => maj({ part: x })}>{pct(x, 0, false)}</button>))}
+        </div>
+      )}
+      {etat.actif && (
         <>
           <div class="chips wrap" role="group" aria-label="Choix des titres">
             <button class={`chip ${etat.mode === "auto" ? "on" : ""}`} onClick={() => maj({ mode: "auto" })}>
