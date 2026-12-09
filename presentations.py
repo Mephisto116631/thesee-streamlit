@@ -45,7 +45,18 @@ ETF_FR = {
     "XLU": _SECTEUR_SPDR.format("services aux collectivités (électricité, gaz, eau)"),
     "XLV": _SECTEUR_SPDR.format("santé (laboratoires, équipements médicaux, assurance santé)"),
     "XLY": _SECTEUR_SPDR.format("consommation discrétionnaire (distribution, automobile, loisirs)"),
+    "EXSI.DE": "ETF qui sert ici de repère pour le marché des actions de la zone euro.",
 }
+
+# La page Nasdaq-100 n'a plus de tableau des composants (diagnostic du 10/12/2026) : page anglaise écrite à la main pour les titres
+# du Nasdaq-100 hors S&P 500. Les liens des listes passent avant ; un titre de page inexistant ne donne rien (rien n'est deviné).
+PAGES_EN_ECRITES = {
+    "ARM": "Arm Holdings", "ASML": "ASML Holding", "AZN": "AstraZeneca", "CCEP": "Coca-Cola Europacific Partners",
+    "GFS": "GlobalFoundries", "MELI": "Mercado Libre", "MSTR": "MicroStrategy", "PDD": "PDD Holdings", "SHOP": "Shopify",
+    "TEAM": "Atlassian", "TRI": "Thomson Reuters", "TTD": "The Trade Desk", "ZS": "Zscaler",
+}
+# Phrase qui finit par une initiale ou une abréviation (« A. O. Smith », « J.B. Hunt », « Apple Inc. ») : on ne coupe pas là.
+_ABREV = re.compile(r"(?:\b[A-ZÀ-Þ]|\b(?:Inc|Corp|Co|Ltd|Jr|Sr|St|Dr|Mr|Mrs|Mme|av|apr|env|vol|cf))\.$")
 
 
 # ------------------------------------------------------------------------------
@@ -54,11 +65,17 @@ ETF_FR = {
 def resumer(texte: str, max_car: int = MAX_CAR, n_phrases: int = 2) -> str:
     """Les deux premières phrases, sans parenthèses ni espaces en trop ; coupé proprement au-delà de max_car."""
     t = str(texte or "")
-    for _ in range(3):                                   # parenthèses imbriquées
+    for _ in range(3):                                   # parenthèses imbriquées ; crochets (prononciation)
         t = re.sub(r"\s*\([^()]*\)", "", t)
+        t = re.sub(r"\s*\[[^\[\]]*\]", "", t)
     t = re.sub(r"\s+", " ", t).strip()
     t = re.sub(r"\s+([,.;])", r"\1", t)
-    phrases = re.split(r"(?<=[.!?])\s+(?=[A-ZÀ-ÖØ-Þ«\d])", t)
+    phrases = []
+    for m in re.split(r"(?<=[.!?])\s+(?=[A-ZÀ-ÖØ-Þ«\d])", t):
+        if phrases and _ABREV.search(phrases[-1]):
+            phrases[-1] += " " + m
+        else:
+            phrases.append(m)
     out = ""
     for k, p in enumerate(phrases):
         if out and (len(out) + 1 + len(p) > max_car or k >= n_phrases):
@@ -252,29 +269,32 @@ def liens_symboles() -> dict[str, str]:
             out.update({k: v for k, v in assoc.items() if k not in out})
         except Exception as e:                           # une page d'indice en panne ne bloque pas les autres
             print(f"[PRÉSENTATIONS][AVERTISSEMENT] {url} : {type(e).__name__} : {e}")
-    return out
+    return completer(out)
+
+
+def completer(liens: dict[str, str]) -> dict[str, str]:
+    """Ajoute les pages écrites à la main aux symboles que les listes n'ont pas liés."""
+    return {**PAGES_EN_ECRITES, **liens}
 
 
 def construire() -> tuple[list[dict], dict]:
     liens = {s: t for s, t in liens_symboles().items() if s not in ETF_FR}
     fr_de = titres_fr(list(liens.values()))
-    ext_fr = extraits(list(fr_de.values()), "fr")
-    sans_fr = [t for t in set(liens.values()) if fr_de.get(t) not in ext_fr]
-    ext_en = extraits(sans_fr, "en")
+    res_fr = {t: (fin, resumer(x)) for t, (fin, x) in extraits(list(fr_de.values()), "fr").items()}
+    res_fr = {t: v for t, v in res_fr.items() if len(v[1]) >= MIN_CAR}          # trop court : l'anglais prend la place
+    sans_fr = [t for t in set(liens.values()) if fr_de.get(t) not in res_fr]
+    res_en = {t: (fin, resumer(x)) for t, (fin, x) in extraits(sans_fr, "en").items()}
+    res_en = {t: v for t, v in res_en.items() if len(v[1]) >= MIN_CAR}
     lignes = [{"symbol": s, "texte": t, "langue": "fr", "source": "thesee", "titre": None, "url": None} for s, t in ETF_FR.items()]
     compte = {"fr": 0, "en": 0, "sans": 0, "etf": len(ETF_FR)}
     for sym, titre_en in sorted(liens.items()):
-        if fr_de.get(titre_en) in ext_fr:
-            titre, texte = ext_fr[fr_de[titre_en]]
+        if fr_de.get(titre_en) in res_fr:
+            titre, r = res_fr[fr_de[titre_en]]
             lang = "fr"
-        elif titre_en in ext_en:
-            titre, texte = ext_en[titre_en]
+        elif titre_en in res_en:
+            titre, r = res_en[titre_en]
             lang = "en"
         else:
-            compte["sans"] += 1
-            continue
-        r = resumer(texte)
-        if len(r) < MIN_CAR:
             compte["sans"] += 1
             continue
         compte[lang] += 1

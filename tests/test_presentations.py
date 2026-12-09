@@ -12,6 +12,11 @@ def test_resumer_deux_phrases_sans_parentheses():
     r = pr.resumer(t)
     assert r == ("Apple Inc. est une entreprise multinationale américaine qui conçoit des produits électroniques. "
                  "Elle a été fondée en 1976 par Steve Jobs.")
+    # Initiales et abréviations : pas de coupure ; crochets de prononciation retirés.
+    t2 = "A. O. Smith Corporation est un fabricant de chauffe-eau. Elle a été fondée en 1874. Troisième phrase."
+    assert pr.resumer(t2) == "A. O. Smith Corporation est un fabricant de chauffe-eau. Elle a été fondée en 1874."
+    assert pr.resumer("Apple Inc. [ˈæpəl] est une entreprise. J.B. Hunt Transport Services, Inc. aussi. Fin.") == \
+        "Apple Inc. est une entreprise. J.B. Hunt Transport Services, Inc. aussi."
     long = "Mot " * 200 + "fin."
     r2 = pr.resumer(long)
     assert len(r2) <= pr.MAX_CAR + 1 and r2.endswith("…")
@@ -83,12 +88,15 @@ def test_titres_fr_et_extraits_suivent_les_redirections(monkeypatch):
 
 
 def test_construire(monkeypatch):
-    monkeypatch.setattr(pr, "liens_symboles", lambda: {"AAPL": "Apple Inc.", "ZZZ": "Zed Corp", "XLK": "Ignoré", "SAP.DE": "SAP"})
-    monkeypatch.setattr(pr, "titres_fr", lambda t: {"Apple Inc.": "Apple", "SAP": "SAP (entreprise)"})
+    monkeypatch.setattr(pr, "liens_symboles", lambda: {"AAPL": "Apple Inc.", "ZZZ": "Zed Corp", "XLK": "Ignoré", "SAP.DE": "SAP",
+                                                        "BRK-B": "Berkshire Hathaway"})
+    monkeypatch.setattr(pr, "titres_fr", lambda t: {"Apple Inc.": "Apple", "SAP": "SAP (entreprise)", "Berkshire Hathaway": "Berk"})
 
     def faux_ext(titres, lang):
-        base = {"fr": {"Apple": ("Apple", "Apple est une entreprise américaine qui fabrique des iPhone. Fondée en 1976. Autre.")},
-                "en": {"Zed Corp": ("Zed Corp", "Zed Corp is an American company making zeds for everyone in the world.")}}
+        base = {"fr": {"Apple": ("Apple", "Apple est une entreprise américaine qui fabrique des iPhone. Fondée en 1976. Autre."),
+                       "Berk": ("Berk", "Berk est court.")},
+                "en": {"Zed Corp": ("Zed Corp", "Zed Corp is an American company making zeds for everyone in the world."),
+                       "Berkshire Hathaway": ("Berkshire Hathaway", "Berkshire Hathaway is an American multinational conglomerate.")}}
         return {t: base[lang][t] for t in titres if t in base[lang]}
 
     monkeypatch.setattr(pr, "extraits", faux_ext)
@@ -97,6 +105,12 @@ def test_construire(monkeypatch):
     assert par["AAPL"]["langue"] == "fr" and par["AAPL"]["url"] == "https://fr.wikipedia.org/wiki/Apple"
     assert par["AAPL"]["texte"] == "Apple est une entreprise américaine qui fabrique des iPhone. Fondée en 1976."
     assert par["ZZZ"]["langue"] == "en"
+    assert par["BRK-B"]["langue"] == "en"                       # introduction française trop courte : l'anglaise la remplace
     assert par["XLK"]["source"] == "thesee" and "Tech" not in par["XLK"]["texte"] and "technologies" in par["XLK"]["texte"]
     assert "SAP.DE" not in par                                   # page française trouvée mais sans texte : pas de présentation
-    assert compte == {"fr": 1, "en": 1, "sans": 1, "etf": len(pr.ETF_FR)}
+    assert compte == {"fr": 1, "en": 2, "sans": 1, "etf": len(pr.ETF_FR)}
+
+
+def test_completer_pages_ecrites_apres_les_listes():
+    c = pr.completer({"ASML": "Lien de la liste", "AAPL": "Apple Inc."})
+    assert c["ASML"] == "Lien de la liste" and c["AZN"] == "AstraZeneca" and c["AAPL"] == "Apple Inc."
