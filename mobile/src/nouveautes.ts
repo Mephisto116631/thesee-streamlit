@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 28, date: "2026-12-10", titre: "Accueil et Portefeuille simplifiés", lien: "#/portefeuille",
+    texte: "Accueil : le marché, ton argent, tes portefeuilles, puis le conseil. Portefeuille : l'essentiel en vue, le reste dans "
+      + "« En savoir plus » (les actions, le risque, la simulation). L'humeur du marché dit ce qui pèse." },
   { n: 27, date: "2026-12-08", titre: "Une poche risquée à côté de la base", lien: "#/portefeuille",
     texte: "Dans Portefeuille, carte « USA · risqué » ou « Europe · risqué » : 10 % du montant dans des titres de ton choix. L'appli "
       + "montre leur corrélation avec la base, la part du risque qu'ils prennent, et peut garder ton risque total constant." },

@@ -36,10 +36,11 @@ export function Home({ go }: { go: (h: string) => void }) {
       <ChoixMarche />
       <OfflineNote res={ov.res} />
 
-      <MonArgent go={go} />
-      <Conseil go={go} />
-      <Ensemble />
+      {/* Ordre choisi par l'utilisateur (UX § 34) : le marché, puis mon argent, mes portefeuilles, le conseil */}
       {ov.loading && !o ? <Loading /> : o && <Humeur o={o} go={go} />}
+      <MonArgent go={go} />
+      <Ensemble />
+      <Conseil go={go} />
 
       <p class="foot">Les performances passées ne préjugent pas des performances futures. Thésée ne passe aucun ordre à ta place.</p>
     </div>
@@ -183,9 +184,18 @@ function Conseil({ go }: { go: (h: string) => void }) {
 function Humeur({ o, go }: { o: any; go: (h: string) => void }) {
   const tension = (zoneIndex("vix", o.vix) ?? 1) + (zoneIndex("spread_pct", o.hy_pct_10y) ?? 1)
     + (o.pct_above_ma200 == null ? 1 : o.pct_above_ma200 < 40 ? 2 : o.pct_above_ma200 > 60 ? 0 : 1);
-  const [mot, couleur, phrase] = tension <= 1 ? ["Calme", "var(--up)", "Peu de stress : volatilité basse, crédit détendu, la plupart des titres en tendance haussière."]
-    : tension <= 3 ? ["Normal", "var(--accent)", "Rien d'inhabituel. En buy and hold, aucune action particulière."]
-      : ["Tendu", "var(--down)", "Le marché est nerveux. En buy and hold, ne vends pas dans la panique : les baisses font partie du parcours."];
+  const [mot, couleur, conseil] = tension <= 1 ? ["Calme", "var(--up)", "Aucune action particulière."]
+    : tension <= 3 ? ["Normal", "var(--accent)", "Rien d'inhabituel : aucune action particulière."]
+      : ["Tendu", "var(--down)", "Ne vends pas dans la panique : les baisses font partie du parcours."];
+  // Ce qui pèse dans le mot (UX § 34) : les trois indicateurs, pas seulement le VIX montré dessous
+  const zv = zoneIndex("vix", o.vix), zc = zoneIndex("spread_pct", o.hy_pct_10y);
+  const etats = [
+    zv == null ? null : `${infoMarche().vix} ${["bas", "normal", "élevé"][zv]}`,
+    zc == null ? null : `crédit ${["détendu", "normal", "sous tension"][zc]}`,
+    o.pct_above_ma200 == null ? null : o.pct_above_ma200 < 40 ? "peu de titres en tendance haussière"
+      : o.pct_above_ma200 > 60 ? "la plupart des titres en tendance haussière" : "tendance mitigée",
+  ].filter(Boolean);
+  const phrase = `${etats.join(", ").replace(/^./, (c) => c.toUpperCase())}. ${conseil}`;
   return (
     <Card title="Humeur du marché">
       <div class="humeur"><span class="pastille" style={{ background: couleur }} /><b>{mot}</b>

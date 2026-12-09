@@ -666,3 +666,7 @@ body.avec-rail .screen { padding-right: 28px; }
 
 /* Alerte de la poche risquée (UX § 30) */
 .alerte { color: var(--down); font-weight: 600; margin: 8px 0; }
+
+/* Portefeuille : « En savoir plus » (UX § 34) */
+.en-savoir-plus { margin: 12px 0; }
+.groupe-plus { font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 18px 4px 6px; }
