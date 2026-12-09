@@ -161,16 +161,20 @@ def url_page(lang: str, titre: str) -> str:
 # Réseau (Wikipédia) : seulement dans le workflow
 # ------------------------------------------------------------------------------
 def _get(url: str, params: dict | None = None) -> requests.Response:
+    dernier = "aucune réponse"
     for essai in range(4):
         try:
             r = requests.get(url, params=params, headers=ENTETES, timeout=30)
             time.sleep(PAUSE)
             if r.status_code == 200:
                 return r
-        except requests.RequestException:
-            pass
+            dernier = f"HTTP {r.status_code}, {len(r.url)} caractères d'adresse : {r.text[:300]!r}"
+            if r.status_code == 429:                     # trop de demandes : on attend ce que le serveur demande
+                time.sleep(min(60, int(r.headers.get("Retry-After") or 0)))
+        except requests.RequestException as e:
+            dernier = f"{type(e).__name__} : {e}"
         time.sleep(2 ** essai)
-    raise RuntimeError(f"Wikipédia injoignable : {url}")
+    raise RuntimeError(f"Wikipédia injoignable : {url} ({dernier})")
 
 
 def _api(lang: str, params: dict) -> dict:
