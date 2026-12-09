@@ -110,7 +110,8 @@ export function usePortefeuilleCible() {
     const hors = u.symbols.filter((sy) => secteurDe.get(sy) !== poche.secteur && !poche.symbols.includes(sy));
     const sous = sousUnivers(u, [...hors, ...horsIndiceNonImposes(u, poche.symbols), ...secondairesNonImposees(u, poche.symbols, [])]);
     if (sous.symbols.length < 2) return null;
-    return tangent(calculerFrontiere(sous, { ...params, imposes: poche.symbols }))?.lignes ?? null;
+    // Au plus 5 lignes (frais d'ordres), jusqu'à 40 % chacune ; les titres ajoutés à la main en plus (METHODE § 4.65)
+    return tangent(calculerFrontiere(sous, { ...params, imposes: poche.symbols, nMaxLignes: 5 + poche.symbols.length, poidsMax: 0.4 }))?.lignes ?? null;
   }, [poche.actif, poche.mode, poche.secteur, poche.symbols.join(","), u, secteurDe, params.tauxSansRisque, params.primeRisque,
     params.poidsHistorique, params.poidsMax, params.nMaxLignes, params.poidsMin, params.sourceVol]);
   const lignesPoche = poche.mode === "auto" ? lignesAuto : poche.symbols.map((sy) => ({ symbol: sy, poids: 1 / poche.symbols.length }));
