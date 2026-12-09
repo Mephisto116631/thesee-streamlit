@@ -670,3 +670,8 @@ body.avec-rail .screen { padding-right: 28px; }
 /* Portefeuille : « En savoir plus » (UX § 34) */
 .en-savoir-plus { margin: 12px 0; }
 .groupe-plus { font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 18px 4px 6px; }
+
+/* Présentation d'une entreprise (UX § 35) */
+.presentation { margin: 4px 0 10px; }
+.presentation p { margin: 0 0 4px; }
+.presentation .trois-lignes { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

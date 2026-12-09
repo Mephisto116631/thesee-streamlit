@@ -1,0 +1,23 @@
+// Présentation d'une entreprise (docs/UX_2026-12.md § 35) : fiche d'un titre et carte d'une ligne du portefeuille.
+import { useState } from "preact/hooks";
+import { api } from "../api";
+import { useData } from "../components";
+
+export function Presentation({ symbol }: { symbol: string }) {
+  const r = useData(() => api.presentation(symbol), [symbol]);
+  const [ouvert, setOuvert] = useState(false);
+  const p = r.data;
+  if (!p) return null;
+  return (
+    <div class="presentation">
+      <p class={ouvert ? "" : "trois-lignes"}>{p.texte}</p>
+      {!ouvert && p.texte.length > 160 && <button class="link petit" onClick={() => setOuvert(true)}>Lire la suite</button>}
+      <p class="hint">
+        {p.langue === "en" && <>Résumé en anglais : pas de page Wikipédia en français. </>}
+        {p.source === "wikipedia" && p.url
+          ? <>Source : <a href={p.url} target="_blank" rel="noopener">Wikipédia</a> (CC BY-SA).</>
+          : <>Présentation écrite par Thésée.</>}
+      </p>
+    </div>
+  );
+}
