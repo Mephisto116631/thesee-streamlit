@@ -177,6 +177,7 @@ export function Portfolio() {
     revisionInfo, margeInfo, melange, melangeBase, capitalActions, capitalBase, poche: etatPoche, majPoche, resPoche, courbesPassees,
     uJour, uRevision, surRevision, change, vuEur, plafondSecteur } = usePortefeuilleCible();
   const poche = melange && melange.partActions < 1 ? melange : null;
+  const [plus, setPlus] = useState(false);   // « En savoir plus » (UX § 34)
   // Scénarios de marché bull / flat / bear par le bêta (METHODE § 4.35)
   const sc = scenariosDe(params);
   // Ligne dont la carte de présentation est ouverte, et ligne dont le choix ⋯ est ouvert (« zone:symbole », docs/UX_2026-12.md § 13)
@@ -309,7 +310,7 @@ export function Portfolio() {
                     : " La poche sans risque est désactivée dans les Paramètres."}</Info></p>
             )}
             {margeInfo.connue && <p class="hint">L'appli vise <b>{pct(e.volMax * margeInfo.m, 1, false)}</b> pour tenir ta limite (marge de prudence).
-              {" "}<button class="link petit" onClick={() => allerA({ nom: "", haut: posSection("fiabilite"), cle: "fiabilite" })}>Fiabilité ›</button></p>}
+              {" "}<button class="link petit" onClick={() => { setPlus(true); setTimeout(() => allerA({ nom: "", haut: posSection("fiabilite"), cle: "fiabilite" }), 50); }}>Fiabilité ›</button></p>}
           </div>
         )}
       </Card>
@@ -366,63 +367,15 @@ export function Portfolio() {
           <CartePoche etat={etatPoche} maj={majPoche} res={resPoche} capitalTotal={e.capital} liste={liste}
             nomMarche={infoMarche().code === "eu" ? "Europe" : "USA"} />
 
-          {/* Juste sous la réponse : les probabilités (Monte Carlo), complément des scénarios */}
-          <Card title={`Probabilités sur ${h.label} (Monte Carlo)`} repliable ouvert={false} rail="Probabilités" id="probabilites">
-            <h3 class="h3" style={{ marginTop: 0 }}>Probabilité d'être en gain selon la durée</h3>
-            <ProbaGainBarres rendement={melange.rendement} volatilite={melange.volatilite} choisi={h.annees} />
-            {proj && (
-              <>
-                <h3 class="h3">Dans {h.label}, tes {num(capitalBase, 0)} € deviendraient</h3>
-                <div class="stats">
-                  <Stat label={`Mauvais cas (${queue})`} value={`${num(proj.bas, 0)} €`} tone={proj.bas < capitalBase ? "bad" : "good"} />
-                  <Stat label="Cas médian" value={`${num(proj.median, 0)} €`} tone={proj.median >= capitalBase ? "good" : "bad"} />
-                  <Stat label={`Bon cas (${queue})`} value={`${num(proj.haut, 0)} €`} tone="good" />
-                </div>
-                <div class="barre-proba"><span>Risque de finir en perte</span><b class={proj.probPerte > 0.3 ? "down" : ""}>{pct(proj.probPerte, 0, false)}</b></div>
-                <div class="jauge-simple"><div style={{ width: `${Math.min(100, proj.probPerte * 100)}%` }} /></div>
-              </>
-            )}
-            <MonteCarlo lignes={lignes} capital={capitalBase} annees={h.annees} volCible={melange.volatilite} rendement={melange.rendement}
-              source={volIA ? "prévue par l'IA" : "historique 3 ans"} />
-            <Verifier href="#/parametres/calculs/projection" />
-          </Card>
+          {/* Passer à l'action (le bouton de la réponse y mène) */}
+          <PlanAchat capital={capitalActions} lignes={lignes} prix={prix} eurusd={ov.data?.eurusd ?? null} annees={h.annees}
+            seuil={frais && capitalActions > 0 ? seuilRentabilite(capitalActions, frais.totalFrais, frais.nbOrdres, params.fraisOrdre, params.fraisChange, choix.point.rendement) : null} />
 
-          {/* Niveau 2 — le pourquoi, replié */}
-          <Card title="Pourquoi ce portefeuille" repliable ouvert={false} id="pourquoi">
-            <div class="stats stats-2"><RatiosRisque rendement={melange.rendement} vol={melange.volatilite} /></div>
-            <MontantsObjectif capital={capitalBase} point={melange} />
-            {maxAuRisque != null && !poche && (
-              <p class="hint">Avec ce risque, la rentabilité de long terme maximale est <b>{pct(maxAuRisque, 1, false)}/an</b> (hypothèse).
-                {e.mode === "rendement" && <> Pour fixer d'abord le risque, choisis « Je limite le risque ».</>}</p>
-            )}
-            <h3 class="h3">Tous les compromis possibles</h3>
-            <Frontiere frontiere={frontiere} choisi={choix.point.rendement} cible={e.cible} />
-            <p class="hint">Chaque point est le meilleur portefeuille d'actions pour un niveau de risque (frontière efficiente). Le point orange est le tien.</p>
-            <Verifier href="#/parametres/calculs/rendement" />
-          </Card>
-
-          {bilan && sRev && <SuiviReel b={bilan} s={sRev} capital={capitalBase} debut={suivi?.couverture?.debut ?? null} />}
-
-          <Card title="Fiabilité du risque" repliable ouvert={false} id="fiabilite">
-            {e.mode === "risque" && (margeInfo.connue ? (
-              <p class="hint" style={{ marginTop: 0 }}>Pour tenir ta limite de {pct(e.volMax, 0, false)}, l'appli vise <b>{pct(e.volMax * margeInfo.m, 1, false)}</b>
-                {" "}(risque mesuré avec : {margeInfo.source === "hybride" ? "prévision IA + HAR" : "historique 3 ans"}).
-                {margeInfo.part != null
-                  ? <> Au backtest depuis {String(margeInfo.depuis ?? "").slice(0, 4)}, {margeInfo.exacte ? "cette limite" : <>une limite de {pct(margeInfo.limiteTestee, 0, false)}</>} a été
-                    tenue <b class={margeInfo.part < 0.7 ? "down" : "up"}>{pct(margeInfo.part, 0, false)}</b> des semestres.
-                    {margeInfo.part < 0.7 && <> Une limite basse est souvent dépassée : garde une poche sans risque ou choisis une limite un peu plus haute.</>}</>
-                  : <> Cette limite n'a pas encore été testée au backtest pour cette source.</>}
-                {margeInfo.labo && <> Europe : l'appli prend la marge la plus prudente des deux laboratoires, ici celle du
-                  {margeInfo.labo === "eu" ? " laboratoire européen (titres d'aujourd'hui seulement, ce qui flatte un peu le passé)" : " laboratoire américain"}.</>}
-                <Info>Le risque réel varie plus que prévu. L'appli vise donc un peu en dessous de ta limite (marge apprise sur le passé
-                  seulement). Même ainsi, une limite basse est souvent dépassée : avec 12 titres au plus, le portefeuille ne peut pas être
-                  aussi calme qu'un indice, et les crises font grimper le risque de tous les titres en même temps.</Info></p>
-            ) : <p class="hint" style={{ marginTop: 0 }}>Par le passé, une limite de risque a souvent été dépassée : le risque réel varie plus que prévu.</p>)}
-            <CourbePassee c={courbesPassees} />
-            <ChoixSourceVol volIA={volIA} dispo={Boolean(u?.vol_ia?.length)} fiab={fiab} />
-            {fiab.probant && lireMarche() === "us" && <BacktestVol />}
-          </Card>
-
+          {/* En savoir plus (UX § 34) : les actions, puis le risque, puis la simulation */}
+          <button class="more en-savoir-plus" onClick={() => setPlus(!plus)} aria-expanded={plus}>{plus ? "Masquer ▴" : "En savoir plus ▾"}</button>
+          {plus && (
+            <>
+              <h2 class="groupe-plus">Les actions</h2>
           <Card title={`Détail des ${lignes.length} titres`} repliable ouvert={false} id="titres" rail="Titres">
             <table class="table">
               <thead><tr><th>Titre</th><th>Part</th><th>Risque<br /><small>{u?.vol_ia ? "3 ans · IA" : "3 ans"}</small></th><th>Montant</th></tr></thead>
@@ -445,17 +398,63 @@ export function Portfolio() {
               (verte si plus calme que l'historique), <BadgeTeste />.</> : ""} Touche un titre pour sa fiche.</p>
             <LigneConcentration lignes={lignes} secteurs={snap.data} titres={reco.data?.titres} plafond={plafondSecteur} />
           </Card>
-
+          {/* Niveau 2 — le pourquoi, replié */}
+          <Card title="Pourquoi ce portefeuille" repliable ouvert={false} id="pourquoi">
+            <div class="stats stats-2"><RatiosRisque rendement={melange.rendement} vol={melange.volatilite} /></div>
+            <MontantsObjectif capital={capitalBase} point={melange} />
+            {maxAuRisque != null && !poche && (
+              <p class="hint">Avec ce risque, la rentabilité de long terme maximale est <b>{pct(maxAuRisque, 1, false)}/an</b> (hypothèse).
+                {e.mode === "rendement" && <> Pour fixer d'abord le risque, choisis « Je limite le risque ».</>}</p>
+            )}
+            <h3 class="h3">Tous les compromis possibles</h3>
+            <Frontiere frontiere={frontiere} choisi={choix.point.rendement} cible={e.cible} />
+            <p class="hint">Chaque point est le meilleur portefeuille d'actions pour un niveau de risque (frontière efficiente). Le point orange est le tien.</p>
+            <Verifier href="#/parametres/calculs/rendement" />
+          </Card>
+          {bilan && sRev && <SuiviReel b={bilan} s={sRev} capital={capitalBase} debut={suivi?.couverture?.debut ?? null} />}
+              <h2 class="groupe-plus">Le risque</h2>
+          <Card title="Fiabilité du risque" repliable ouvert={false} id="fiabilite">
+            {e.mode === "risque" && (margeInfo.connue ? (
+              <p class="hint" style={{ marginTop: 0 }}>Pour tenir ta limite de {pct(e.volMax, 0, false)}, l'appli vise <b>{pct(e.volMax * margeInfo.m, 1, false)}</b>
+                {" "}(risque mesuré avec : {margeInfo.source === "hybride" ? "prévision IA + HAR" : "historique 3 ans"}).
+                {margeInfo.part != null
+                  ? <> Au backtest depuis {String(margeInfo.depuis ?? "").slice(0, 4)}, {margeInfo.exacte ? "cette limite" : <>une limite de {pct(margeInfo.limiteTestee, 0, false)}</>} a été
+                    tenue <b class={margeInfo.part < 0.7 ? "down" : "up"}>{pct(margeInfo.part, 0, false)}</b> des semestres.
+                    {margeInfo.part < 0.7 && <> Une limite basse est souvent dépassée : garde une poche sans risque ou choisis une limite un peu plus haute.</>}</>
+                  : <> Cette limite n'a pas encore été testée au backtest pour cette source.</>}
+                {margeInfo.labo && <> Europe : l'appli prend la marge la plus prudente des deux laboratoires, ici celle du
+                  {margeInfo.labo === "eu" ? " laboratoire européen (titres d'aujourd'hui seulement, ce qui flatte un peu le passé)" : " laboratoire américain"}.</>}
+                <Info>Le risque réel varie plus que prévu. L'appli vise donc un peu en dessous de ta limite (marge apprise sur le passé
+                  seulement). Même ainsi, une limite basse est souvent dépassée : avec 12 titres au plus, le portefeuille ne peut pas être
+                  aussi calme qu'un indice, et les crises font grimper le risque de tous les titres en même temps.</Info></p>
+            ) : <p class="hint" style={{ marginTop: 0 }}>Par le passé, une limite de risque a souvent été dépassée : le risque réel varie plus que prévu.</p>)}
+            <CourbePassee c={courbesPassees} />
+            <ChoixSourceVol volIA={volIA} dispo={Boolean(u?.vol_ia?.length)} fiab={fiab} />
+            {fiab.probant && lireMarche() === "us" && <BacktestVol />}
+          </Card>
           <FaceAuxChocs u={uJour} lignes={lignes} capital={capitalActions} />
-
           <EncartFaisceau symbols={lignes.map((l) => l.symbol)} />
-
-
-
-          {/* Passer à l'action (le bouton de la réponse y mène) */}
-          <PlanAchat capital={capitalActions} lignes={lignes} prix={prix} eurusd={ov.data?.eurusd ?? null} annees={h.annees}
-            seuil={frais && capitalActions > 0 ? seuilRentabilite(capitalActions, frais.totalFrais, frais.nbOrdres, params.fraisOrdre, params.fraisChange, choix.point.rendement) : null} />
-
+              <h2 class="groupe-plus">Simulation</h2>
+          {/* Juste sous la réponse : les probabilités (Monte Carlo), complément des scénarios */}
+          <Card title={`Probabilités sur ${h.label} (Monte Carlo)`} repliable ouvert={false} rail="Probabilités" id="probabilites">
+            <h3 class="h3" style={{ marginTop: 0 }}>Probabilité d'être en gain selon la durée</h3>
+            <ProbaGainBarres rendement={melange.rendement} volatilite={melange.volatilite} choisi={h.annees} />
+            {proj && (
+              <>
+                <h3 class="h3">Dans {h.label}, tes {num(capitalBase, 0)} € deviendraient</h3>
+                <div class="stats">
+                  <Stat label={`Mauvais cas (${queue})`} value={`${num(proj.bas, 0)} €`} tone={proj.bas < capitalBase ? "bad" : "good"} />
+                  <Stat label="Cas médian" value={`${num(proj.median, 0)} €`} tone={proj.median >= capitalBase ? "good" : "bad"} />
+                  <Stat label={`Bon cas (${queue})`} value={`${num(proj.haut, 0)} €`} tone="good" />
+                </div>
+                <div class="barre-proba"><span>Risque de finir en perte</span><b class={proj.probPerte > 0.3 ? "down" : ""}>{pct(proj.probPerte, 0, false)}</b></div>
+                <div class="jauge-simple"><div style={{ width: `${Math.min(100, proj.probPerte * 100)}%` }} /></div>
+              </>
+            )}
+            <MonteCarlo lignes={lignes} capital={capitalBase} annees={h.annees} volCible={melange.volatilite} rendement={melange.rendement}
+              source={volIA ? "prévue par l'IA" : "historique 3 ans"} />
+            <Verifier href="#/parametres/calculs/projection" />
+          </Card>
           <Card title="Réglages du calcul" repliable ouvert={false}>
             <p class="hint" style={{ marginTop: 0 }}>Les réglages qui changent ce portefeuille. Tous les autres sont dans les <a href="#/parametres">Paramètres</a>.</p>
             <ReglageNombre label="Plafond par titre" valeur={params.poidsMax} min={0.05} max={1} pas={0.01} pctAff onChange={(v) => ecrireParametres({ poidsMax: v })} />
@@ -463,6 +462,9 @@ export function Portfolio() {
             <ReglageNombre label="Frais par ordre (€)" valeur={params.fraisOrdre} min={0} max={10} pas={0.5} onChange={(v) => ecrireParametres({ fraisOrdre: v })} />
             <p class="hint">Mis à jour {ilYA(reco.data?.updated_at)} · {reco.data?.methode}</p>
           </Card>
+            </>
+          )}
+
         </>
       )}
     </div>
