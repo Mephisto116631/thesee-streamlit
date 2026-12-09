@@ -184,6 +184,14 @@ export const api = {
       .filter((r) => (vus.has(r.nom) ? false : (vus.add(r.nom), true)));
   }, []),
 
+  /** Présentation d'une entreprise (docs/UX_2026-12.md § 35) : deux phrases de Wikipédia, ou une ligne écrite pour un ETF. */
+  presentation: (symbol: string) => cached<{ texte: string; langue: string; source: string; titre: string | null; url: string | null } | null>(
+    `presentation:${symbol}`, async () => {
+      const { data, error } = await sb!.from("presentations").select("texte,langue,source,titre,url").eq("symbol", symbol).maybeSingle();
+      if (error) throw new Error(error.message);
+      return (data as any) ?? null;
+    }, null),
+
   /** Explorateur des mouvements (docs/METHODE.md § 4.64) : mesures d'un réglage. */
   explorateur: (cle: string) => cached<{ n: number; stats: any; calcule_le: string } | null>(`explorateur:${cle}`, async () => {
     const { data, error } = await sb!.from("explorateur_mouvements").select("n,stats,calcule_le").eq("cle", cle).maybeSingle();

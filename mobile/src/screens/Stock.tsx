@@ -1,3 +1,4 @@
+import { Presentation } from "./Presentation";
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { api, getFavoris, lirePositions, type Position, type SectorMedian, type Snapshot, toggleFavori, utilisateurCourant } from "../api";
 import { Card, ChartBox, cssVar, HelpButton, Loading, RangeBar, Stat, useData, Verifier } from "../components";
@@ -85,6 +86,8 @@ export function Stock({ symbol, go }: { symbol: string; go: (h: string) => void 
         <HelpButton keys={["rsi_14", "chg_20d", "volatility", "pct_vs_ma50", "roe", "margin", "ev_ebitda", "debt_eq", "z_score"]}
           intro={<p>Chaque jauge montre la valeur du titre (trait vertical) dans sa fourchette d'interprétation, et la <b>médiane du secteur</b> (◆) pour comparer aux pairs.</p>} />
       </header>
+
+      <Presentation symbol={symbol} />
 
       <div class="price-head">
         <span class="big">{prix(s.close)}</span>

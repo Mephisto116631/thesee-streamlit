@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 29, date: "2026-12-10", titre: "Ce que fait chaque entreprise", lien: "#/portefeuille",
+    texte: "Sur la fiche d'un titre et dans la carte d'une ligne : deux phrases pour savoir ce que fait l'entreprise, tirées de "
+      + "Wikipédia (en anglais quand il n'y a pas de page en français, c'est indiqué). Les ETF ont une ligne écrite par Thésée." },
   { n: 28, date: "2026-12-10", titre: "Accueil et Portefeuille simplifiés", lien: "#/portefeuille",
     texte: "Accueil : le marché, ton argent, tes portefeuilles, puis le conseil. Portefeuille : l'essentiel en vue, le reste dans "
       + "« En savoir plus » (les actions, le risque, la simulation). L'humeur du marché dit ce qui pèse." },

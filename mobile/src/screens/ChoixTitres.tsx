@@ -1,6 +1,7 @@
 // Chercher, parcourir, inclure ou exclure un titre depuis « Ce que j'achète » (docs/UX_2026-12.md § 13).
 // Chaque ligne (conseillée, trouvée ou parcourue) a la même carte de présentation et le même petit bouton ⋯
 // (Auto · Inclure · Exclure). La méthode ne change pas : « Inclure » impose le titre dans le calcul (METHODE § 4.39).
+import { Presentation } from "./Presentation";
 import type { ComponentChildren } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import { Info } from "../components";
@@ -95,6 +96,7 @@ export function CarteTitre({ symbol, montant, ligneMoyenne, u, params, annees, l
   const i = u ? u.symbols.indexOf(symbol) : -1;
   return (
     <>
+      <Presentation symbol={symbol} />
       {ligneMoyenne && bv && <p class="hint" style={{ marginTop: 0 }}>Pour <b>{num(montant, 0)} €</b>, le montant d'une ligne moyenne de ton
         portefeuille. Le conseil n'a pas choisi ce titre.</p>}
       {bv ? <CourbesScenarios c={courbesScenarios(montant, bv.beta, bv.variance, params.tauxSansRisque, annees, sc, 1, 0, repereMarche().vol)} sc={sc}
