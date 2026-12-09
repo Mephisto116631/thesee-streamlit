@@ -2591,6 +2591,17 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - on ne calcule pas de covariance entre la poche risquée américaine et la base européenne autrement que par la corrélation des
     indices (§ 4.46).
 
+- **Amendement du 09/12/2026 (demande de l'utilisateur) : poche risquée automatique**, mode par défaut.
+  - L'appli choisit les lignes avec le même calcul que la base (frontière efficiente, mêmes hypothèses, 20 % au plus par ligne,
+    même révision), restreint aux actions **Information Technology** du S&P 500.
+  - Elle retient le portefeuille au **meilleur ratio rendement / risque** de ce secteur.
+  - Les titres ajoutés à la main sont **imposés** : ils gardent au moins le poids minimal.
+  - **Ce n'est pas une prévision** des gagnantes : les rendements attendus sont ceux du modèle (§ 7). Au pire, la poche fait comme
+    le secteur, avec plus d'ordres qu'un ETF.
+  - Le mode « Mes titres » (poids égaux) reste disponible.
+  - Les poids de la poche entrent dans la covariance, la corrélation et la part du risque (§ 4.65, points 3 à 6) à la place des poids
+    égaux.
+
 ### 4.66 Essai : base + 10 % de poche risquée, rejoué depuis 2006 (protocole écrit le 08/12/2026, AVANT le code et tout résultat ; constat)
 - **Question** : sur le passé, que fait une poche risquée de 10 % à côté de la base, avec et sans « risque total constant » ?
 - **Base** : la méthode en service, « Je limite le risque » à 15 %, révision tous les 6 mois, frais réels, membres du S&P 500 de chaque
