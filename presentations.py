@@ -24,6 +24,7 @@ PAGES_US = ("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies", "https:
 FICHIER_EU = Path(__file__).resolve().parent / "data" / "zone_euro.csv"
 MAX_CAR = 420
 MIN_CAR = 40
+MIN_TITRES = 300                                          # en dessous, la lecture des listes a échoué : rien n'est écrit
 PAUSE = 0.2
 
 _SECTEUR_SPDR = "ETF SPDR qui réplique les entreprises du secteur {} du S&P 500."
@@ -212,11 +213,25 @@ def extraits(titres: list[str], lang: str) -> dict[str, tuple[str, str]]:
     return out
 
 
+def _diagnostic(url: str, tables: list[pd.DataFrame]) -> None:
+    """Page lue sans aucun lien : ce que pandas a vu, pour corriger sans deviner."""
+    print(f"[PRÉSENTATIONS][DIAGNOSTIC] {url} : {len(tables)} tableaux")
+    for t in sorted(tables, key=len, reverse=True)[:3]:
+        cellules = [repr(x)[:90] for x in t.iloc[0, :4]] if len(t) else []
+        print(f"    {len(t)} lignes ; en-tête sur {t.columns.nlevels} niveau(x) : {[_nom_col(c) for c in t.columns][:8]} ; "
+              f"1re ligne : {cellules}")
+
+
 def liens_symboles() -> dict[str, str]:
     """Symbole (format Yahoo) -> titre de l'article anglais, depuis les listes de l'univers."""
     out = {}
     for url in PAGES_US:
-        for tic, _, titre in liens_tables(_tables_liens(url), n_min=50):
+        tables = _tables_liens(url)
+        lignes = liens_tables(tables, n_min=50)
+        print(f"[PRÉSENTATIONS] {url} : {len(lignes)} lignes avec lien")
+        if not lignes:
+            _diagnostic(url, tables)
+        for tic, _, titre in lignes:
             s = tic.replace(".", "-").upper()
             if re.fullmatch(r"[A-Z][A-Z0-9-]{0,6}", s):
                 out.setdefault(s, titre)
@@ -224,7 +239,12 @@ def liens_symboles() -> dict[str, str]:
     univers = pd.read_csv(FICHIER_EU)
     for _, (url, suffixe, _) in INDICES.items():
         try:
-            out.update({k: v for k, v in associer_eu(liens_tables(_tables_liens(url)), suffixe, univers).items() if k not in out})
+            tables = _tables_liens(url)
+            assoc = associer_eu(liens_tables(tables), suffixe, univers)
+            print(f"[PRÉSENTATIONS] {url} : {len(assoc)} titres associés")
+            if not assoc:
+                _diagnostic(url, tables)
+            out.update({k: v for k, v in assoc.items() if k not in out})
         except Exception as e:                           # une page d'indice en panne ne bloque pas les autres
             print(f"[PRÉSENTATIONS][AVERTISSEMENT] {url} : {type(e).__name__} : {e}")
     return out
@@ -260,6 +280,10 @@ def construire() -> tuple[list[dict], dict]:
 def main() -> int:
     import db
     lignes, compte = construire()
+    if compte["fr"] + compte["en"] < MIN_TITRES:          # pages mal lues : on n'écrit rien et le workflow passe au rouge
+        print(f"[PRÉSENTATIONS][ERREUR] {compte['fr'] + compte['en']} présentations Wikipédia (attendu au moins {MIN_TITRES}) : "
+              f"rien n'est écrit")
+        return 1
     for x in lignes:
         x["maj"] = pd.Timestamp.now("UTC").isoformat()
     db.upsert_rows("presentations", lignes, on_conflict="symbol")
