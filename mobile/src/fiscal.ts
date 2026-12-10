@@ -41,8 +41,10 @@ export function argentNeufNecessaire(lignes: LigneCible[]): number {
 export interface AchatsArgentNeuf { achats: { symbol: string; montant: number }[]; ecartMax: number }
 
 /** Achats avec un apport A : manques D_i = max(0, w_i (V_cible + A) − V_i) ; réduits dans la même proportion si A ne suffit
- *  pas ; le reste réparti selon les poids cibles. ecartMax : plus grand écart de poids restant, sur la partie cible. */
-export function achatsArgentNeuf(lignes: LigneCible[], apport: number): AchatsArgentNeuf {
+ *  pas ; le reste réparti selon les poids cibles. ecartMax : plus grand écart de poids restant, sur la partie cible.
+ *  `nLignes` (UX § 44, METHODE § 4.73) : seules les n lignes au plus grand manque reçoivent l'apport, au prorata de leur manque ;
+ *  si ces manques ne suffisent pas, le reste va aux mêmes lignes selon leurs poids cibles (même calcul que le labo). */
+export function achatsArgentNeuf(lignes: LigneCible[], apport: number, nLignes?: number | null): AchatsArgentNeuf {
   const cible = lignes.filter((l) => l.poidsCible > 0);
   const totW = cible.reduce((a, l) => a + l.poidsCible, 0);
   const A = Math.max(0, apport);
@@ -51,8 +53,17 @@ export function achatsArgentNeuf(lignes: LigneCible[], apport: number): AchatsAr
   const vCible = cible.reduce((a, l) => a + Math.max(0, l.valeur), 0);
   const T = vCible + A;
   const manques = cible.map((l) => Math.max(0, w(l) * T - Math.max(0, l.valeur)));
-  const S = manques.reduce((a, d) => a + d, 0);
-  const montants = cible.map((l, i) => (S >= A ? (S > 0 ? manques[i] * A / S : 0) : manques[i] + (A - S) * w(l)));
+  let garde = cible.map((_, i) => i);
+  if (nLignes && nLignes > 0) {
+    const plusGrands = garde.filter((i) => manques[i] > 0)
+      .sort((a, b) => manques[b] - manques[a] || (cible[a].symbol < cible[b].symbol ? -1 : 1)).slice(0, nLignes);
+    if (plusGrands.length) garde = plusGrands;
+  }
+  const dans = new Set(garde);
+  const wG = garde.reduce((a, i) => a + w(cible[i]), 0) || 1;
+  const S = garde.reduce((a, i) => a + manques[i], 0);
+  const montants = cible.map((l, i) => (!dans.has(i) ? 0
+    : S >= A ? (S > 0 ? manques[i] * A / S : 0) : manques[i] + (A - S) * w(l) / wG));
   const ecartMax = T > 0 ? Math.max(...cible.map((l, i) => Math.abs((Math.max(0, l.valeur) + montants[i]) / T - w(l)))) : 0;
   return { achats: cible.map((l, i) => ({ symbol: l.symbol, montant: montants[i] })).filter((a) => a.montant > 0.005), ecartMax };
 }

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { api, lirePositions, utilisateurCourant, type Position } from "../api";
 import { planApport } from "../apport";
-import { Card, Loading, useData } from "../components";
+import { Card, Info, Loading, useData } from "../components";
 import { dateFr, num } from "../format";
 import { infoMarche, tauxConversion } from "../marche";
 import { useParametres } from "../settings";
@@ -24,6 +24,10 @@ export function CarteApport({ base, recalculer, partActions, poche, dateRevision
   const nomDe = new Map((snap.data ?? []).map((t) => [t.symbol, t.nom]));
   const essai = (ex.data ?? []).find((r) => r.nom === "examen_apports");
   const adopte = essai?.diagnostics?.decision?.adopte === true;
+  // Nombre de lignes par apport retenu par le labo pour ce marché (UX § 44, METHODE § 52) ; sans résultat : toutes les lignes
+  const essaiLignes = (ex.data ?? []).find((r) => r.nom === (infoMarche().code === "eu" ? "examen_pea_entieres" : "examen_apports_lignes"));
+  const choixLignes = essaiLignes?.diagnostics?.decision?.choix;
+  const nLignes = typeof choixLignes === "number" && choixLignes > 0 ? choixLignes : null;
   useEffect(() => {
     if (!ouvert) return;
     utilisateurCourant().then((u) => (u ? lirePositions() : [])).then(setPositions).catch(() => setPositions([]));
@@ -38,7 +42,7 @@ export function CarteApport({ base, recalculer, partActions, poche, dateRevision
     if (c != null) detenu.set(x.symbol, (detenu.get(x.symbol) ?? 0) + x.quantite * c / fx);
   }
   const montant = Math.max(0, Number(txt.replace(",", ".")) || 0);
-  const plan = planApport({ montant, base: cible, partActions, poche, detenu, fraisOrdre: params.fraisOrdre });
+  const plan = planApport({ montant, base: cible, partActions, poche, detenu, fraisOrdre: params.fraisOrdre, nLignes });
   const totalActions = plan.achats.reduce((a, x) => a + x.montant, 0);
   const valeurDetenue = [...detenu.values()].reduce((a, v) => a + v, 0);
   const rev = dateRevision ? `de la révision du ${dateFr(dateRevision)}` : "de la dernière révision";
@@ -57,7 +61,12 @@ export function CarteApport({ base, recalculer, partActions, poche, dateRevision
           {positions === null ? <Loading /> : (
             <>
               <p class="hint">{positions.length
-                ? <>Tient compte de tes positions ({num(valeurDetenue, 0)} € aujourd'hui) : l'argent va d'abord aux lignes en retard sur la cible.</>
+                ? <>Tient compte de tes positions ({num(valeurDetenue, 0)} € aujourd'hui) : l'argent va {nLignes
+                  ? <>aux <b>{nLignes} lignes les plus en retard</b> sur la cible.<Info>Une ligne est en retard quand elle pèse moins que sa
+                    part prévue, en comptant l'argent ajouté. Essai du labo : n'acheter que les {nLignes} plus en retard n'a pas fait moins
+                    bien que de tout répartir, avec {nLignes} ordres au lieu d'une dizaine. Les autres lignes en retard seront servies aux
+                    prochains apports ou à la révision.</Info></>
+                  : "d'abord aux lignes en retard sur la cible."}</>
                 : <>Aucune position enregistrée (onglet Positions, connexion) : l'apport suit les poids de la cible.</>}</p>
               {plan.achats.length > 0 && (
                 <ul class="achats">

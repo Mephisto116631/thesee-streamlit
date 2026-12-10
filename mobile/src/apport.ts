@@ -9,6 +9,7 @@ export interface EntreeApport {
   poche?: { part: number; lignes: { symbol: string; poids: number }[] } | null; // poche risquée active
   detenu: Map<string, number>;                                                  // valeur du jour en € de chaque titre détenu
   fraisOrdre: number;
+  nLignes?: number | null;                                                      // lignes les plus en retard seulement (UX § 44)
 }
 export interface PlanApport {
   achats: { symbol: string; montant: number }[];
@@ -18,8 +19,9 @@ export interface PlanApport {
   petites: string[];           // lignes où les frais d'ordre dépassent 5 % du montant
 }
 
-/** Part en actions = base (1 − p) × partActions + poche risquée p ; elle va aux lignes en retard sur leur poids ; le reste va à
- *  la poche sans risque. Les titres détenus hors de la cible sont gardés, sans argent neuf. */
+/** Part en actions = base (1 − p) × partActions + poche risquée p ; elle va aux lignes en retard sur leur poids (aux `nLignes`
+ *  plus en retard si le labo l'a retenu, UX § 44) ; le reste va à la poche sans risque. Les titres détenus hors de la cible sont
+ *  gardés, sans argent neuf. */
 export function planApport(e: EntreeApport): PlanApport {
   const p = e.poche?.lignes.length ? e.poche.part : 0;
   const eBase = (1 - p) * Math.max(0, Math.min(1, e.partActions));
@@ -32,7 +34,8 @@ export function planApport(e: EntreeApport): PlanApport {
   }
   const lignes = [...poids].map(([symbol, poidsCible]) => ({ symbol, valeur: e.detenu.get(symbol) ?? 0, poidsCible }));
   const montant = Math.max(0, e.montant);
-  const { achats } = achatsArgentNeuf(lignes, montant * eTot);
+  // Sans positions : premier achat, sur toute la cible (au labo, le premier achat suit la cible entière, METHODE § 4.73)
+  const { achats } = achatsArgentNeuf(lignes, montant * eTot, e.detenu.size ? e.nLignes : null);
   const ordres = achats.filter((a) => a.montant >= 1).length;
   return {
     achats: achats.sort((a, b) => b.montant - a.montant),
