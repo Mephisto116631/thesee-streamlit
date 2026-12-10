@@ -94,8 +94,9 @@ def test_construire(monkeypatch):
     monkeypatch.setattr(pr, "noms_eu", lambda: {"OMV.VI": "OMV Aktiengesellschaft", "SAP.DE": "SAP SE", "KAL.HE": "Kalmar Oyj"})
     vus = {}
 
-    def faux_chercher(cibles):
+    def faux_chercher(cibles, stricts=frozenset()):
         vus.update(cibles)
+        vus["stricts"] = set(stricts)
         return {"OMV.VI": "OMV (entreprise)", "ZZZ": "Zed (entreprise)"}
 
     monkeypatch.setattr(pr, "chercher_fr", faux_chercher)
@@ -118,7 +119,8 @@ def test_construire(monkeypatch):
     assert par["BRK-B"]["langue"] == "en"                       # introduction française trop courte : l'anglaise la remplace
     assert par["OMV.VI"]["langue"] == "fr"                      # titre européen non lié : trouvé par la recherche directe
     # Cibles du second passage : sans texte français (ZZZ, BRK-B, SAP.DE lié sans texte), ou européen non lié (OMV.VI, KAL.HE).
-    assert set(vus) == {"ZZZ", "BRK-B", "SAP.DE", "OMV.VI", "KAL.HE"} and vus["OMV.VI"] == ("OMV", "OMV Aktiengesellschaft")
+    assert set(vus) - {"stricts"} == {"ZZZ", "BRK-B", "SAP.DE", "OMV.VI", "KAL.HE"} and vus["OMV.VI"] == ("OMV", "OMV Aktiengesellschaft")
+    assert vus["stricts"] == {"ZZZ", "BRK-B"}                  # page anglaise exacte : règle stricte
     assert par["XLK"]["source"] == "thesee" and "Tech" not in par["XLK"]["texte"] and "technologies" in par["XLK"]["texte"]
     assert "SAP.DE" not in par                                   # page française trouvée mais sans texte : pas de présentation
     assert compte == {"fr": 3, "en": 1, "sans": 2, "etf": len(pr.ETF_FR), "recherche": 2}
@@ -165,6 +167,12 @@ def test_meme_entreprise():
     assert pr.raison_refus(banque, "KALMAR.HE", "Kalmar Oyj", "Kalmar (commune)") == "précision du titre qui ne désigne pas une entreprise"
     assert pr.meme_entreprise(banque, "KALMAR.HE", "Kalmar Oyj", "Kalmar (entreprise)")
     assert pr.meme_entreprise(banque, "XYZ.PA", "Société X", "Société X (société)")
+    # Titre qui a déjà sa page anglaise exacte (règle stricte) : même symbole ET un mot du nom en commun.
+    assert pr.meme_entreprise(_cote("DELL"), "DELL", "Dell Technologies", "Dell", strict=True)
+    assert pr.raison_refus(_cote("TKO"), "TKO", "TKO Group Holdings", "World Wrestling Entertainment", strict=True) == \
+        "page anglaise exacte déjà là : aucun mot du nom dans le titre"
+    assert pr.raison_refus(banque, "IEX", "IDEX Corporation", "Idex (entreprise)", strict=True) == \
+        "page anglaise exacte déjà là : même symbole exigé"
     personne = {"P31": [{"mainsnak": {"datavalue": {"value": {"id": "Q5"}}}}], "P452": [{}]}
     assert pr.raison_refus(personne, "BC.MI", "Brunello Cucinelli S.p.A.", "Brunello Cucinelli") == "pas une entreprise dans Wikidata"
     assert pr.meme_entreprise(_cote(direct="UPR"), "UPR.IR", "Uniphar plc", "Uniphar")

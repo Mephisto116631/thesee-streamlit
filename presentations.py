@@ -213,12 +213,22 @@ def _precision_ok(titre: str) -> bool:
     return p in _PRECISIONS_ENTREPRISE
 
 
-def raison_refus(claims: dict, symbole: str, nom: str, titre: str) -> str | None:
+def _mot_commun(a: str, b: str) -> bool:
+    mots = lambda x: {m for m in _normaliser(requete(x)).split() if len(m) >= 3}   # noqa: E731
+    return bool(mots(a) & mots(b))
+
+
+def raison_refus(claims: dict, symbole: str, nom: str, titre: str, strict: bool = False) -> str | None:
     """Pourquoi une page trouvée par la recherche n'est pas retenue (None : retenue), UX § 35.
     1. Wikidata donne des symboles boursiers : retenue si le nôtre en fait partie.
-    2. Sinon : retenue si l'élément est une entreprise (PROPS_ENTREPRISE, jamais une personne) et si le titre de la page est
-       exactement le nom de l'entreprise (sans forme juridique ni parenthèses)."""
+    2. Sinon : retenue si l'élément est une entreprise (PROPS_ENTREPRISE, jamais une personne ni un lieu) et si le titre de la page
+       est exactement le nom de l'entreprise (sans forme juridique ni parenthèses).
+    strict (le titre a déjà sa page anglaise exacte) : même symbole ET un mot du nom en commun, sinon on garde l'anglais."""
     tickers = tickers_wikidata(claims)
+    if strict:
+        if racine(symbole) not in tickers:
+            return "page anglaise exacte déjà là : même symbole exigé"
+        return None if _mot_commun(titre, nom) else "page anglaise exacte déjà là : aucun mot du nom dans le titre"
     if tickers:
         return None if racine(symbole) in tickers else f"symboles Wikidata {sorted(tickers)[:4]} ≠ {racine(symbole)}"
     if _est_humain(claims) or claims.get("P1082") or not any(claims.get(p) for p in PROPS_ENTREPRISE):
@@ -230,8 +240,8 @@ def raison_refus(claims: dict, symbole: str, nom: str, titre: str) -> str | None
     return "entreprise sans symbole, titre différent du nom"
 
 
-def meme_entreprise(claims: dict, symbole: str, nom: str, titre: str) -> bool:
-    return raison_refus(claims, symbole, nom, titre) is None
+def meme_entreprise(claims: dict, symbole: str, nom: str, titre: str, strict: bool = False) -> bool:
+    return raison_refus(claims, symbole, nom, titre, strict) is None
 
 
 def _resoudre(q: dict, titre: str) -> str:
@@ -306,9 +316,10 @@ def extraits(titres: list[str], lang: str) -> dict[str, tuple[str, str]]:
     return out
 
 
-def chercher_fr(cibles: dict[str, tuple[str, str]]) -> dict[str, str]:
+def chercher_fr(cibles: dict[str, tuple[str, str]], stricts: set[str] | frozenset = frozenset()) -> dict[str, str]:
     """Symbole -> titre de la page française, pour cibles = {symbole: (requête, nom)} : recherche sur Wikipédia en français, puis
-    première page dont l'élément Wikidata est la même entreprise cotée (meme_entreprise)."""
+    première page dont l'élément Wikidata est la même entreprise (raison_refus ; règle stricte pour les symboles de `stricts`, qui
+    ont déjà leur page anglaise exacte)."""
     candidats = {}
     for sym, (q, _) in sorted(cibles.items()):
         if not q:
@@ -328,7 +339,7 @@ def chercher_fr(cibles: dict[str, tuple[str, str]]) -> dict[str, str]:
         refus = []
         for titre, qid in liste:
             c = claims.get(qid, {})
-            r = raison_refus(c, sym, cibles[sym][1], titre)
+            r = raison_refus(c, sym, cibles[sym][1], titre, strict=sym in stricts)
             if r is None:
                 out[sym] = titre
                 pourquoi = "même symbole" if tickers_wikidata(c) else "entreprise, titre = nom"
@@ -404,7 +415,7 @@ def construire() -> tuple[list[dict], dict]:
     # Second passage (UX § 35) : recherche directe en français pour les titres encore sans texte français.
     cibles = {s: (requete(t), t) for s, t in liens.items() if par.get(s, ("",))[0] != "fr"}
     cibles.update({s: (requete(n), n) for s, n in noms_eu().items() if s not in liens and s not in ETF_FR})
-    trouves = chercher_fr(cibles)
+    trouves = chercher_fr(cibles, stricts={s for s, v in par.items() if v[0] == "en"})
     res_rech = {t: (fin, resumer(x)) for t, (fin, x) in extraits(sorted(set(trouves.values())), "fr").items()}
     n_rech = 0
     for sym, t in trouves.items():
