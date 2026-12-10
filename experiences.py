@@ -185,7 +185,7 @@ EXPERIENCES_EUROPE = {
     "examen_faisceau_eu": "Europe : faisceau des 3 signaux de cours (momentum, tendance, calme), constat affiché, jamais utilisé pour choisir",
     "examen_plafond_secteur_eu": "Europe : plafond de 30 % par secteur, mêmes règles que les États-Unis, décision propre à "
                                  "l'Europe (depuis 2011, survivants seulement)",
-    "examen_pea_entieres": "Europe, PEA (§ 4.73) : apports de 200 € en actions entières (règle de l'appli) contre fractions, et "
+    "examen_pea_entieres_eu": "Europe, PEA (§ 4.73) : apports de 200 € en actions entières (règle de l'appli) contre fractions, et "
                            "sur 2 ou 3 lignes seulement ; depuis 2011, survivants seulement",
     **{k: v[1] for k, v in EXPERIENCES_RISQUE_EU.items()},
 }
@@ -1231,7 +1231,7 @@ def _examen_apports_lignes(ctx: Contexte, nom: str):
               "taux_liquidites": source_rf, "tolerances": TOLERANCES_DETRESSE, "apport": bt.APPORT}, n_essais=0)
 
 
-def _examen_pea_entieres(ctx: Contexte, nom: str):
+def _examen_pea_entieres_eu(ctx: Contexte, nom: str):
     """METHODE § 4.73, Europe (PEA) : F fractions, E actions entières (règle de l'appli), E2 et E3 actions entières sur 2 ou 3
     lignes ; depuis 2011, moitiés 2011-2018 et 2019-2026, taux sans risque du contexte européen."""
     res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut=ctx.debut_backtest, base="sp500", variantes=["hybride"],
@@ -1587,7 +1587,7 @@ EXAMENS_EUROPE = {
     "examen_mcs_eu": (_examen_mcs, True),
     "examen_faisceau_eu": (_examen_faisceau, False),
     "examen_plafond_secteur_eu": (_examen_plafond_secteur, False),
-    "examen_pea_entieres": (_examen_pea_entieres, False),
+    "examen_pea_entieres_eu": (_examen_pea_entieres_eu, False),
 }
 
 

@@ -2846,7 +2846,7 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - `backtest_risque.achats_argent_neuf(…, n_lignes)` ;
   - `backtest_risque.prix_nominaux` ;
   - `backtest_risque.apports_reel(…, n_lignes, prix_entiers, coupure)` ;
-  - examens `examen_apports_lignes` (États-Unis) et `examen_pea_entieres` (Europe), lancés à la main.
+  - examens `examen_apports_lignes` (États-Unis) et `examen_pea_entieres_eu` (Europe), lancés à la main.
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
