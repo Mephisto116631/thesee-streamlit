@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 35, date: "2026-12-10", titre: "J'ajoute de l'argent", lien: "#/portefeuille",
+    texte: "Dans Portefeuille, sous le plan d'achat : tape un montant, l'appli lit tes positions et dit quoi acheter sans rien vendre. "
+      + "La cible est recalculée avec les données du jour si l'essai du labo l'a adoptée, sinon c'est celle de la révision." },
   { n: 34, date: "2026-12-10", titre: "Ton avis sur les pages « À vérifier »",
     texte: "Sous une présentation « À vérifier », dis si c'est la bonne entreprise ou non (connecté). L'effet est immédiat, et la mise à "
       + "jour mensuelle s'en sert : une page juste devient la présentation, une page fausse n'est plus proposée." },
