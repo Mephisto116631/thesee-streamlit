@@ -2749,6 +2749,13 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Publication** : `market_overview.vol_zone` (jsonb, V25) : valeur, rang, source, début de l'historique. `vix` reste le VIX
   américain, pour les anciennes versions de l'appli.
 - **Mise en œuvre** : `outils/verifier_marche_europe.py`, `publish_europe.vol_zone`, et l'appli (`Humeur`, onglet Risque).
+- **Vérification du 10/12/2026** (workflow « Europe — données », run n° 48628147536) :
+  - Yahoo : toujours aucune donnée (^V2TX, V2TX.DE, ^VSTOXX) ;
+  - **fichier STOXX `h_v2tx.txt` : lisible**, VSTOXX 17,39 au 9 décembre 2026, historique depuis le 4 janvier 1999 ;
+  - **choix par la règle : le VSTOXX** ;
+  - pour mémoire, le substitut aurait donné 20,5 % (volatilité réelle de l'Euro Stoxx 50 sur 21 séances), plus haute que 69 % des
+    jours depuis mai 2007 ;
+  - le substitut reste en place si le fichier devient illisible ou plus vieux de 5 jours.
 
 ---
 
