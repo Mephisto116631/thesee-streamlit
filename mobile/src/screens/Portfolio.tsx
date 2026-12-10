@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import { api } from "../api";
 import { BarreSeuil, Card, ChartBox, cssVar, HelpButton, Info, Loading, OfflineNote, ReglagesButton, Stat, toneOf, useData, Verifier, ChoixMarche } from "../components";
 import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, rendementsAttendus, secondairesNonImposees, sousUnivers, tangent, variance, type Univers } from "../optim";
-import { calculerPoche, ecrireLignesPoche, usePoche } from "../poche";
+import { calculerPoche, candidatsExclus, clePoche, ecrireLignesPoche, usePoche } from "../poche";
 import { CartePoche } from "./PocheRisquee";
 import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
@@ -101,24 +101,35 @@ export function usePortefeuilleCible() {
     : { partActions: 1, volatilite: choix.point.volatilite, rendement: choix.point.rendement }) : null;
   // Poche risquée (METHODE § 4.65) : 10 % du montant ; risque total constant = part en actions de la base abaissée
   const [poche, majPoche] = usePoche();
-  const muU = useMemo(() => (u ? rendementsAttendus(u, params) : null),
-    [u, params.tauxSansRisque, params.primeRisque, params.poidsHistorique, params.sourceVol]);
-  // Poche automatique (§ 4.65, amendement) : même frontière, restreinte au secteur ; titres ajoutés à la main imposés
+  // Poche (METHODE § 4.68) : univers du jour quand il contient des titres hors S&P 500 (Nasdaq-100), sinon celui de la base
+  // (Europe). Il sert au choix automatique et au risque de la poche, qui contient alors la base et la poche.
+  const avecHors = Boolean((uJour as Univers | undefined)?.sp500?.some((x) => x === false));
+  const uPoche = useMemo(() => (avecHors ? universFiable(uJour as Univers | undefined, fiab) ?? u : u), [avecHors, uJour, fiab.probant, u]);
+  const muPoche = useMemo(() => (uPoche ? rendementsAttendus(uPoche, params) : null),
+    [uPoche, params.tauxSansRisque, params.primeRisque, params.poidsHistorique, params.sourceVol]);
+  // Poche automatique (§§ 4.65 et 4.68) : même frontière, restreinte au secteur (S&P 500 et Nasdaq-100) ; titres ajoutés imposés ;
+  // lignes figées jusqu'à la prochaine révision
   const secteurDe = useMemo(() => new Map((snap.data ?? []).map((t) => [t.symbol, t.secteur])), [snap.data]);
+  const cleAuto = clePoche(revision?.date, poche.secteur, poche.symbols, params);
+  const figeeValide = poche.figee?.cle === cleAuto ? poche.figee.lignes : null;
   const lignesAuto = useMemo(() => {
-    if (!(poche.actif && poche.mode === "auto" && u)) return null;
-    const hors = u.symbols.filter((sy) => secteurDe.get(sy) !== poche.secteur && !poche.symbols.includes(sy));
-    const sous = sousUnivers(u, [...hors, ...horsIndiceNonImposes(u, poche.symbols), ...secondairesNonImposees(u, poche.symbols, [])]);
+    if (!(poche.actif && poche.mode === "auto" && uPoche)) return null;
+    if (figeeValide) return figeeValide;
+    const sous = sousUnivers(uPoche, candidatsExclus(uPoche, secteurDe, poche.secteur, poche.symbols));
     if (sous.symbols.length < 2) return null;
     // Au plus 5 lignes (frais d'ordres), jusqu'à 40 % chacune ; les titres ajoutés à la main en plus (METHODE § 4.65)
     return tangent(calculerFrontiere(sous, { ...params, imposes: poche.symbols, nMaxLignes: 5 + poche.symbols.length, poidsMax: 0.4 }))?.lignes ?? null;
-  }, [poche.actif, poche.mode, poche.secteur, poche.symbols.join(","), u, secteurDe, params.tauxSansRisque, params.primeRisque,
-    params.poidsHistorique, params.poidsMax, params.nMaxLignes, params.poidsMin, params.sourceVol]);
+  }, [poche.actif, poche.mode, cleAuto, figeeValide, uPoche, secteurDe]);
+  // Figer les lignes calculées, une fois par clé, quand l'univers du jour et les secteurs sont là
+  useEffect(() => {
+    if (poche.actif && poche.mode === "auto" && !figeeValide && lignesAuto?.length && snap.data?.length && (uJour || !avecHors))
+      majPoche({ figee: { cle: cleAuto, lignes: lignesAuto.map((l) => ({ symbol: l.symbol, poids: l.poids })) } });
+  }, [poche.actif, poche.mode, cleAuto, Boolean(figeeValide), (lignesAuto ?? []).map((l) => l.symbol).join(",")]);
   const lignesPoche = poche.mode === "auto" ? lignesAuto : poche.symbols.map((sy) => ({ symbol: sy, poids: 1 / poche.symbols.length }));
   useEffect(() => { ecrireLignesPoche(poche.actif ? (lignesPoche ?? []).map((l) => l.symbol) : []); },
     [poche.actif, (lignesPoche ?? []).map((l) => l.symbol).join(",")]);
-  const resPoche = poche.actif && lignesPoche?.length && u && muU && choix && melangeBase
-    ? calculerPoche(u, choix.point.lignes, [], muU, melangeBase.partActions, poche.part, poche.risqueConstant,
+  const resPoche = poche.actif && lignesPoche?.length && uPoche && muPoche && choix && melangeBase
+    ? calculerPoche(uPoche, choix.point.lignes, [], muPoche, melangeBase.partActions, poche.part, poche.risqueConstant,
       params.rendementPoche ?? 0.02, lignesPoche) : null;
   const melange = resPoche && choix
     ? { partActions: resPoche.xApres, volatilite: resPoche.xApres * choix.point.volatilite,
@@ -365,6 +376,7 @@ export function Portfolio() {
 
           {/* Poche risquée à côté de la base (METHODE § 4.65, UX § 30) */}
           <CartePoche etat={etatPoche} maj={majPoche} res={resPoche} capitalTotal={e.capital} liste={liste}
+            horsSp={new Set((uJour?.symbols ?? []).filter((_, i) => (uJour as Univers | undefined)?.sp500?.[i] === false))}
             nomMarche={infoMarche().code === "eu" ? "Europe" : "USA"} />
 
           {/* Passer à l'action (le bouton de la réponse y mène) */}

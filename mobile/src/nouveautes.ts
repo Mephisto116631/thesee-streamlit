@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 32, date: "2026-12-10", titre: "Poche Tech : aussi le Nasdaq-100", lien: "#/portefeuille",
+    texte: "La poche risquée automatique choisit maintenant parmi les actions Tech du S&P 500 et du Nasdaq-100 (ASML, ARM, Shopify…). "
+      + "Ses lignes restent les mêmes jusqu'à la prochaine révision." },
   { n: 31, date: "2026-12-10", titre: "Présentations « À vérifier »",
     texte: "Quand l'appli n'a pas pu prouver qu'une page Wikipédia est bien la bonne entreprise, elle la montre quand même avec la "
       + "pastille « À vérifier » (ou un lien pour chercher). Dans « Quels titres bougent ? », le bouton « À vérifier » les regroupe." },

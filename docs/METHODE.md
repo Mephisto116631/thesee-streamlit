@@ -2654,6 +2654,28 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Ce qui ne change pas** : la liste des membres et la méthode de calcul.
 - **Mise en œuvre** : `universe.completer_yahoo`, appelé par `get_univers_complet`, donc à chaque synchronisation.
 
+### 4.68 Poche Tech automatique : S&P 500 et Nasdaq-100 (écrit le 10/12/2026, avant le code ; choix de l'utilisateur ; amendement du § 4.65, aucun essai)
+- **Constat** : avec le nom et le secteur corrigés (§ 4.67), la poche automatique ne peut toujours pas choisir ASML ou ARM, pour deux
+  raisons :
+  - elle calcule sur l'univers figé à la dernière révision (19/11/2026), qui ne contient pas les titres hors S&P 500 ;
+  - elle retire aussi ces titres du calcul.
+- **Choix de l'utilisateur** : ouvrir la poche aux titres Tech du Nasdaq-100 hors S&P 500, **Strategy (MSTR) comprise**. Strategy est
+  classée « Information Technology », mais son cours suit surtout le bitcoin. Elle reste soumise au même calcul et au même plafond.
+- **Règle** :
+  - **candidats** : les titres du secteur de la poche dans l'univers du jour, qui contient le S&P 500 et les titres du Nasdaq-100 hors
+    S&P 500 (ASML, ARM, Shopify, Atlassian, Zscaler, GlobalFoundries, Strategy…), plus les titres ajoutés à la main ;
+  - **même calcul** : tangente de la frontière, au plus 5 lignes plus les titres ajoutés, 40 % au plus par ligne, « une société,
+    une ligne » (§ 4.56) ;
+  - **lignes figées jusqu'à la prochaine révision**. L'univers du jour change chaque jour, et la poche ne doit pas changer avec lui.
+    Les lignes sont recalculées seulement si l'un de ces éléments change : la date de révision, le secteur, les titres ajoutés, ou une
+    hypothèse du calcul (taux sans risque, prime de risque, poids de l'historique, source de la volatilité) ;
+  - **risque de la poche** (corrélation, part du risque, risque total constant) : calculé sur l'univers du jour, qui contient la base
+    et la poche. Une ligne de la base absente de l'univers du jour est ignorée, comme pour un titre inconnu ;
+  - **base inchangée** : S&P 500 de la révision ;
+  - **Europe inchangée** : pas de titres hors indice, donc l'univers de la poche est celui de la base.
+- **Ce qui ne change pas** : la part de la poche, le risque total constant, l'alerte au-delà de 25 % du risque.
+- **Mise en œuvre** : `mobile/src/poche.ts` (`clePoche`, `candidatsExclus`, `EtatPoche.figee`) et `mobile/src/screens/Portfolio.tsx`.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
