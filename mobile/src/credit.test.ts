@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculerHumeur, creditChoisi } from "./credit";
+import { calculerHumeur, CRANS, creditChoisi } from "./credit";
 
 const o = {
   hy_pct_10y: 84, hy_spread_bp: 360, credit_depuis: "2023-07-24",
@@ -21,5 +21,12 @@ describe("crédit : période au choix (§ 4.69)", () => {
     expect(calculerHumeur(21.5, creditChoisi(o, "serie")!.pct, 56)).toMatchObject({ zc: 2, tension: 4, mot: "Tendu" });
     expect(calculerHumeur(21.5, creditChoisi(o, "20a")!.pct, 56)).toMatchObject({ zc: 0, tension: 2, mot: "Normal" });
     expect(calculerHumeur(null, null, null)).toMatchObject({ tension: 3, mot: "Normal" });
+  });
+});
+
+describe("sens du curseur (UX § 38)", () => {
+  it("du plus ancien au plus récent, jusqu'à aujourd'hui ; « −3 ans » = série High Yield entière", () => {
+    expect(CRANS.map((c) => c.k)).toEqual(["20a", "10a", "5a", "serie", "1a", "6m"]);
+    expect(CRANS.map((c) => c.label)).toEqual(["−20 ans", "−10 ans", "−5 ans", "−3 ans", "−1 an", "−6 mois"]);
   });
 });
