@@ -27,6 +27,9 @@ FICHIER_EU = Path(__file__).resolve().parent / "data" / "zone_euro.csv"
 MAX_CAR = 420
 MIN_CAR = 40
 MIN_TITRES = 300                                          # en dessous, la lecture des listes a échoué : rien n'est écrit
+# Groupe « À vérifier » (UX § 35) : clé préfixée, pour qu'une ancienne version de l'appli (qui lit la clé = symbole et ne connaît
+# pas cette source) ne montre jamais une page non vérifiée comme une présentation.
+PREFIXE_AV = "a_verifier:"
 PAUSE = 0.2
 
 _SECTEUR_SPDR = "ETF SPDR qui réplique les entreprises du secteur {} du S&P 500."
@@ -255,6 +258,10 @@ def url_page(lang: str, titre: str) -> str:
     return f"https://{lang}.wikipedia.org/wiki/{quote(titre.replace(' ', '_'))}"
 
 
+def url_recherche(q: str) -> str:
+    return f"https://fr.wikipedia.org/w/index.php?search={quote(q)}"
+
+
 # ------------------------------------------------------------------------------
 # Réseau (Wikipédia) : seulement dans le workflow
 # ------------------------------------------------------------------------------
@@ -316,10 +323,12 @@ def extraits(titres: list[str], lang: str) -> dict[str, tuple[str, str]]:
     return out
 
 
-def chercher_fr(cibles: dict[str, tuple[str, str]], stricts: set[str] | frozenset = frozenset()) -> dict[str, str]:
+def chercher_fr(cibles: dict[str, tuple[str, str]], stricts: set[str] | frozenset = frozenset(),
+                a_verifier: dict | None = None) -> dict[str, str]:
     """Symbole -> titre de la page française, pour cibles = {symbole: (requête, nom)} : recherche sur Wikipédia en français, puis
     première page dont l'élément Wikidata est la même entreprise (raison_refus ; règle stricte pour les symboles de `stricts`, qui
-    ont déjà leur page anglaise exacte)."""
+    ont déjà leur page anglaise exacte). `a_verifier` reçoit, pour les autres symboles sans page retenue, la première page qui a un
+    mot du nom en commun (ou None) : groupe « À vérifier » (UX § 35)."""
     candidats = {}
     for sym, (q, _) in sorted(cibles.items()):
         if not q:
@@ -348,6 +357,8 @@ def chercher_fr(cibles: dict[str, tuple[str, str]], stricts: set[str] | frozense
             refus.append(f"« {titre} » ({r})")
         else:                                            # diagnostic : ce qui a été trouvé et pourquoi rien n'est retenu
             print(f"[PRÉSENTATIONS][ÉCARTÉ] {sym} « {cibles[sym][0]} » : " + ("; ".join(refus[:3]) or "aucun résultat"))
+            if a_verifier is not None and sym not in stricts:
+                a_verifier[sym] = next((t for t, _ in liste if _mot_commun(t, cibles[sym][1])), None)
     return out
 
 
@@ -415,8 +426,10 @@ def construire() -> tuple[list[dict], dict]:
     # Second passage (UX § 35) : recherche directe en français pour les titres encore sans texte français.
     cibles = {s: (requete(t), t) for s, t in liens.items() if par.get(s, ("",))[0] != "fr"}
     cibles.update({s: (requete(n), n) for s, n in noms_eu().items() if s not in liens and s not in ETF_FR})
-    trouves = chercher_fr(cibles, stricts={s for s, v in par.items() if v[0] == "en"})
-    res_rech = {t: (fin, resumer(x)) for t, (fin, x) in extraits(sorted(set(trouves.values())), "fr").items()}
+    a_verif = {}
+    trouves = chercher_fr(cibles, stricts={s for s, v in par.items() if v[0] == "en"}, a_verifier=a_verif)
+    titres_rech = set(trouves.values()) | {t for t in a_verif.values() if t}
+    res_rech = {t: (fin, resumer(x)) for t, (fin, x) in extraits(sorted(titres_rech), "fr").items()}
     n_rech = 0
     for sym, t in trouves.items():
         if t in res_rech and len(res_rech[t][1]) >= MIN_CAR:
@@ -425,10 +438,30 @@ def construire() -> tuple[list[dict], dict]:
     lignes = [{"symbol": s, "texte": t, "langue": "fr", "source": "thesee", "titre": None, "url": None} for s, t in ETF_FR.items()]
     lignes += [{"symbol": s, "texte": r, "langue": lang, "source": "wikipedia", "titre": titre, "url": url_page(lang, titre)}
                for s, (lang, titre, r) in sorted(par.items())]
+    # Groupe « À vérifier » (UX § 35) : titres sans aucune présentation vérifiée ; la page candidate, ou un lien de recherche.
+    n_av = 0
+    for sym in sorted(set(cibles) - set(par)):
+        t = a_verif.get(sym)
+        if t in res_rech and len(res_rech[t][1]) >= MIN_CAR:
+            titre, r = res_rech[t]
+            lignes.append({"symbol": PREFIXE_AV + sym, "texte": r, "langue": "fr", "source": "a_verifier", "titre": titre,
+                           "url": url_page("fr", titre)})
+        else:
+            lignes.append({"symbol": PREFIXE_AV + sym, "texte": "Aucune page Wikipédia trouvée automatiquement.", "langue": "fr",
+                           "source": "a_verifier", "titre": None, "url": url_recherche(cibles[sym][0] or sym)})
+        n_av += 1
     langues = [v[0] for v in par.values()]
     compte = {"fr": langues.count("fr"), "en": langues.count("en"), "sans": len((set(liens) | set(cibles)) - set(par)),
-              "etf": len(ETF_FR), "recherche": n_rech}
+              "etf": len(ETF_FR), "recherche": n_rech, "a_verifier": n_av}
     return lignes, compte
+
+
+def a_supprimer(lignes: list[dict], cles_av_existantes: list[str]) -> tuple[list[str], list[str]]:
+    """Après l'écriture : (présentations vérifiées d'un titre désormais « à vérifier », lignes « à vérifier » d'un titre désormais
+    vérifié). Une seule ligne vaut pour un titre : la vérifiée, sinon celle à vérifier."""
+    av = {x["symbol"][len(PREFIXE_AV):] for x in lignes if x["source"] == "a_verifier"}
+    verifies = {x["symbol"] for x in lignes if x["source"] != "a_verifier"}
+    return sorted(av), sorted(c for c in cles_av_existantes if c[len(PREFIXE_AV):] in verifies)
 
 
 def main() -> int:
@@ -441,9 +474,13 @@ def main() -> int:
     for x in lignes:
         x["maj"] = pd.Timestamp.now("UTC").isoformat()
     db.upsert_rows("presentations", lignes, on_conflict="symbol")
+    existantes = [x["symbol"] for x in db.get_client().table("presentations").select("symbol").eq("source", "a_verifier").execute().data]
+    vieilles_verifiees, vieilles_av = a_supprimer(lignes, existantes)
+    db.delete_in("presentations", "symbol", vieilles_verifiees)
+    db.delete_in("presentations", "symbol", vieilles_av)
     print(f"[PRÉSENTATIONS] {len(lignes)} présentations écrites : {compte['fr']} en français, {compte['en']} en anglais, "
           f"{compte['etf']} ETF ; {compte['recherche']} trouvées par la recherche directe en français ; "
-          f"{compte['sans']} titres sans texte")
+          f"{compte['a_verifier']} à vérifier (sans présentation vérifiée)")
     return 0
 
 

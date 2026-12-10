@@ -94,9 +94,10 @@ def test_construire(monkeypatch):
     monkeypatch.setattr(pr, "noms_eu", lambda: {"OMV.VI": "OMV Aktiengesellschaft", "SAP.DE": "SAP SE", "KAL.HE": "Kalmar Oyj"})
     vus = {}
 
-    def faux_chercher(cibles, stricts=frozenset()):
+    def faux_chercher(cibles, stricts=frozenset(), a_verifier=None):
         vus.update(cibles)
         vus["stricts"] = set(stricts)
+        a_verifier.update({"KAL.HE": "Kalmar (commune)", "SAP.DE": None})
         return {"OMV.VI": "OMV (entreprise)", "ZZZ": "Zed (entreprise)"}
 
     monkeypatch.setattr(pr, "chercher_fr", faux_chercher)
@@ -105,7 +106,8 @@ def test_construire(monkeypatch):
         base = {"fr": {"Apple": ("Apple", "Apple est une entreprise américaine qui fabrique des iPhone. Fondée en 1976. Autre."),
                        "Berk": ("Berk", "Berk est court."),
                        "OMV (entreprise)": ("OMV (entreprise)", "OMV est une entreprise autrichienne du secteur pétrolier et gazier."),
-                       "Zed (entreprise)": ("Zed (entreprise)", "Zed est une entreprise américaine qui fabrique des zeds.")},
+                       "Zed (entreprise)": ("Zed (entreprise)", "Zed est une entreprise américaine qui fabrique des zeds."),
+                       "Kalmar (commune)": ("Kalmar (commune)", "La commune de Kalmar est une commune suédoise du comté de Kalmar.")},
                 "en": {"Zed Corp": ("Zed Corp", "Zed Corp is an American company making zeds for everyone in the world."),
                        "Berkshire Hathaway": ("Berkshire Hathaway", "Berkshire Hathaway is an American multinational conglomerate.")}}
         return {t: base[lang][t] for t in titres if t in base[lang]}
@@ -122,8 +124,16 @@ def test_construire(monkeypatch):
     assert set(vus) - {"stricts"} == {"ZZZ", "BRK-B", "SAP.DE", "OMV.VI", "KAL.HE"} and vus["OMV.VI"] == ("OMV", "OMV Aktiengesellschaft")
     assert vus["stricts"] == {"ZZZ", "BRK-B"}                  # page anglaise exacte : règle stricte
     assert par["XLK"]["source"] == "thesee" and "Tech" not in par["XLK"]["texte"] and "technologies" in par["XLK"]["texte"]
-    assert "SAP.DE" not in par                                   # page française trouvée mais sans texte : pas de présentation
-    assert compte == {"fr": 3, "en": 1, "sans": 2, "etf": len(pr.ETF_FR), "recherche": 2}
+    # Sans présentation vérifiée : groupe « À vérifier », avec la page candidate ou un lien de recherche (UX § 35)
+    av = "a_verifier:"                                          # clé préfixée : jamais lue par une ancienne version de l'appli
+    assert "KAL.HE" not in par and "SAP.DE" not in par
+    assert par[av + "KAL.HE"]["source"] == "a_verifier" and par[av + "KAL.HE"]["titre"] == "Kalmar (commune)"
+    assert par[av + "SAP.DE"]["source"] == "a_verifier" and par[av + "SAP.DE"]["titre"] is None
+    assert par[av + "SAP.DE"]["url"] == "https://fr.wikipedia.org/w/index.php?search=SAP"
+    # Nettoyage : la vérifiée d'un titre devenu « à vérifier », et l'ancienne « à vérifier » d'un titre devenu vérifié
+    assert pr.a_supprimer(lignes, [av + "AAPL", av + "KAL.HE", av + "OMV.VI"]) == (["KAL.HE", "SAP.DE"], [av + "AAPL", av + "OMV.VI"])
+    assert par["AAPL"]["source"] == "wikipedia" and par["BRK-B"]["source"] == "wikipedia"
+    assert compte == {"fr": 3, "en": 1, "sans": 2, "etf": len(pr.ETF_FR), "recherche": 2, "a_verifier": 2}
 
 
 def test_requete_et_racine():
@@ -194,8 +204,11 @@ def test_chercher_fr_garde_la_premiere_page_verifiee(monkeypatch, capsys):
 
     monkeypatch.setattr(pr.requests, "get", faux_get)
     monkeypatch.setattr(pr, "PAUSE", 0)
-    r = pr.chercher_fr({"KALMAR.HE": ("Kalmar", "Kalmar Oyj"), "OMV.VI": ("OMV", "OMV Aktiengesellschaft"), "VIDE": ("", "")})
+    av = {}
+    r = pr.chercher_fr({"KALMAR.HE": ("Kalmar", "Kalmar Oyj"), "OMV.VI": ("OMV", "OMV Aktiengesellschaft"), "VIDE": ("", "")},
+                       a_verifier=av)
     assert r == {"KALMAR.HE": "Kalmar (entreprise)"}           # la ville (non cotée) et l'autre symbole sont écartés
+    assert av == {"OMV.VI": None}                              # « Autre » n'a aucun mot du nom : pas de page candidate
     sortie = capsys.readouterr().out
     assert "[PRÉSENTATIONS][RETENU] KALMAR.HE « Kalmar » -> « Kalmar (entreprise) » (Q11, même symbole)" in sortie
     assert "[PRÉSENTATIONS][ÉCARTÉ] OMV.VI « OMV » : « Autre » (symboles Wikidata ['XYZ'] ≠ OMV)" in sortie
