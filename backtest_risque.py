@@ -1100,10 +1100,12 @@ APPORT = 200.0                        # € au départ, puis à chaque date d'ap
 MOIS_APPORTS = (1, 3, 5, 7, 9, 11)    # premier jour de bourse de ces mois ; janvier et juillet = révision
 
 
-def achats_argent_neuf(detenu: dict, cible: dict, apport: float) -> dict:
+def achats_argent_neuf(detenu: dict, cible: dict, apport: float, n_lignes: int | None = None) -> dict:
     """Même règle que l'appli (fiscal.ts, achatsArgentNeuf) : manques D_i = max(0, w_i (V_cible + A) − V_i) sur les titres de la
     cible ; réduits dans la même proportion si l'apport ne suffit pas ; le reste réparti selon les poids cibles. Aucune vente ; les
-    titres détenus hors de la cible ne reçoivent rien."""
+    titres détenus hors de la cible ne reçoivent rien.
+    `n_lignes` (§ 4.73) : seules les n lignes au plus grand manque reçoivent l'apport, au prorata de leur manque ; si ces manques ne
+    suffisent pas, le reste va aux mêmes lignes selon leurs poids cibles."""
     tot_w = sum(w for w in cible.values() if w > 0)
     if apport <= 0 or tot_w <= 0:
         return {}
@@ -1111,21 +1113,64 @@ def achats_argent_neuf(detenu: dict, cible: dict, apport: float) -> dict:
     v_cible = sum(max(0.0, detenu.get(k, 0.0)) for k in w)
     t = v_cible + apport
     manques = {k: max(0.0, wk * t - max(0.0, detenu.get(k, 0.0))) for k, wk in w.items()}
+    if n_lignes:
+        garde = sorted((k for k, d in manques.items() if d > 0), key=lambda k: (-manques[k], k))[:n_lignes]
+        if garde:
+            sw = sum(w[k] for k in garde)
+            w = {k: w[k] / sw for k in garde}
+            manques = {k: manques[k] for k in garde}
     somme = sum(manques.values())
     if somme >= apport:
         return {k: d * apport / somme for k, d in manques.items() if d > 0} if somme > 0 else {}
     return {k: manques[k] + (apport - somme) * wk for k, wk in w.items()}
 
 
+def prix_nominaux(raw: pd.DataFrame, splits: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Prix réellement affichés chaque jour (§ 4.73) : Yahoo corrige les cours (« close ») des divisions d'actions qui ont suivi ;
+    on les multiplie par le produit des divisions postérieures à la date (ratio 2 = une action devient deux)."""
+    close = raw.pivot_table(index="date", columns="symbol", values="close", aggfunc="last").sort_index()
+    if splits is None or len(splits) == 0:
+        return close
+    facteur = pd.DataFrame(1.0, index=close.index, columns=close.columns)
+    for s, d, r in zip(splits["symbol"], pd.to_datetime(splits["date"]), splits["ratio"]):
+        if s in facteur.columns and r is not None and np.isfinite(r) and r > 0:
+            facteur.loc[facteur.index < d, s] *= float(r)
+    return close * facteur
+
+
+def en_actions_entieres(montants: dict, prix, budget: float) -> tuple[dict, float]:
+    """Actions entières (§ 4.73), même règle que l'appli (strategy.ts, completerEntieres) : nombre d'actions arrondi vers le bas,
+    puis le reliquat achète une action de plus, une par une, pour la ligne la plus en retard sur son montant qui reste abordable.
+    Renvoie ({titre: montant investi en €}, reste non investi)."""
+    def p_(k) -> float:
+        x = prix.get(k) if hasattr(prix, "get") else None
+        return float(x) if x is not None and np.isfinite(x) and x > 0 else 0.0
+    p = {k: p_(k) for k in montants}
+    inv = {k: (np.floor(m / p[k] + 1e-9) * p[k] if p[k] > 0 and m > 0 else 0.0) for k, m in montants.items()}
+    reste = budget - sum(inv.values())
+    for _ in range(10000):
+        cand = [k for k, m in montants.items() if p[k] > 0 and m - inv[k] > 1e-9 and p[k] <= reste + 1e-9]
+        if not cand:
+            break
+        k = max(cand, key=lambda s: (montants[s] - inv[s], s))
+        inv[k] += p[k]
+        reste -= p[k]
+    return {k: float(v) for k, v in inv.items() if v > 0}, float(reste)
+
+
 def apports_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: str = "hybride", base: str = "sp500",
                  mode: str = "figee", apport: float = APPORT, mois_apports=MOIS_APPORTS, revision_mois: int = 6,
                  frais_ordre: float = FRAIS_ORDRE, ecart: float = ECART_PRIX, seuil_ligne: float = SEUIL_LIGNE,
-                 rf_jour: pd.Series | None = None) -> dict:
+                 rf_jour: pd.Series | None = None, n_lignes: int | None = None, prix_entiers: pd.DataFrame | None = None,
+                 coupure: str = "2015-12-31") -> dict:
     """Rejoue, jour par jour et en euros, un portefeuille nourri par des apports réguliers (§ 4.70).
     Révision tous les `revision_mois` mois : remise à la cible de la révision (apport du jour compris), ventes permises.
     Apport hors révision, sans rien vendre : vers la cible de la dernière révision (mode « figee », A) ou vers la dernière
     recommandation disponible à cette date (mode « recalculee », B). Entre deux révisions, remise à la cible de la révision
     si une ligne dépasse `seuil_ligne` (comme l'appli), pour A comme pour B.
+    § 4.73 : `n_lignes`, chaque apport hors révision ne va qu'aux n lignes les plus en retard ; `prix_entiers` (prix réels du
+    jour, voir prix_nominaux), chaque achat en actions entières, le reste gardé en espèces sans intérêts jusqu'à l'apport suivant.
+    `coupure` : dernier jour de la première moitié.
     Renvoie les mesures et `_indice` : rendement pondéré par le temps (frais compris, apports exclus), base 1."""
     g = res[(res["portefeuille"] == nom_pf) & (res["variante"] == variante) & (res["base"] == base)]
     g = g.dropna(subset=["poids"]).sort_values("date") if "poids" in g else g.iloc[0:0]
@@ -1146,9 +1191,10 @@ def apports_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: str
     cible_rev: dict = {}
     derniere: dict = {}
     j, verse, frais, n_ordres = 0, 0.0, 0.0, 0
-    v_apres = 0.0
-    indice, points, lignes = 1.0, [], []
+    v_apres, liquide, demarre = 0.0, 0.0, False          # liquide : espèces non investies (actions entières seulement)
+    indice, points, lignes, ecarts, parts_liquide = 1.0, [], [], [], []
     rf_j = rf_jour.reindex(ret.index).ffill().fillna(0.0) if rf_jour is not None else None
+    pe = prix_entiers.reindex(ret.index).ffill() if prix_entiers is not None else None
 
     def payer(achats: dict) -> float:
         nonlocal frais, n_ordres
@@ -1158,19 +1204,31 @@ def apports_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: str
         n_ordres += ordres
         return cout
 
-    def remettre(total: float, cible: dict) -> None:
-        nonlocal detenu, frais, n_ordres
+    def remettre(total: float, cible: dict, jour) -> None:
+        nonlocal detenu, frais, n_ordres, liquide
         avant = {k: v / total for k, v in detenu.items()} if total > 0 else {}
         cout, ordres, _ = frais_et_ordres(avant, cible, total, frais_ordre, ecart)
-        frais += cout
-        n_ordres += ordres
-        detenu = {k: w * (total - cout) for k, w in cible.items() if w > 0}
+        prevus = {k: w * (total - cout) for k, w in cible.items() if w > 0}
+        if pe is None:
+            frais += cout
+            n_ordres += ordres
+            detenu, liquide = prevus, 0.0
+            return
+        # Actions entières : montants prévus après les frais estimés, puis frais comptés sur les échanges réels ; un découvert de
+        # quelques euros reste possible, il est repris sur l'apport suivant
+        nouveau, _ = en_actions_entieres(prevus, pe.loc[jour], total - cout)
+        echanges = {k: abs(nouveau.get(k, 0.0) - detenu.get(k, 0.0)) for k in set(nouveau) | set(detenu)}
+        ordres_reels = sum(1 for v in echanges.values() if v >= 1.0)
+        cout_reel = ordres_reels * frais_ordre + sum(echanges.values()) * ecart
+        frais += cout_reel
+        n_ordres += ordres_reels
+        detenu, liquide = nouveau, total - sum(nouveau.values()) - cout_reel
 
     for jour in jours:
         # 1. Marché du jour sur les lignes détenues
         for k in list(detenu):
             detenu[k] *= 1 + (float(ret.at[jour, k]) if k in ret.columns else 0.0)
-        v_marche = sum(detenu.values())
+        v_marche = sum(detenu.values()) + liquide
         # 2. Nouvelles recommandations publiées avant ce jour (révision ou simple recalcul)
         revise = publie = False
         while j < len(dates_recos) and dates_recos[j] < jour:
@@ -1179,24 +1237,37 @@ def apports_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: str
             if d in revisions:
                 cible_rev, revise = recos[d], True
             j += 1
-        a = apport if (jour in dates_apport or (not detenu and cible_rev)) else 0.0
+        a = apport if (jour in dates_apport or (not demarre and cible_rev)) else 0.0
         if a and not cible_rev:
             a = 0.0                                    # pas encore de cible : on attend la première révision
         verse += a
         # 3. Révision (ou ligne au-delà du seuil) : remise à la cible de la révision, apport compris ; sinon apport sans vendre
         # contrôle du seuil par ligne aux dates de recommandation, comme backtest_reel
-        trop = publie and v_marche > 0 and max(detenu.values()) / v_marche > seuil_ligne
-        if cible_rev and (revise or trop or (not detenu and a)):
-            remettre(v_marche + a, cible_rev)
+        trop = bool(publie and detenu and v_marche > 0 and max(detenu.values()) / v_marche > seuil_ligne)
+        if cible_rev and (revise or trop or (not demarre and a)):
+            remettre(v_marche + a, cible_rev, jour)
+            demarre = True
         elif a:
             cible = cible_rev if mode == "figee" else (derniere or cible_rev)
-            achats = achats_argent_neuf(detenu, cible, a)
-            cout = payer(achats)
-            reste = a - cout
-            tot = sum(achats.values()) or 1.0
-            for k, m in achats.items():
-                detenu[k] = detenu.get(k, 0.0) + m * reste / tot
-        v_fin = sum(detenu.values())
+            if pe is None:
+                achats = achats_argent_neuf(detenu, cible, a, n_lignes)
+                cout = payer(achats)
+                reste = a - cout
+                tot = sum(achats.values()) or 1.0
+                for k, m in achats.items():
+                    detenu[k] = detenu.get(k, 0.0) + m * reste / tot
+            else:
+                # Actions entières : espèces gardées + apport ; frais réservés pour chaque ligne prévue, comme l'appli (planAchat)
+                budget = a + liquide
+                achats = achats_argent_neuf(detenu, cible, budget, n_lignes)
+                net = max(0.0, budget - sum(1 for m in achats.values() if m > 0) * frais_ordre - budget * ecart)
+                prevus = {k: m * net / budget for k, m in achats.items()} if budget > 0 else {}
+                inv, _ = en_actions_entieres(prevus, pe.loc[jour], net)
+                cout = payer(inv)
+                liquide = budget - sum(inv.values()) - cout
+                for k, m in inv.items():
+                    detenu[k] = detenu.get(k, 0.0) + m
+        v_fin = sum(detenu.values()) + liquide
         # 4. Rendement pondéré par le temps : frais compris, apports exclus
         if v_apres > 0:
             indice *= (v_fin - a) / v_apres
@@ -1204,6 +1275,12 @@ def apports_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: str
         if v_fin > 0:
             points.append((jour, indice))
             lignes.append(sum(1 for v in detenu.values() if v > 0.01 * v_fin))
+            if cible_rev:                              # part du portefeuille mal placée, espèces comprises (§ 4.73)
+                tw = sum(w for w in cible_rev.values() if w > 0)
+                c = {k: w / tw for k, w in cible_rev.items() if w > 0}
+                ecarts.append(0.5 * (sum(abs(detenu.get(k, 0.0) / v_fin - c.get(k, 0.0)) for k in set(c) | set(detenu))
+                                     + abs(liquide) / v_fin))
+                parts_liquide.append(liquide / v_fin)
     idx = pd.Series(dict(points))
     if len(idx) < 22:
         return {}
@@ -1222,11 +1299,13 @@ def apports_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: str
         return m
 
     annees = len(idx) / 252
-    return {"mode": mode, "frais_ordre": frais_ordre, "apport": apport,
-            "total": bloc(), "moitie_1": bloc(None, "2015-12-31"), "moitie_2": bloc("2016-01-01", None),
+    debut_2 = (pd.Timestamp(coupure) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+    return {"mode": mode, "frais_ordre": frais_ordre, "apport": apport, "n_lignes": n_lignes, "entieres": pe is not None,
+            "total": bloc(), "moitie_1": bloc(None, coupure), "moitie_2": bloc(debut_2, None), "coupure": coupure,
             "valeur_finale": float(v_apres), "verse": float(verse), "ordres_par_an": n_ordres / annees,
             "frais_par_an": frais / annees, "frais_total": float(frais), "lignes_moyenne": float(np.mean(lignes)) if lignes else None,
-            "_indice": idx}
+            "ecart_cible_moyen": float(np.mean(ecarts)) if ecarts else None,
+            "liquide_moyen": float(np.mean(parts_liquide)) if parts_liquide else None, "_indice": idx}
 
 
 def marge_walk_forward(res: pd.DataFrame, px: pd.DataFrame, limite: float, variante: str = "hybride",

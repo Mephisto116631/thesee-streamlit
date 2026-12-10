@@ -85,3 +85,102 @@ def test_frontiere_au_plus_n_lignes():
     B, D, mu = rng.normal(0, 0.1, (n, 3)), rng.uniform(0.01, 0.04, n), rng.uniform(0.02, 0.12, n)
     for k in (6, 12):
         assert max(int((p["w"] > 1e-6).sum()) for p in pf.frontiere_lambdas(B, D, mu, n_max=k)) <= k
+
+
+# --- § 4.73 : apports sur k lignes, actions entières -------------------------------------------------------------------------
+
+def test_achats_argent_neuf_sur_k_lignes():
+    cible = {"A": 1 / 3, "B": 1 / 3, "C": 1 / 3}
+    detenu = {"A": 0.0, "B": 30.0, "C": 50.0}                    # manques 60, 30, 10 pour un apport de 100
+    tout = bt.achats_argent_neuf(detenu, cible, 100.0)
+    assert set(tout) == {"A", "B", "C"}
+    deux = bt.achats_argent_neuf(detenu, cible, 100.0, n_lignes=2)  # 60 + 30 < 100 : le reste aux mêmes 2 lignes, selon les poids
+    assert set(deux) == {"A", "B"} and abs(deux["A"] - 65.0) < 1e-9 and abs(deux["B"] - 35.0) < 1e-9
+    un = bt.achats_argent_neuf(detenu, cible, 100.0, n_lignes=1)
+    assert set(un) == {"A"} and abs(un["A"] - 100.0) < 1e-9
+    petit = bt.achats_argent_neuf(detenu, cible, 50.0, n_lignes=2)  # manques plus grands que l'apport : au prorata
+    assert set(petit) == {"A", "B"} and abs(sum(petit.values()) - 50.0) < 1e-9 and petit["A"] > petit["B"]
+
+
+def test_prix_nominaux_corrige_les_divisions():
+    jours = pd.bdate_range("2020-01-01", periods=6)
+    raw = pd.DataFrame({"date": list(jours) * 2, "symbol": ["X"] * 6 + ["Y"] * 6, "close": [50.0] * 6 + [10.0] * 6})
+    splits = pd.DataFrame({"symbol": ["X", "Y"], "date": [jours[3], jours[4]], "ratio": [2.0, 0.1]})
+    p = bt.prix_nominaux(raw, splits)
+    assert list(p["X"]) == [100.0] * 3 + [50.0] * 3                # une action devient deux le 4e jour : avant, elle valait 100
+    assert np.allclose(p["Y"], [1.0] * 4 + [10.0] * 2)             # regroupement de 10 actions en 1 le 5e jour
+    assert bt.prix_nominaux(raw, None).equals(raw.pivot_table(index="date", columns="symbol", values="close"))
+
+
+def test_en_actions_entieres_comme_l_appli():
+    inv, reste = bt.en_actions_entieres({"A": 250.0, "B": 100.0}, {"A": 100.0, "B": 30.0}, 350.0)
+    # 2 A (200 €) et 3 B (90 €) ; reliquat 60 € : A n'est plus abordable, B est encore en retard de 10 € : une B de plus
+    assert inv == {"A": 200.0, "B": 120.0} and abs(reste - 30.0) < 1e-9
+    inv, reste = bt.en_actions_entieres({"A": 50.0, "C": 50.0}, {"A": 100.0, "C": float("nan")}, 99.0)
+    assert inv == {} and reste == 99.0                              # trop cher pour le budget, ou sans prix : rien n'est acheté
+    inv, reste = bt.en_actions_entieres({"A": 50.0}, {"A": 100.0}, 100.0)
+    assert inv == {"A": 100.0} and reste == 0.0                     # comme l'appli : une action au-delà du montant prévu, si le budget suffit
+
+
+def _donnees_6():
+    jours = pd.bdate_range("2014-01-01", "2017-12-31")
+    rng = np.random.default_rng(1)
+    noms = ["A", "B", "C", "D", "E", "F"]
+    px = pd.DataFrame({s: 40 * np.cumprod(1 + rng.normal(0.0003, 0.012, len(jours))) for s in noms}, index=jours)
+    mois = pd.date_range("2014-01-01", "2017-12-01", freq="MS")
+    res = pd.DataFrame({"date": mois, "portefeuille": "risque_15", "variante": "hybride", "base": "sp500",
+                        "poids": [{s: 1 / 6 for s in noms}] * len(mois)})
+    return res, px
+
+
+def test_apports_sur_k_lignes_moins_d_ordres():
+    res, px = _donnees_6()
+    tout = bt.apports_reel(res, px, "risque_15", frais_ordre=1.0, seuil_ligne=0.99)
+    deux = bt.apports_reel(res, px, "risque_15", frais_ordre=1.0, seuil_ligne=0.99, n_lignes=2)
+    assert deux["n_lignes"] == 2 and deux["verse"] == tout["verse"]
+    assert deux["ordres_par_an"] < tout["ordres_par_an"] and deux["frais_total"] < tout["frais_total"]
+    assert deux["ecart_cible_moyen"] >= tout["ecart_cible_moyen"] - 1e-9
+
+
+def test_apports_en_actions_entieres():
+    res, px = _donnees_6()
+    frac = bt.apports_reel(res, px, "risque_15", frais_ordre=1.0, seuil_ligne=0.99)
+    ent = bt.apports_reel(res, px, "risque_15", frais_ordre=1.0, seuil_ligne=0.99, prix_entiers=px)
+    assert ent["entieres"] and not frac["entieres"] and ent["verse"] == frac["verse"]
+    assert frac["liquide_moyen"] == 0.0 and 0.0 < ent["liquide_moyen"] < 0.5
+    assert ent["ecart_cible_moyen"] > frac["ecart_cible_moyen"]
+
+
+def test_actions_entieres_cours_constants_et_actions_trop_cheres():
+    res, px = _donnees_6()
+    # Cours constants, sans frais : les espèces ne rapportent rien, les actions ne bougent pas : rendement nul
+    plat = pd.DataFrame(40.0, index=px.index, columns=px.columns)
+    r = bt.apports_reel(res, plat, "risque_15", frais_ordre=0.0, ecart=0.0, seuil_ligne=0.99, prix_entiers=plat)
+    assert abs(r["_indice"].iloc[-1] - 1.0) < 1e-9
+    # Actions à 1 000 € : rien d'achetable au premier apport ; l'argent attend, sans apport supplémentaire chaque jour
+    cher = pd.DataFrame(1000.0, index=px.index, columns=px.columns)
+    r2 = bt.apports_reel(res, cher, "risque_15", frais_ordre=1.0, seuil_ligne=0.99, prix_entiers=cher)
+    assert r2["verse"] == r["verse"]
+    assert r2["liquide_moyen"] > r["liquide_moyen"]
+
+
+def test_coupure_des_moities():
+    res, px = _donnees_6()
+    a = bt.apports_reel(res, px, "risque_15", frais_ordre=1.0, seuil_ligne=0.99)
+    b = bt.apports_reel(res, px, "risque_15", frais_ordre=1.0, seuil_ligne=0.99, coupure="2016-06-30")
+    assert a["coupure"] == "2015-12-31" and b["coupure"] == "2016-06-30"
+    assert a["total"] == b["total"] and a["moitie_1"] != b["moitie_1"]
+
+
+def test_decision_k_lignes_le_plus_petit_qui_passe():
+    import experiences as e
+    base = {"total": {"volatilite": 0.27, "perte_max": -0.45, "rendement_net": 0.12},
+            "moitie_1": {"volatilite": 0.35, "perte_max": -0.45, "rendement_net": 0.15},
+            "moitie_2": {"volatilite": 0.19, "perte_max": -0.34, "rendement_net": 0.10}}
+    pire = {**base, "moitie_2": {**base["moitie_2"], "rendement_net": 0.09}}     # −1 point sur une moitié : refusé
+    assert e.decision_k_lignes({"toutes": base, 2: base, 3: base}, "toutes")["choix"] == 2
+    assert e.decision_k_lignes({"toutes": base, 2: pire, 3: base}, "toutes")["choix"] == 3
+    d = e.decision_k_lignes({"toutes": base, 2: pire, 3: pire}, "toutes")
+    assert d["choix"] is None and "aucun k" in d["texte"]
+    per = (("2011-2026", "total"), ("2011-2018", "moitie_1"), ("2019-2026", "moitie_2"))
+    assert e.decision_k_lignes({"E": base, 2: base, 3: pire}, "E", periodes=per)["choix"] == 2
