@@ -159,6 +159,8 @@ EXPERIENCES_EXAMEN = {
                       "révision (A) ou une cible recalculée à chaque apport (B) ; B adopté s'il n'est pas pire que A",
     "examen_lignes": "Nombre de lignes (§ 4.72) : au plus 6, 8, 10 ou 12 lignes, 1 € par ordre, apports de 200 € tous les 2 mois "
                      "depuis 2006 ; le plus petit nombre pas pire que 12 devient le réglage par défaut",
+    "examen_apports_lignes": "Apports sur 2 ou 3 lignes (§ 4.73) : chaque apport de 200 € ne va qu'aux lignes les plus en retard, "
+                             "contre toutes les lignes en retard, 1 € par ordre, depuis 2006 ; le plus petit k pas pire est retenu",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
     "examen_ia_informee": "IA plus informée (+ volatilités 1 jour, 1 semaine, 1 mois, part baissière) contre l'IA actuelle sur l'ordre des titres, placebo (§ 4.24)",
     "examen_har_protege": "HAR relatif protégé en crise (le plus élevé du relatif et de HAR quand v22 > 2 × risque habituel) contre HAR (§ 4.25)",
@@ -183,6 +185,8 @@ EXPERIENCES_EUROPE = {
     "examen_faisceau_eu": "Europe : faisceau des 3 signaux de cours (momentum, tendance, calme), constat affiché, jamais utilisé pour choisir",
     "examen_plafond_secteur_eu": "Europe : plafond de 30 % par secteur, mêmes règles que les États-Unis, décision propre à "
                                  "l'Europe (depuis 2011, survivants seulement)",
+    "examen_pea_entieres_eu": "Europe, PEA (§ 4.73) : apports de 200 € en actions entières (règle de l'appli) contre fractions, et "
+                           "sur 2 ou 3 lignes seulement ; depuis 2011, survivants seulement",
     **{k: v[1] for k, v in EXPERIENCES_RISQUE_EU.items()},
 }
 DEBUT_EUROPE = "2005-01-01"              # cours chargés ; l'indice EXSI.DE commence le 2 janvier 2008
@@ -1169,6 +1173,96 @@ def _examen_lignes(ctx: Contexte, nom: str):
               "tolerances": TOLERANCES_DETRESSE, "apport": bt.APPORT}, n_essais=0)
 
 
+
+LIGNES_PAR_APPORT = (2, 3)
+COUPURE_EUROPE = "2018-12-31"     # moitiés 2011-2018 et 2019-2026 (§ 4.73)
+
+
+def decision_k_lignes(mesures: dict, ref, candidats=LIGNES_PAR_APPORT, periodes=None, tol: dict | None = None) -> dict:
+    """§ 4.73, règle fixée avant le résultat : le plus petit k (2 puis 3) dont les apports sur k lignes ne font pas pire que la
+    référence au-delà des tolérances du § 4.52, sur toute la période et sur chaque moitié (1 € par ordre). Aucun : choix None."""
+    tol = tol or TOLERANCES_DETRESSE
+    periodes = periodes or (("2006-2026", "total"), ("2006-2015", "moitie_1"), ("2016-2026", "moitie_2"))
+    r = mesures.get(ref) or {}
+    detail = {}
+    for k in candidats:
+        cas = {p: {"ref": r.get(cle) or {}, "essai": (mesures.get(k) or {}).get(cle) or {}} for p, cle in periodes}
+        regles = regles_non_inferiorite(cas, "ref", "essai", tol)
+        detail[k] = {"regles": regles, "passe": bool(regles) and all(regles.values())}
+    retenus = [k for k in candidats if detail[k]["passe"]]
+    choix = retenus[0] if retenus else None
+    return {"detail": detail, "choix": choix,
+            "texte": (f"apports sur les {choix} lignes les plus en retard" if choix
+                      else "apports sur toutes les lignes en retard (aucun k ne passe la règle)")}
+
+
+def _ecarts_resume(mesures: dict, ref, cles) -> str:
+    """Résumé lisible : écarts de rendement et de volatilité sur toute la période, ordres par an."""
+    r = (mesures.get(ref) or {}).get("total") or {}
+    out = []
+    for k in cles:
+        m = mesures.get(k) or {}
+        t = m.get("total") or {}
+        if not t or not r:
+            out.append(f"{k} : n.d.")
+            continue
+        out.append(f"{k} : rendement {(t['rendement_net'] - r['rendement_net']) * 100:+.1f} pt, volatilité "
+                   f"{(t['volatilite'] - r['volatilite']) * 100:+.1f} pt, {m.get('ordres_par_an') or 0:.0f} ordres/an")
+    return "; ".join(out) + f" ; référence {ref} : {(mesures.get(ref) or {}).get('ordres_par_an') or 0:.0f} ordres/an"
+
+
+def _examen_apports_lignes(ctx: Contexte, nom: str):
+    """METHODE § 4.73, États-Unis (compte-titres, fractions) : chaque apport sur les 2 ou 3 lignes les plus en retard, contre
+    toutes les lignes en retard ; base en service, 1 € par ordre."""
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut="2006-01-01", base="sp500", variantes=["hybride"],
+                      secteurs=ctx.secteurs, portefeuilles={"risque_15": 0.15}, garder_poids=True)
+    px = mh.cours_ajustes(ctx.raw)
+    rc, source_rf = _rf_quotidien_us()
+    mesures = {}
+    for k in (None, *LIGNES_PAR_APPORT):
+        r = bt.apports_reel(res, px, "risque_15", "hybride", mode="figee", frais_ordre=bt.FRAIS_ORDRE, rf_jour=rc, n_lignes=k)
+        r.pop("_indice", None)
+        mesures[k or "toutes"] = r
+    d = decision_k_lignes(mesures, "toutes")
+    verdict = f"{d['texte']} ({_ecarts_resume(mesures, 'toutes', LIGNES_PAR_APPORT)})"
+    _inserer(ctx.cli, ctx.lot, nom, verdict,
+             {"mesures": {str(k): v for k, v in mesures.items()},
+              "decision": {**d, "detail": {str(k): v for k, v in d["detail"].items()}},
+              "taux_liquidites": source_rf, "tolerances": TOLERANCES_DETRESSE, "apport": bt.APPORT}, n_essais=0)
+
+
+def _examen_pea_entieres_eu(ctx: Contexte, nom: str):
+    """METHODE § 4.73, Europe (PEA) : F fractions, E actions entières (règle de l'appli), E2 et E3 actions entières sur 2 ou 3
+    lignes ; depuis 2011, moitiés 2011-2018 et 2019-2026, taux sans risque du contexte européen."""
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut=ctx.debut_backtest, base="sp500", variantes=["hybride"],
+                      secteurs=ctx.secteurs, portefeuilles={"risque_15": 0.15}, garder_poids=True, rf=ctx.rf)
+    px = mh.cours_ajustes(ctx.raw)
+    pn = bt.prix_nominaux(ctx.raw, ctx.splits)
+    rc = pd.Series((1 + (ctx.rf or 0.0)) ** (1 / 252) - 1, index=px.index)
+    variantes = {"F": {}, "E": {"prix_entiers": pn}, "E2": {"prix_entiers": pn, "n_lignes": 2},
+                 "E3": {"prix_entiers": pn, "n_lignes": 3}}
+    mesures = {}
+    for v, opts in variantes.items():
+        r = bt.apports_reel(res, px, "risque_15", "hybride", mode="figee", frais_ordre=bt.FRAIS_ORDRE, rf_jour=rc,
+                            coupure=COUPURE_EUROPE, **opts)
+        r.pop("_indice", None)
+        mesures[v] = r
+    periodes = (("2011-2026", "total"), ("2011-2018", "moitie_1"), ("2019-2026", "moitie_2"))
+    d = decision_k_lignes({"E": mesures["E"], 2: mesures["E2"], 3: mesures["E3"]}, "E", periodes=periodes)
+    f, e = (mesures["F"].get("total") or {}), (mesures["E"].get("total") or {})
+    cout = {k: (e[k] - f[k]) if e.get(k) is not None and f.get(k) is not None else None
+            for k in ("rendement_net", "volatilite", "perte_max")}
+    def pt(x):
+        return f"{x * 100:+.1f} pt" if x is not None else "n.d."
+    verdict = (f"PEA : {d['texte']} ({_ecarts_resume(mesures, 'E', ('E2', 'E3'))}) ; actions entières contre fractions : "
+               f"rendement {pt(cout['rendement_net'])}, volatilité {pt(cout['volatilite'])}, perte maximale "
+               f"{pt(cout['perte_max'])}, espèces {(mesures['E'].get('liquide_moyen') or 0) * 100:.1f} % en moyenne")
+    _inserer(ctx.cli, ctx.lot, nom, verdict,
+             {"mesures": mesures, "decision": {**d, "detail": {str(k): v for k, v in d["detail"].items()}},
+              "cout_entieres": cout, "coupure": COUPURE_EUROPE, "rf": ctx.rf, "tolerances": TOLERANCES_DETRESSE,
+              "apport": bt.APPORT, "divisions": int(len(ctx.splits)) if ctx.splits is not None else 0}, n_essais=0)
+
+
 DEBUT_DETRESSE = "2012-01-01"     # comptes XBRL de toutes les grandes entreprises (§ 4.52)
 TOLERANCES_DETRESSE = {"volatilite": 0.005, "perte_max": 0.02, "rendement_net": 0.005}
 
@@ -1474,6 +1568,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_poche_risquee": (_examen_poche_risquee, False),
     "examen_apports": (_examen_apports, False),
     "examen_lignes": (_examen_lignes, False),
+    "examen_apports_lignes": (_examen_apports_lignes, False),
     "examen_detresse": (_examen_detresse, False),
     "examen_plafond_secteur": (_examen_plafond_secteur, False),
     "examen_audit_biais": (_examen_audit_biais, True),
@@ -1492,6 +1587,7 @@ EXAMENS_EUROPE = {
     "examen_mcs_eu": (_examen_mcs, True),
     "examen_faisceau_eu": (_examen_faisceau, False),
     "examen_plafond_secteur_eu": (_examen_plafond_secteur, False),
+    "examen_pea_entieres_eu": (_examen_pea_entieres_eu, False),
 }
 
 
