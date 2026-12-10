@@ -357,6 +357,8 @@ export function Portfolio() {
                 sub={<>sur {num(capitalBase, 0)} € (1 fois sur {Math.round(2 / (1 - params.confiance))})</>} />}
             </div>
             <JaugeRisque vol={melange.volatilite} source={volIA ? nomPrev : "historique 3 ans"} teste={volIA} />
+            {/* Source du risque sous la main, au moment de décider (UX § 41) */}
+            <ChoixSourceVol volIA={volIA} dispo={Boolean(u?.vol_ia?.length)} fiab={fiab} />
             {vuEur && change && <LigneVuDEuros v={vuEur} ch={change} volDollars={melange.volatilite} rendDollars={melange.rendement}
               tauxUsd={params.tauxSansRisque} />}
             {courbesPf && (
@@ -457,7 +459,6 @@ export function Portfolio() {
                   aussi calme qu'un indice, et les crises font grimper le risque de tous les titres en même temps.</Info></p>
             ) : <p class="hint" style={{ marginTop: 0 }}>Par le passé, une limite de risque a souvent été dépassée : le risque réel varie plus que prévu.</p>)}
             <CourbePassee c={courbesPassees} />
-            <ChoixSourceVol volIA={volIA} dispo={Boolean(u?.vol_ia?.length)} fiab={fiab} />
             {fiab.probant && lireMarche() === "us" && <BacktestVol />}
           </Card>
           <FaceAuxChocs u={uJour} lignes={lignes} capital={capitalActions} />
@@ -524,9 +525,18 @@ export function ChoixSourceVol({ volIA, dispo, fiab, libelleIA }: {
     <div class="field" style={{ marginTop: "6px" }}>Risque mesuré avec
       <div class="seg full" role="group" aria-label="Source de volatilité">
         <button class={!volIA ? "on" : ""} onClick={() => ecrireParametres({ sourceVol: "historique" })}>Historique 3 ans</button>
-        <button class={volIA ? "on" : ""} disabled={!dispo} onClick={() => ecrireParametres({ sourceVol: "ia" })}>{libelleIA ?? `Prévision ${libelleSource(fiab.source)}`}</button>
+        <button class={volIA ? "on" : ""} disabled={!dispo} onClick={() => ecrireParametres({ sourceVol: "ia" })}>{libelleIA ?? "Prévision 6 mois"}</button>
       </div>
-      <small class="muted">{fiab.source === "hybride" ? "Prévision sur 6 mois : ordre des titres par l'IA, niveau par HAR" : fiab.source === "har" ? "Prévision HAR sur 6 mois" : "Prévision de l'IA sur 6 mois"} <BadgeTeste />{!dispo && " · disponible après la prochaine synchronisation"}</small>
+      <small class="muted">{volIA ? "Le risque attendu pour les 6 prochains mois" : "Le risque moyen des 3 dernières années"}
+        {" "}<BadgeTeste />{!dispo && " · prévision disponible après la prochaine synchronisation"}
+        <Info><b>Historique 3 ans</b> : le risque moyen de chaque action sur les 3 dernières années. C'est simple, mais lent à réagir.
+          <br /><b>Prévision 6 mois</b> : le risque attendu pour les 6 prochains mois.{fiab.source === "hybride"
+            ? <> Le niveau vient du risque récent (méthode HAR : dernier jour, dernière semaine, dernier mois) ; l'ordre des actions, de la
+              plus calme à la plus agitée, vient de l'IA.</>
+            : fiab.source === "har" ? <> Elle part du risque récent (méthode HAR : dernier jour, dernière semaine, dernier mois).</>
+              : <> L'IA la calcule à partir du comportement récent de chaque action.</>}{" "}
+          Elle a été testée sur des années jamais vues (✓ mène à la preuve).
+          <br />En changeant de source, le risque affiché et les actions choisies changent.</Info></small>
       {mentionSurvivants() && <small class="muted" style={{ display: "block" }}>Europe : prévision {mentionSurvivants()}.</small>}
     </div>
   );
