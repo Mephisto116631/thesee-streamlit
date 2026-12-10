@@ -193,17 +193,28 @@ def tickers_wikidata(claims: dict) -> set[str]:
     return {re.sub(r"[^A-Z0-9]", "", v.split(":")[-1].upper()) for v in vus if isinstance(v, str)} - {""}
 
 
+# Propriétés Wikidata propres à une entreprise : secteur, forme juridique, ISIN, cotation, effectif, chiffre d'affaires (UX § 35).
+PROPS_ENTREPRISE = ("P452", "P1454", "P946", "P414", "P1128", "P2139")
+HUMAIN = "Q5"
+
+
+def _est_humain(claims: dict) -> bool:
+    return any(c.get("mainsnak", {}).get("datavalue", {}).get("value", {}).get("id") == HUMAIN for c in claims.get("P31", []))
+
+
 def raison_refus(claims: dict, symbole: str, nom: str, titre: str) -> str | None:
-    """Pourquoi une page trouvée par la recherche n'est pas retenue (None : retenue). Retenue si l'élément Wikidata est coté (P414)
-    avec le même symbole (P249) ; si Wikidata ne donne aucun symbole, si le titre de la page est exactement le nom de l'entreprise."""
-    if not claims.get("P414"):
-        return "non coté dans Wikidata"
+    """Pourquoi une page trouvée par la recherche n'est pas retenue (None : retenue), UX § 35.
+    1. Wikidata donne des symboles boursiers : retenue si le nôtre en fait partie.
+    2. Sinon : retenue si l'élément est une entreprise (PROPS_ENTREPRISE, jamais une personne) et si le titre de la page est
+       exactement le nom de l'entreprise (sans forme juridique ni parenthèses)."""
     tickers = tickers_wikidata(claims)
     if tickers:
         return None if racine(symbole) in tickers else f"symboles Wikidata {sorted(tickers)[:4]} ≠ {racine(symbole)}"
+    if _est_humain(claims) or not any(claims.get(p) for p in PROPS_ENTREPRISE):
+        return "pas une entreprise dans Wikidata"
     if _normaliser(requete(nom)) and _normaliser(requete(titre)) == _normaliser(requete(nom)):
         return None
-    return "coté sans symbole, titre différent du nom"
+    return "entreprise sans symbole, titre différent du nom"
 
 
 def meme_entreprise(claims: dict, symbole: str, nom: str, titre: str) -> bool:

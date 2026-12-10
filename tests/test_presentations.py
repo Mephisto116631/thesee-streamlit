@@ -152,8 +152,16 @@ def test_meme_entreprise():
     sans_symbole = {"P414": [{"mainsnak": {"datavalue": {"value": {"id": "Q1"}}}}]}
     assert pr.meme_entreprise(sans_symbole, "MONT.BR", "Montea Comm. VA", "Montea")                    # nom identique
     assert not pr.meme_entreprise(sans_symbole, "MONT.BR", "Montea Comm. VA", "Montea Park")
+    # Entreprise sans cotation dans Wikidata (assouplissement du 10/12/2026) : retenue si le titre est exactement le nom.
+    banque = {"P452": [{"mainsnak": {"datavalue": {"value": {"id": "Q837171"}}}}]}
+    assert pr.meme_entreprise(banque, "EBS.VI", "Erste Bank", "Erste Bank")
+    assert not pr.meme_entreprise(banque, "RBI.VI", "Raiffeisen Bank International AG", "Raiffeisen Bank")
+    ville = {"P31": [{"mainsnak": {"datavalue": {"value": {"id": "Q515"}}}}], "P1082": [{}]}
+    assert pr.raison_refus(ville, "LNZ.VI", "Lenzing AG", "Lenzing") == "pas une entreprise dans Wikidata"
+    personne = {"P31": [{"mainsnak": {"datavalue": {"value": {"id": "Q5"}}}}], "P452": [{}]}
+    assert pr.raison_refus(personne, "BC.MI", "Brunello Cucinelli S.p.A.", "Brunello Cucinelli") == "pas une entreprise dans Wikidata"
     assert pr.meme_entreprise(_cote(direct="UPR"), "UPR.IR", "Uniphar plc", "Uniphar")
-    assert pr.raison_refus({}, "KALMAR.HE", "Kalmar Oyj", "Kalmar") == "non coté dans Wikidata"
+    assert pr.raison_refus({}, "KALMAR.HE", "Kalmar Oyj", "Kalmar") == "pas une entreprise dans Wikidata"
     assert pr.raison_refus(_cote("XYZ"), "OMV.VI", "OMV AG", "OMV") == "symboles Wikidata ['XYZ'] ≠ OMV"
 
 
