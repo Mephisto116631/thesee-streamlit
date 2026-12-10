@@ -3,6 +3,7 @@ import { api } from "../api";
 import { BarreSeuil, Card, ChartBox, cssVar, HelpButton, Info, Loading, OfflineNote, ReglagesButton, Stat, toneOf, useData, Verifier, ChoixMarche } from "../components";
 import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, rendementsAttendus, secondairesNonImposees, sousUnivers, tangent, variance, type Univers } from "../optim";
 import { calculerPoche, candidatsExclus, clePoche, ecrireLignesPoche, usePoche } from "../poche";
+import { CarteApport } from "./Apport";
 import { CartePoche } from "./PocheRisquee";
 import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
@@ -126,6 +127,15 @@ export function usePortefeuilleCible() {
       majPoche({ figee: { cle: cleAuto, lignes: lignesAuto.map((l) => ({ symbol: l.symbol, poids: l.poids })) } });
   }, [poche.actif, poche.mode, cleAuto, Boolean(figeeValide), (lignesAuto ?? []).map((l) => l.symbol).join(",")]);
   const lignesPoche = poche.mode === "auto" ? lignesAuto : poche.symbols.map((sy) => ({ symbol: sy, poids: 1 / poche.symbols.length }));
+  // Apport (METHODE § 4.70, UX § 39) : la base recalculée avec les données du jour, mêmes réglages ; seulement à la demande
+  const recalculerCible = useCallback(() => {
+    const uj = universFiable(uJour as Univers | undefined, fiab);
+    if (!uj) return null;
+    const fr = calculerFrontiere(sousUnivers(uj, [...e.exclus, ...horsIndiceNonImposes(uj, e.imposes), ...secondairesNonImposees(uj, e.imposes, e.exclus)]),
+      { ...params, imposes: e.imposes, plafondSecteur });
+    const c = e.mode === "risque" ? choisirPointRisque(fr, e.volMax * marge) : choisirPoint(fr, e.cible);
+    return c?.point.lignes ?? null;
+  }, [uJour, fiab.probant, e, params, plafondSecteur, marge]);
   useEffect(() => { ecrireLignesPoche(poche.actif ? (lignesPoche ?? []).map((l) => l.symbol) : []); },
     [poche.actif, (lignesPoche ?? []).map((l) => l.symbol).join(",")]);
   const resPoche = poche.actif && lignesPoche?.length && uPoche && muPoche && choix && melangeBase
@@ -176,7 +186,7 @@ export function usePortefeuilleCible() {
     // Europe (§ 4.47) : quel laboratoire a donné la marge retenue (la plus prudente des deux)
     labo: lireMarche() === "eu" ? (margeEU && margeRun === margeEU ? "eu" : "us") : null };
   return { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
-    revisionInfo, margeInfo, melange, melangeBase, capitalActions, capitalBase, poche, majPoche, resPoche,
+    revisionInfo, margeInfo, melange, melangeBase, capitalActions, capitalBase, poche, majPoche, resPoche, lignesPoche, recalculerCible,
     uJour, uRevision, surRevision: Boolean(uRevision) && uBase === uRevision,
     change, vuEur, plafondSecteur,
     // Courbe passée : celle du marché affiché seulement (l'Europe n'en a pas tant que son laboratoire n'a rien publié)
@@ -186,6 +196,7 @@ export function usePortefeuilleCible() {
 export function Portfolio() {
   const { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
     revisionInfo, margeInfo, melange, melangeBase, capitalActions, capitalBase, poche: etatPoche, majPoche, resPoche, courbesPassees,
+    lignesPoche, recalculerCible,
     uJour, uRevision, surRevision, change, vuEur, plafondSecteur } = usePortefeuilleCible();
   const poche = melange && melange.partActions < 1 ? melange : null;
   const [plus, setPlus] = useState(false);   // « En savoir plus » (UX § 34)
@@ -382,6 +393,11 @@ export function Portfolio() {
           {/* Passer à l'action (le bouton de la réponse y mène) */}
           <PlanAchat capital={capitalActions} lignes={lignes} prix={prix} eurusd={ov.data?.eurusd ?? null} annees={h.annees}
             seuil={frais && capitalActions > 0 ? seuilRentabilite(capitalActions, frais.totalFrais, frais.nbOrdres, params.fraisOrdre, params.fraisChange, choix.point.rendement) : null} />
+
+          {/* J'ajoute de l'argent (UX § 39) : apport sans rien vendre, en tenant compte de mes positions */}
+          <CarteApport base={lignes} recalculer={recalculerCible} partActions={melange?.partActions ?? 1}
+            poche={resPoche && lignesPoche?.length ? { part: etatPoche.part, lignes: lignesPoche } : null}
+            dateRevision={revisionInfo.date} prix={prix} eurusd={ov.data?.eurusd ?? null} annees={h.annees} />
 
           {/* En savoir plus (UX § 34) : les actions, puis le risque, puis la simulation */}
           <button class="more en-savoir-plus" onClick={() => setPlus(!plus)} aria-expanded={plus}>{plus ? "Masquer ▴" : "En savoir plus ▾"}</button>
