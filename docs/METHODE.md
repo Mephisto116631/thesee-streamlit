@@ -2787,6 +2787,66 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - `backtest_risque.backtest(…, n_max_lignes=(6, 8, 10, 12))`, qui entraîne l'IA une seule fois ;
   - `backtest_risque.apports_reel` ;
   - examen `examen_lignes`, lancé à la main.
+
+### 4.73 Essai : apports sur 2 ou 3 lignes seulement, et PEA en actions entières (protocole écrit le 10/12/2026, AVANT le code et tout résultat ; demande de l'utilisateur)
+- **Questions** :
+  1. Chaque apport de 200 € va aujourd'hui à toutes les lignes en retard sur leur poids, soit une dizaine d'ordres (§ 50). N'acheter
+     que les 2 ou 3 lignes les plus en retard réduit-il les ordres sans faire pire ?
+  2. Dans un PEA, on n'achète que des actions entières (UX § 42). Que coûte cette contrainte avec 200 € tous les 2 mois ? Et n'acheter
+     que 2 ou 3 lignes à chaque apport y fait-il pire ?
+- **Base commune** : la méthode en service (§§ 4.66, 4.70, 51) :
+  - « Je limite le risque » à 15 %, variante hybride, 12 lignes au plus ;
+  - révision tous les 6 mois (janvier et juillet), ventes permises ;
+  - apports de 200 € tous les 2 mois, sans rien vendre, vers la cible de la révision ;
+  - remise à la cible entre deux révisions si une ligne dépasse 25 % ;
+  - 1 € par ordre et 0,1 % d'écart de prix.
+- **Règle « k lignes »** :
+  - à chaque apport hors révision, seules les k lignes au plus grand manque reçoivent l'argent, au prorata de leur manque ;
+  - le manque se calcule comme dans l'appli : poids cible × (valeur + apport) − valeur détenue ;
+  - si ces manques ne suffisent pas à absorber l'apport, le reste va aux mêmes k lignes selon leurs poids cibles ;
+  - les révisions ne changent pas.
+- **États-Unis** : compte-titres avec fractions d'action, membres du S&P 500 de chaque date, 2006-2026, moitiés 2006-2015 et
+  2016-2026.
+  - Référence : la règle en service (toutes les lignes en retard).
+  - Variantes : k = 2 et k = 3.
+- **Europe** : PEA, titres de la zone euro (survivants seulement), 2011-2026, moitiés 2011-2018 et 2019-2026, taux sans risque 2 %.
+  - **F** : fractions d'action, toutes les lignes en retard. C'est une référence théorique, pour mesurer le coût des actions
+    entières.
+  - **E** : actions entières, toutes les lignes en retard. C'est la règle en service dans l'appli (UX § 42).
+  - **E2** et **E3** : actions entières, 2 ou 3 lignes.
+  - **Actions entières** :
+    - à chaque achat (apport et révision), le nombre d'actions est arrondi vers le bas, au prix réel du jour (cours de Yahoo,
+      corrigé des divisions d'actions qui ont suivi) ;
+    - le reliquat achète une action de plus, une par une, pour la ligne la plus en retard qui reste abordable (même règle que
+      l'appli, `completerEntieres`) ;
+    - ce qui reste encore est gardé en espèces, sans intérêts, et s'ajoute à l'apport suivant.
+  - **Approximation** : les dividendes sont réinvestis dans leur ligne. Dans un PEA, ils arrivent en espèces et attendent l'apport
+    suivant ; l'effet est faible.
+- **Mesures** :
+  - sur toute la période et sur chaque moitié : rendement pondéré par le temps, volatilité réalisée, perte maximale, Sharpe ;
+  - sur toute la période :
+    - valeur finale ;
+    - ordres et frais par an ;
+    - nombre moyen de lignes ;
+    - écart moyen à la cible : la part du portefeuille mal placée, soit la moitié de la somme des écarts de poids, espèces
+      comprises ;
+    - part moyenne en espèces.
+- **Règles de décision**, écrites avant tout résultat :
+  - tolérances du § 4.52 : volatilité +0,5 point, perte maximale −2 points, rendement net −0,5 point ;
+  - sur toute la période **et** sur chaque moitié, avec 1 € par ordre.
+  1. **États-Unis** : on retient le plus petit k, parmi 2 et 3, qui n'est pas pire que la référence. « J'ajoute de l'argent » ne
+     propose alors que les k lignes les plus en retard sur le compte-titres. Si aucun ne passe, rien ne change.
+  2. **Europe** : on retient pour le PEA, de la même façon, le plus petit k parmi 2 et 3 tel que Ek ne soit pas pire que E. Sinon,
+     rien ne change.
+  3. **Coût des actions entières** (E contre F) : mesuré pour information. Le PEA impose les actions entières, il n'y a donc pas de
+     choix à faire. Le résultat est écrit ici et transmis à l'utilisateur.
+- **Limite connue** : en Europe, les titres sont ceux d'aujourd'hui (survivants seulement, § 4.40). Le biais est le même pour toutes
+  les variantes et ne change pas la comparaison.
+- **Mise en œuvre** :
+  - `backtest_risque.achats_argent_neuf(…, n_lignes)` ;
+  - `backtest_risque.prix_nominaux` ;
+  - `backtest_risque.apports_reel(…, n_lignes, prix_entiers, coupure)` ;
+  - examens `examen_apports_lignes` (États-Unis) et `examen_pea_entieres` (Europe), lancés à la main.
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
