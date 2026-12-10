@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 37, date: "2026-12-10", titre: "Europe : la nervosité du marché européen", marche: "eu", lien: "#/",
+    texte: "Sur l'onglet Europe, l'humeur du marché juge la nervosité avec une mesure européenne (le VSTOXX, sinon la volatilité "
+      + "réelle de l'Euro Stoxx 50 sur le dernier mois), comparée aux jours depuis 2007. Le VIX américain reste dans le détail." },
   { n: 36, date: "2026-12-10", titre: "Curseur du crédit : du passé à aujourd'hui", lien: "#/",
     texte: "Le curseur du crédit se lit maintenant de gauche à droite, du plus ancien au plus récent : −20 ans, −10 ans, −5 ans, "
       + "−3 ans, −1 an, −6 mois, jusqu'à aujourd'hui." },

@@ -150,6 +150,8 @@ def base_simulee(monkeypatch):
                         lambda table, records, on_conflict, chunk_size=500: journal.append(("ecriture", table, records)))
     monkeypatch.setattr(publish.db, "delete_in", lambda table, col, vals: journal.append(("suppression", table, vals)))
     monkeypatch.setattr(fred, "taux_sans_risque", lambda *serie: None)
+    # § 4.71 : jamais de réseau dans les tests (fichier STOXX, Euro Stoxx 50 sur Yahoo)
+    monkeypatch.setattr(publish_europe, "mesure_vol_zone", lambda: None)
     return journal
 
 

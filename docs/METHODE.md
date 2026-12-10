@@ -2731,6 +2731,32 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - **sinon, l'appli garde A** (cible figée) pour l'apport.
 - **Mise en œuvre** : `backtest_risque.apports_reel` ; examen `examen_apports`, lancé à la main.
 
+### 4.71 Nervosité du marché européen : le VSTOXX, sinon la volatilité réelle de l'Euro Stoxx 50 (écrit le 10/12/2026, avant le code ; choix de l'utilisateur ; mesure, aucun essai)
+- **Constat** : sur l'onglet Europe, l'humeur du marché juge la nervosité avec le VIX américain. Yahoo ne donne le VSTOXX, le « VIX
+  européen », sous aucun symbole (§ 4.40).
+- **Règle**, dans cet ordre, vérifiée par `outils/verifier_marche_europe.py` (workflow « Europe — données ») :
+  1. **le VSTOXX**, si une source gratuite donne une valeur de moins de 5 jours et un historique depuis 2007 au moins. On essaie Yahoo
+     (déjà refusé), puis le fichier historique publié par STOXX (`h_v2tx.txt`) ;
+  2. **sinon, la volatilité réelle de l'Euro Stoxx 50** :
+     - écart type des rendements quotidiens des 21 dernières séances, annualisé (× √252) ;
+     - calculée sur `^STOXX50E` (Yahoo, depuis octobre 2007), déjà l'indice des crises européennes ;
+     - c'est un **substitut** : elle mesure le dernier mois, alors que le VSTOXX anticipe le mois à venir. Le texte le dit.
+- **Jugement** : rang de la valeur du jour parmi tous les jours depuis 2007, c'est-à-dire la part des jours où elle était plus basse ou
+  égale. Zones à 25 et 75 : calme, normal, stress, comme le crédit. Les deux mesures n'ont pas l'échelle du VIX ; c'est pourquoi on
+  juge leur rang, pas leur niveau.
+- **Humeur sur l'onglet Europe** : cette mesure remplace le VIX dans le mot et sa cause. Le VIX américain reste dans « Définitions et
+  détail », comme repère mondial.
+- **Publication** : `market_overview.vol_zone` (jsonb, V25) : valeur, rang, source, début de l'historique. `vix` reste le VIX
+  américain, pour les anciennes versions de l'appli.
+- **Mise en œuvre** : `outils/verifier_marche_europe.py`, `publish_europe.vol_zone`, et l'appli (`Humeur`, onglet Risque).
+- **Vérification du 10/12/2026** (workflow « Europe — données », run n° 48628147536) :
+  - Yahoo : toujours aucune donnée (^V2TX, V2TX.DE, ^VSTOXX) ;
+  - **fichier STOXX `h_v2tx.txt` : lisible**, VSTOXX 17,39 au 9 décembre 2026, historique depuis le 4 janvier 1999 ;
+  - **choix par la règle : le VSTOXX** ;
+  - pour mémoire, le substitut aurait donné 20,5 % (volatilité réelle de l'Euro Stoxx 50 sur 21 séances), plus haute que 69 % des
+    jours depuis mai 2007 ;
+  - le substitut reste en place si le fichier devient illisible ou plus vieux de 5 jours.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)

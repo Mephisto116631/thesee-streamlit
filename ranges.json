@@ -389,5 +389,31 @@
       }
     ],
     "definition": "Plus forte baisse entre un sommet et le creux qui suit sur la période : la pire perte qu'on aurait subie."
+  },
+  "vol_zone_pct": {
+    "label": "Jours où le marché européen était plus calme",
+    "unite": "pctpts",
+    "bornes": [
+      25,
+      75
+    ],
+    "zones": [
+      {
+        "nom": "Calme",
+        "ton": "good",
+        "aide": "Plus calme que les trois quarts des jours depuis 2007."
+      },
+      {
+        "nom": "Normal",
+        "ton": "neutral",
+        "aide": "Dans la moyenne des jours depuis 2007."
+      },
+      {
+        "nom": "Stress",
+        "ton": "bad",
+        "aide": "Plus agité que les trois quarts des jours depuis 2007 : le marché européen bouge beaucoup."
+      }
+    ],
+    "definition": "Part des jours depuis 2007 où la nervosité du marché européen était plus basse ou égale à celle d'aujourd'hui (METHODE § 4.71) : le VSTOXX quand une source gratuite le donne, sinon la volatilité réelle de l'Euro Stoxx 50 sur le dernier mois. 0 % = le plus calme depuis 2007, 100 % = le plus agité."
   }
 }

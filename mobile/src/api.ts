@@ -61,6 +61,8 @@ export interface Overview {
   credit_depuis?: string | null;   // début de la fenêtre du rang et de la fourchette (FRED : ~3 ans), METHODE § 4.50
   // METHODE § 4.69 : rang du crédit pour chaque cran du curseur (6 mois à 20 ans ; au-delà de la série High Yield, écart Baa)
   credit_horizons?: Partial<Record<import("./credit").Cran, import("./credit").CranCredit>> | null;
+  // METHODE § 4.71 (Europe) : nervosité du marché européen ; le VSTOXX, sinon la volatilité réelle de l'Euro Stoxx 50 sur 1 mois
+  vol_zone?: { valeur: number; pct: number; source: "vstoxx" | "stoxx50_realisee"; depuis: string; date?: string } | null;
   pct_above_ma50: number | null; pct_above_ma200: number | null; n_hausse_1d: number; n_baisse_1d: number;
   eurusd?: number | null;
 }

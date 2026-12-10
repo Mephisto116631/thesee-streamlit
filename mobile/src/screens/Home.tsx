@@ -1,10 +1,10 @@
-import { calculerHumeur, creditChoisi, useCran } from "../credit";
+import { calculerHumeur, creditChoisi, texteVolZone, useCran } from "../credit";
 import { CurseurCredit } from "./Credit";
 import { useEffect, useState } from "preact/hooks";
 import { etatDonnees } from "../sync";
 import { api, lirePositions, type Position, surChangementSession, utilisateurCourant } from "../api";
 import { Card, ChoixMarche, Details, Info, Loading, OfflineNote, RangeBar, ReglagesButton, Stat, toneOf, useData, Verifier } from "../components";
-import { dateFr, ilYA, num, pct, ratioPct } from "../format";
+import { dateFr, ilYA, moisAn, num, pct, ratioPct } from "../format";
 import { zoneOf } from "../ranges";
 import { useParametres } from "../settings";
 import { BadgeTeste, usePortefeuilleCible } from "./Portfolio";
@@ -187,32 +187,41 @@ function Humeur({ o, go }: { o: any; go: (h: string) => void }) {
   // Le crédit est jugé sur la période choisie au curseur (METHODE § 4.69) ; par défaut toute la série High Yield
   const [cran] = useCran();
   const mc = creditChoisi(o, cran);
-  const { zv, zc, zt, tension } = calculerHumeur(o.vix, mc?.pct, o.pct_above_ma200);
+  const eu = infoMarche().code === "eu";
+  // Europe (METHODE § 4.71) : la nervosité du marché européen remplace le VIX américain, s'il est publié
+  const vz = eu ? o.vol_zone ?? null : null;
+  const { zv, zc, zt, tension } = calculerHumeur(o.vix, mc?.pct, o.pct_above_ma200, vz?.pct);
   const [mot, couleur, conseil] = tension <= 1 ? ["Calme", "var(--up)", "Aucune action particulière."]
     : tension <= 3 ? ["Normal", "var(--accent)", "Rien d'inhabituel : aucune action particulière."]
       : ["Tendu", "var(--down)", "Ne vends pas dans la panique : les baisses font partie du parcours."];
   // La cause à côté du mot (UX § 36) : les indicateurs au plus haut ; en « Normal », ils sont « à surveiller ».
-  const hauts = [zv === 2 && ["du VIX", "le VIX"], zc === 2 && ["du crédit", "le crédit"], zt === 2 && ["de la tendance", "la tendance"]]
+  const hauts = [zv === 2 && (vz ? ["de la volatilité", "la volatilité"] : ["du VIX", "le VIX"]), zc === 2 && ["du crédit", "le crédit"],
+    zt === 2 && ["de la tendance", "la tendance"]]
     .filter(Boolean) as string[][];
   const joindre = (x: string[]) => x.length < 2 ? x.join("") : `${x.slice(0, -1).join(", ")} et ${x[x.length - 1]}`;
   const cause = hauts.length === 0 ? null
     : tension > 3 ? `à cause ${joindre(hauts.map((h) => h[0]))}` : `à surveiller : ${joindre(hauts.map((h) => h[1]))}`;
   const zVix = zoneOf("vix", o.vix);
+  const zVz = vz ? zoneOf("vol_zone_pct", vz.pct) : null;
   // La phrase, avec les mots des pastilles (UX § 36)
   const etats = [
-    zv == null ? null : `${infoMarche().vix} ${["calme", "normal", "en stress"][zv]}`,
+    zv == null ? null : vz ? `volatilité européenne ${["calme", "normale", "en stress"][zv]}` : `${infoMarche().vix} ${["calme", "normal", "en stress"][zv]}`,
     zc == null ? null : `crédit ${["serré", "normal", "tendu"][zc]}`,
     zt == null ? null : `tendance ${["forte", "mitigée", "faible"][zt]}`,
   ].filter(Boolean);
   const phrase = `${etats.join(", ").replace(/^./, (c) => c.toUpperCase())}. ${conseil}`;
-  const eu = infoMarche().code === "eu";
   return (
     <Card title="Humeur du marché">
       <div class="humeur"><span class="pastille" style={{ background: couleur }} />
         <span><b>{mot}</b>{cause && <> · {cause}</>}
-          {o.vix != null && <span class="muted"> · {infoMarche().vix} {num(o.vix, 1)}{zVix ? ` (${zVix.nom.toLowerCase()})` : ""}</span>}</span></div>
+          {vz ? <span class="muted"> · {vz.source === "vstoxx" ? `VSTOXX ${num(vz.valeur, 1)}` : `Euro Stoxx 50 : ${num(vz.valeur, 0)} % sur 1 mois`}
+            {zVz ? ` (${zVz.nom.toLowerCase()})` : ""}</span>
+            : o.vix != null && <span class="muted"> · {infoMarche().vix} {num(o.vix, 1)}{zVix ? ` (${zVix.nom.toLowerCase()})` : ""}</span>}</span></div>
       <p class="hint">{phrase}</p>
-      <RangeBar k="vix" v={o.vix} />
+      {vz ? <>
+        <RangeBar k="vol_zone_pct" v={vz.pct} />
+        <p class="hint">{texteVolZone(vz, moisAn, num)}</p>
+      </> : <RangeBar k="vix" v={o.vix} />}
       <CurseurCredit o={o} eu={eu} />
       {zt != null && (
         <div class="ligne-indic">
@@ -223,11 +232,17 @@ function Humeur({ o, go }: { o: any; go: (h: string) => void }) {
       )}
       <Details summary="Définitions et détail">
         {eu
-          ? <p class="hint">VIX (États-Unis) : volatilité attendue du S&P 500, repère mondial de la peur (la volatilité attendue européenne,
-            le VSTOXX, n'est pas disponible gratuitement). MM200 : moyenne des 200 derniers jours, ici sur les titres de la zone euro.
+          ? <p class="hint">{vz?.source === "vstoxx"
+              ? <>VSTOXX : volatilité que le marché des options anticipe pour l'Euro Stoxx 50 sur le prochain mois (source : STOXX).</>
+              : vz ? <>Volatilité européenne : volatilité réelle de l'Euro Stoxx 50 sur le dernier mois (substitut du VSTOXX, indisponible
+                gratuitement aujourd'hui).</>
+                : <>VIX (États-Unis) : volatilité attendue du S&P 500, repère mondial de la peur.</>}{" "}
+            MM200 : moyenne des 200 derniers jours, ici sur les titres de la zone euro.
             High Yield : surcoût d'emprunt des entreprises fragiles de la zone euro par rapport aux emprunts d'État, par an.</p>
           : <p class="hint">VIX : volatilité attendue du S&P 500 (indice de la peur). MM200 : moyenne des 200 derniers jours.
             High Yield : surcoût d'emprunt des entreprises les plus fragiles par rapport à l'État américain, par an.</p>}
+        {vz && o.vix != null && <p class="hint">VIX (États-Unis) : {num(o.vix, 1)}{zVix ? ` (${zVix.nom.toLowerCase()})` : ""}, repère
+          mondial de la peur ; sur l'onglet Europe, l'humeur utilise la nervosité du marché européen.</p>}
         <p class="hint">L'humeur additionne les trois : chaque indicateur compte 0 (calme), 1 (normal) ou 2 (au plus haut). Jusqu'à 1 :
           Calme ; jusqu'à 3 : Normal ; au-delà : Tendu.</p>
         <Verifier href="#/risque" label="Voir le détail" />

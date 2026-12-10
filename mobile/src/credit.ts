@@ -23,9 +23,12 @@ export function creditChoisi(o: Vue, cran: Cran): MesureCredit | null {
   return { pct: o.hy_pct_10y, bp: o.hy_spread_bp, depuis: o.credit_depuis ?? "", serie: "hy", cran: "serie", repli: cran !== "serie" };
 }
 
-/** Humeur du marché (UX §§ 34 et 36) : chaque indicateur vaut 0 (calme), 1 (normal) ou 2 (au plus haut) ; indicateur absent = 1. */
-export function calculerHumeur(vix: number | null | undefined, pctCredit: number | null | undefined, ma200: number | null | undefined) {
-  const zv = zoneIndex("vix", vix), zc = zoneIndex("spread_pct", pctCredit);
+/** Humeur du marché (UX §§ 34 et 36) : chaque indicateur vaut 0 (calme), 1 (normal) ou 2 (au plus haut) ; indicateur absent = 1.
+ *  pctVolZone (Europe, METHODE § 4.71) : rang de la nervosité du marché européen depuis 2007 ; s'il est donné, il remplace le VIX. */
+export function calculerHumeur(vix: number | null | undefined, pctCredit: number | null | undefined, ma200: number | null | undefined,
+                               pctVolZone?: number | null) {
+  const zv = pctVolZone != null ? zoneIndex("vol_zone_pct", pctVolZone) : zoneIndex("vix", vix);
+  const zc = zoneIndex("spread_pct", pctCredit);
   const zt: 0 | 1 | 2 | null = ma200 == null ? null : ma200 < 40 ? 2 : ma200 > 60 ? 0 : 1;
   const tension = (zv ?? 1) + (zc ?? 1) + (zt ?? 1);
   const mot: "Calme" | "Normal" | "Tendu" = tension <= 1 ? "Calme" : tension <= 3 ? "Normal" : "Tendu";
@@ -53,4 +56,14 @@ export function useCran(): [Cran, (c: Cran) => void] {
     return () => window.removeEventListener(EVT, maj);
   }, []);
   return [c, (n) => { setC(n); ecrireCran(n); }];
+}
+
+/** Nervosité du marché européen (§ 4.71) en une phrase, pour l'Accueil et l'onglet Risque. */
+export function texteVolZone(vz: { valeur: number; pct: number; source: string; depuis: string }, moisAn: (d: string) => string,
+                             num: (x: number, d: number) => string): string {
+  const rang = `plus haut que ${num(vz.pct, 0)} % des jours depuis ${moisAn(vz.depuis)}`;
+  return vz.source === "vstoxx"
+    ? `VSTOXX ${num(vz.valeur, 1)} : la volatilité que le marché des options anticipe pour l'Euro Stoxx 50 sur le prochain mois, ${rang}.`
+    : `Euro Stoxx 50 : volatilité réelle du dernier mois ${num(vz.valeur, 0)} % par an, ${rang}. C'est un substitut : le VSTOXX, `
+      + "qui anticipe le mois à venir, n'est pas disponible gratuitement.";
 }
