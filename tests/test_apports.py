@@ -66,3 +66,22 @@ def test_decision_apports_regle_ecrite_avant():
     d = e.decision_apports(a, pire)
     assert not d["adopte"] and d["texte"] == "cible figée gardée pour les apports"
     assert not e.decision_apports(a, {"total": a["total"]})["adopte"]       # une moitié manquante fait échouer la règle
+
+
+def test_decision_lignes_le_plus_petit_qui_passe():
+    import experiences as e
+    base = {"total": {"volatilite": 0.27, "perte_max": -0.45, "rendement_net": 0.12},
+            "moitie_1": {"volatilite": 0.35, "perte_max": -0.45, "rendement_net": 0.15},
+            "moitie_2": {"volatilite": 0.19, "perte_max": -0.34, "rendement_net": 0.10}}
+    pire = {**base, "total": {**base["total"], "rendement_net": 0.11}}              # −1 point : refusé
+    assert e.decision_lignes({6: pire, 8: base, 10: base, 12: base})["choix"] == 8
+    assert e.decision_lignes({6: pire, 8: pire, 10: pire, 12: base})["choix"] == 12
+
+
+def test_frontiere_au_plus_n_lignes():
+    import portefeuille as pf
+    rng = np.random.default_rng(0)
+    n = 40
+    B, D, mu = rng.normal(0, 0.1, (n, 3)), rng.uniform(0.01, 0.04, n), rng.uniform(0.02, 0.12, n)
+    for k in (6, 12):
+        assert max(int((p["w"] > 1e-6).sum()) for p in pf.frontiere_lambdas(B, D, mu, n_max=k)) <= k

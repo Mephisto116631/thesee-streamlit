@@ -89,11 +89,14 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
              debut: str = "2013-01-01", pas_semaines: int = 4, base: str | list[str] = "momentum40",
              variantes: list[str] | None = None, secteurs: dict | None = None,
              portefeuilles: dict | None = None, garder_poids: bool = False,
-             garder_frontieres: bool = False, rf: float | None = None, exclus: dict | None = None) -> pd.DataFrame:
+             garder_frontieres: bool = False, rf: float | None = None, exclus: dict | None = None,
+             n_max_lignes: tuple[int, ...] | None = None) -> pd.DataFrame:
     """`rf` : taux sans risque du CAPM et du ratio de Sharpe (défaut : celui des États-Unis ; Europe : 2 %, METHODE § 4.47).
     `exclus` : {date: titres écartés} pour la base « sp500_sans_detresse » (METHODE § 4.52) ; à chaque date de
     rééquilibrage, on prend la dernière date de `exclus` qui ne la dépasse pas (aucune information future).
-    Base « sp500_plafond_secteur » : mêmes titres que « sp500 », au plus pf.PLAFOND_SECTEUR par secteur (`secteurs`, § 4.53)."""
+    Base « sp500_plafond_secteur » : mêmes titres que « sp500 », au plus pf.PLAFOND_SECTEUR par secteur (`secteurs`, § 4.53).
+    `n_max_lignes` (§ 4.72) : une frontière par nombre maximal de lignes ; les portefeuilles s'appellent alors « {nom}_n{n} »
+    (IA entraînée une seule fois). Sans lui : le nombre de l'appli, noms inchangés."""
     rf = pf.RF if rf is None else rf
     variantes = variantes or VARIANTES
     portefeuilles = portefeuilles or PORTEFEUILLES
@@ -160,10 +163,10 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
             futur = ret.iloc[i + 1:i + TENUE + 1][cand].fillna(0.0)
             plafond = ({"groupes": pf.codes_secteurs(cand, secteurs), "plafond_groupe": pf.PLAFOND_SECTEUR}
                        if base == "sp500_plafond_secteur" else {})
-            for variante in variantes:
+            for variante, n_max in [(v, n) for v in variantes for n in (n_max_lignes or (None,))]:
                 sd = vols[variante]()
                 B, D = pf.facteurs(corr * np.outer(sd, sd))
-                pts = pf.frontiere_lambdas(B, D, mu, rf=rf, **plafond)
+                pts = pf.frontiere_lambdas(B, D, mu, rf=rf, **plafond, **({"n_max": n_max} if n_max else {}))
                 if not pts:
                     continue
                 if garder_frontieres:
@@ -171,7 +174,8 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
                         list(cand), [{"volatilite": q["volatilite"], "rendement": q["rendement"], "sharpe": q["sharpe"],
                                       "poids": {cand[k]: float(w) for k, w in zip(q["idx"], q["w"] / q["w"].sum())}}
                                      for q in pts])
-                for nom_pf, cible in portefeuilles.items():
+                for nom_base, cible in portefeuilles.items():
+                    nom_pf = f"{nom_base}_n{n_max}" if n_max else nom_base
                     pt = _choisir(pts, cible)
                     wv = np.zeros(len(cand))
                     wv[pt["idx"]] = pt["w"] / pt["w"].sum()
