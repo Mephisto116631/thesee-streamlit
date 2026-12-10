@@ -91,10 +91,20 @@ def test_construire(monkeypatch):
     monkeypatch.setattr(pr, "liens_symboles", lambda: {"AAPL": "Apple Inc.", "ZZZ": "Zed Corp", "XLK": "Ignoré", "SAP.DE": "SAP",
                                                         "BRK-B": "Berkshire Hathaway"})
     monkeypatch.setattr(pr, "titres_fr", lambda t: {"Apple Inc.": "Apple", "SAP": "SAP (entreprise)", "Berkshire Hathaway": "Berk"})
+    monkeypatch.setattr(pr, "noms_eu", lambda: {"OMV.VI": "OMV Aktiengesellschaft", "SAP.DE": "SAP SE", "KAL.HE": "Kalmar Oyj"})
+    vus = {}
+
+    def faux_chercher(cibles):
+        vus.update(cibles)
+        return {"OMV.VI": "OMV (entreprise)", "ZZZ": "Zed (entreprise)"}
+
+    monkeypatch.setattr(pr, "chercher_fr", faux_chercher)
 
     def faux_ext(titres, lang):
         base = {"fr": {"Apple": ("Apple", "Apple est une entreprise américaine qui fabrique des iPhone. Fondée en 1976. Autre."),
-                       "Berk": ("Berk", "Berk est court.")},
+                       "Berk": ("Berk", "Berk est court."),
+                       "OMV (entreprise)": ("OMV (entreprise)", "OMV est une entreprise autrichienne du secteur pétrolier et gazier."),
+                       "Zed (entreprise)": ("Zed (entreprise)", "Zed est une entreprise américaine qui fabrique des zeds.")},
                 "en": {"Zed Corp": ("Zed Corp", "Zed Corp is an American company making zeds for everyone in the world."),
                        "Berkshire Hathaway": ("Berkshire Hathaway", "Berkshire Hathaway is an American multinational conglomerate.")}}
         return {t: base[lang][t] for t in titres if t in base[lang]}
@@ -104,11 +114,63 @@ def test_construire(monkeypatch):
     par = {x["symbol"]: x for x in lignes}
     assert par["AAPL"]["langue"] == "fr" and par["AAPL"]["url"] == "https://fr.wikipedia.org/wiki/Apple"
     assert par["AAPL"]["texte"] == "Apple est une entreprise américaine qui fabrique des iPhone. Fondée en 1976."
-    assert par["ZZZ"]["langue"] == "en"
+    assert par["ZZZ"]["langue"] == "fr" and par["ZZZ"]["url"] == "https://fr.wikipedia.org/wiki/Zed_%28entreprise%29"
     assert par["BRK-B"]["langue"] == "en"                       # introduction française trop courte : l'anglaise la remplace
+    assert par["OMV.VI"]["langue"] == "fr"                      # titre européen non lié : trouvé par la recherche directe
+    # Cibles du second passage : sans texte français (ZZZ, BRK-B, SAP.DE lié sans texte), ou européen non lié (OMV.VI, KAL.HE).
+    assert set(vus) == {"ZZZ", "BRK-B", "SAP.DE", "OMV.VI", "KAL.HE"} and vus["OMV.VI"] == ("OMV", "OMV Aktiengesellschaft")
     assert par["XLK"]["source"] == "thesee" and "Tech" not in par["XLK"]["texte"] and "technologies" in par["XLK"]["texte"]
     assert "SAP.DE" not in par                                   # page française trouvée mais sans texte : pas de présentation
-    assert compte == {"fr": 1, "en": 2, "sans": 1, "etf": len(pr.ETF_FR)}
+    assert compte == {"fr": 3, "en": 1, "sans": 2, "etf": len(pr.ETF_FR), "recherche": 2}
+
+
+def test_requete_et_racine():
+    assert pr.requete("OMV Aktiengesellschaft") == "OMV"
+    assert pr.requete("Aedifica NV/SA") == "Aedifica"
+    assert pr.requete("Solaria Energía y Medio Ambiente, S.A.") == "Solaria Energía y Medio Ambiente"
+    assert pr.requete("Montea Comm. VA") == "Montea"
+    assert pr.requete("W. R. Berkley Corporation") == "W. R. Berkley"
+    assert pr.requete("Elisa (company)") == "Elisa"
+    assert pr.requete("Arch Capital Group") == "Arch Capital Group"
+    assert pr.racine("AED.BR") == "AED" and pr.racine("BRK-B") == "BRKB" and pr.racine("KALMAR.HE") == "KALMAR"
+
+
+def _cote(*tickers, direct=None):
+    c = {"P414": [{"mainsnak": {"datavalue": {"value": {"id": "Q1"}}},
+                   "qualifiers": {"P249": [{"datavalue": {"value": t}} for t in tickers]}}]}
+    if direct:
+        c["P249"] = [{"mainsnak": {"datavalue": {"value": direct}}}]
+    return c
+
+
+def test_meme_entreprise():
+    assert pr.meme_entreprise(_cote("OMV"), "OMV.VI", "OMV Aktiengesellschaft", "OMV (entreprise)")
+    assert pr.meme_entreprise(_cote("EBR: AED"), "AED.BR", "Aedifica NV/SA", "Aedifica")
+    assert pr.meme_entreprise(_cote("BRK.B", "BRK.A"), "BRK-B", "Berkshire Hathaway", "Berkshire Hathaway")
+    assert not pr.meme_entreprise(_cote("XYZ"), "OMV.VI", "OMV Aktiengesellschaft", "OMV (entreprise)")   # autre symbole
+    assert not pr.meme_entreprise({}, "KALMAR.HE", "Kalmar Oyj", "Kalmar")                              # ville : non cotée
+    sans_symbole = {"P414": [{"mainsnak": {"datavalue": {"value": {"id": "Q1"}}}}]}
+    assert pr.meme_entreprise(sans_symbole, "MONT.BR", "Montea Comm. VA", "Montea")                    # nom identique
+    assert not pr.meme_entreprise(sans_symbole, "MONT.BR", "Montea Comm. VA", "Montea Park")
+    assert pr.meme_entreprise(_cote(direct="UPR"), "UPR.IR", "Uniphar plc", "Uniphar")
+
+
+def test_chercher_fr_garde_la_premiere_page_verifiee(monkeypatch):
+    def faux_get(url, params=None, headers=None, timeout=None):
+        if "wikidata" in url:
+            assert set(params["ids"].split("|")) == {"Q10", "Q11", "Q12"}
+            return _Rep({"entities": {"Q10": {"claims": {}}, "Q11": {"claims": _cote("KALMAR")}, "Q12": {"claims": _cote("XYZ")}}})
+        assert "fr.wikipedia" in url and params["generator"] == "search"
+        if params["gsrsearch"] == "Kalmar":
+            return _Rep({"query": {"pages": [{"title": "Kalmar (entreprise)", "index": 2, "pageprops": {"wikibase_item": "Q11"}},
+                                             {"title": "Kalmar", "index": 1, "pageprops": {"wikibase_item": "Q10"}},
+                                             {"title": "Sans élément", "index": 3}]}})
+        return _Rep({"query": {"pages": [{"title": "Autre", "index": 1, "pageprops": {"wikibase_item": "Q12"}}]}})
+
+    monkeypatch.setattr(pr.requests, "get", faux_get)
+    monkeypatch.setattr(pr, "PAUSE", 0)
+    r = pr.chercher_fr({"KALMAR.HE": ("Kalmar", "Kalmar Oyj"), "OMV.VI": ("OMV", "OMV Aktiengesellschaft"), "VIDE": ("", "")})
+    assert r == {"KALMAR.HE": "Kalmar (entreprise)"}           # la ville (non cotée) et l'autre symbole sont écartés
 
 
 def test_completer_pages_ecrites_apres_les_listes():
