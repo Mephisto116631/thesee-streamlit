@@ -157,6 +157,8 @@ EXPERIENCES_EXAMEN = {
                             "10 actions les plus volatiles, avec et sans risque total constant, depuis 2006 ; constat",
     "examen_apports": "Apports réguliers (§ 4.70) : 200 € tous les 2 mois depuis 2006, sans rien vendre, vers la cible de la "
                       "révision (A) ou une cible recalculée à chaque apport (B) ; B adopté s'il n'est pas pire que A",
+    "examen_lignes": "Nombre de lignes (§ 4.72) : au plus 6, 8, 10 ou 12 lignes, 1 € par ordre, apports de 200 € tous les 2 mois "
+                     "depuis 2006 ; le plus petit nombre pas pire que 12 devient le réglage par défaut",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
     "examen_ia_informee": "IA plus informée (+ volatilités 1 jour, 1 semaine, 1 mois, part baissière) contre l'IA actuelle sur l'ordre des titres, placebo (§ 4.24)",
     "examen_har_protege": "HAR relatif protégé en crise (le plus élevé du relatif et de HAR quand v22 > 2 × risque habituel) contre HAR (§ 4.25)",
@@ -1116,6 +1118,57 @@ def _examen_apports(ctx: Contexte, nom: str):
     _inserer(ctx.cli, ctx.lot, nom, verdict, out, n_essais=0)
 
 
+NOMBRES_LIGNES = (6, 8, 10, 12)
+
+
+def decision_lignes(mesures: dict, tol: dict | None = None) -> dict:
+    """§ 4.72, règle fixée avant le résultat : le plus petit nombre de lignes parmi 6, 8 et 10 qui n'est pas pire que 12 au-delà
+    des tolérances du § 4.52, sur 2006-2026 et sur chaque moitié (apports, 1 € par ordre). mesures = {n: résultat d'apports_reel}."""
+    tol = tol or TOLERANCES_DETRESSE
+    ref = mesures.get(12) or {}
+    detail = {}
+    for n in sorted(k for k in mesures if k != 12):
+        cas = {p: {"ref": ref.get(cle) or {}, "essai": (mesures[n] or {}).get(cle) or {}}
+               for p, cle in (("2006-2026", "total"), ("2006-2015", "moitie_1"), ("2016-2026", "moitie_2"))}
+        regles = regles_non_inferiorite(cas, "ref", "essai", tol)
+        detail[n] = {"regles": regles, "passe": bool(regles) and all(regles.values())}
+    retenus = [n for n in sorted(detail) if detail[n]["passe"]]
+    choix = retenus[0] if retenus else 12
+    return {"detail": detail, "choix": choix,
+            "texte": f"{choix} lignes au plus par défaut" + ("" if retenus else " (aucun nombre plus petit ne passe la règle)")}
+
+
+def _examen_lignes(ctx: Contexte, nom: str):
+    """METHODE § 4.72 : au plus 6, 8, 10 ou 12 lignes ; base en service, apports de 200 € tous les 2 mois, 1 € par ordre."""
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut="2006-01-01", base="sp500", variantes=["hybride"],
+                      secteurs=ctx.secteurs, portefeuilles={"risque_15": 0.15}, garder_poids=True, n_max_lignes=NOMBRES_LIGNES)
+    px = mh.cours_ajustes(ctx.raw)
+    rc, source_rf = _rf_quotidien_us()
+    avec_apports, sans_apports = {}, {}
+    for n in NOMBRES_LIGNES:
+        nom_pf = f"risque_15_n{n}"
+        r = bt.apports_reel(res, px, nom_pf, "hybride", mode="figee", frais_ordre=bt.FRAIS_ORDRE, rf_jour=rc)
+        r.pop("_indice", None)
+        g = res[res["portefeuille"] == nom_pf]
+        r["lignes_conseillees_moyenne"] = float(g["n_lignes"].mean()) if len(g) else None
+        avec_apports[n] = r
+        b = bt.backtest_reel(res, px, nom_pf, "hybride", capital=10000.0, revision_mois=6, rf_jour=rc)
+        sans_apports[n] = {k: b.get(k) for k in ("rendement_net", "volatilite", "ordres_par_an", "frais_par_an")}
+    d = decision_lignes(avec_apports)
+    ref = (avec_apports.get(12) or {}).get("total", {})
+    def resume(n):
+        t = (avec_apports.get(n) or {}).get("total", {})
+        if not t or not ref:
+            return f"{n} : n.d."
+        return (f"{n} lignes : rendement {(t['rendement_net'] - ref['rendement_net']) * 100:+.1f} pt, volatilité "
+                f"{(t['volatilite'] - ref['volatilite']) * 100:+.1f} pt, frais {avec_apports[n].get('frais_par_an', 0):.0f} €/an")
+    verdict = f"{d['texte']} ({'; '.join(resume(n) for n in NOMBRES_LIGNES if n != 12)}, par rapport à 12)"
+    _inserer(ctx.cli, ctx.lot, nom, verdict,
+             {"avec_apports": {str(k): v for k, v in avec_apports.items()}, "sans_apports": {str(k): v for k, v in sans_apports.items()},
+              "decision": {**d, "detail": {str(k): v for k, v in d["detail"].items()}}, "taux_liquidites": source_rf,
+              "tolerances": TOLERANCES_DETRESSE, "apport": bt.APPORT}, n_essais=0)
+
+
 DEBUT_DETRESSE = "2012-01-01"     # comptes XBRL de toutes les grandes entreprises (§ 4.52)
 TOLERANCES_DETRESSE = {"volatilite": 0.005, "perte_max": 0.02, "rendement_net": 0.005}
 
@@ -1420,6 +1473,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_explorateur": (_examen_explorateur, False),
     "examen_poche_risquee": (_examen_poche_risquee, False),
     "examen_apports": (_examen_apports, False),
+    "examen_lignes": (_examen_lignes, False),
     "examen_detresse": (_examen_detresse, False),
     "examen_plafond_secteur": (_examen_plafond_secteur, False),
     "examen_audit_biais": (_examen_audit_biais, True),

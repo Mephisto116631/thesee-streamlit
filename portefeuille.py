@@ -314,12 +314,13 @@ def resoudre_epure(B: np.ndarray, D: np.ndarray, mu: np.ndarray, lam: float, poi
 
 def frontiere_lambdas(B: np.ndarray, D: np.ndarray, mu: np.ndarray, n_points: int = N_LAMBDAS,
                       poids_max: float = POIDS_MAX, rf: float = RF, groupes: np.ndarray | None = None,
-                      plafond_groupe: float | None = None) -> list[dict]:
+                      plafond_groupe: float | None = None, n_max: int = N_MAX_LIGNES) -> list[dict]:
     """Points de la frontière efficiente pour une grille de λ (même grille que l'appli).
     Chaque point : {rendement, volatilite, sharpe, idx, w}, triés, sans points dominés.
-    `groupes` (codes 0..k-1, un par titre) et `plafond_groupe` : plafond par secteur (METHODE § 4.53)."""
+    `groupes` (codes 0..k-1, un par titre) et `plafond_groupe` : plafond par secteur (METHODE § 4.53).
+    `n_max` : nombre maximal de lignes (essai du § 4.72 ; par défaut celui de l'appli)."""
     n = len(mu)
-    if n == 0 or poids_max * min(n, N_MAX_LIGNES) < 1 - 1e-9:
+    if n == 0 or poids_max * min(n, n_max) < 1 - 1e-9:
         return []
     if groupes is not None and plafond_groupe is not None and capacite_groupes(groupes, poids_max, plafond_groupe) < 1 - 1e-9:
         groupes = plafond_groupe = None        # trop peu de secteurs pour faire 100 % sous le plafond : plafond ignoré
@@ -328,7 +329,7 @@ def frontiere_lambdas(B: np.ndarray, D: np.ndarray, mu: np.ndarray, n_points: in
     lambdas = [0.0] + [echelle * 10 ** (-2 + 3.5 * k / (n_points - 2)) for k in range(n_points - 1)]
     pts = []
     for lam in lambdas:
-        idx, w = resoudre_epure(B, D, mu, lam, poids_max, groupes=groupes, plafond_groupe=plafond_groupe)
+        idx, w = resoudre_epure(B, D, mu, lam, poids_max, n_max=n_max, groupes=groupes, plafond_groupe=plafond_groupe)
         w = w / w.sum()
         r = float(w @ mu[idx])
         vol = float(np.sqrt(max(variance(B[idx], D[idx], w), 0)))
