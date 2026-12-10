@@ -59,6 +59,8 @@ export interface Overview {
   hy_spread_bp: number | null; hy_pct_10y: number | null; hy_min_10y: number | null; hy_med_10y: number | null; hy_max_10y: number | null;
   ig_spread_bp: number | null; ig_pct_10y: number | null; ig_min_10y: number | null; ig_med_10y: number | null; ig_max_10y: number | null;
   credit_depuis?: string | null;   // début de la fenêtre du rang et de la fourchette (FRED : ~3 ans), METHODE § 4.50
+  // METHODE § 4.69 : rang du crédit pour chaque cran du curseur (6 mois à 20 ans ; au-delà de la série High Yield, écart Baa)
+  credit_horizons?: Partial<Record<import("./credit").Cran, import("./credit").CranCredit>> | null;
   pct_above_ma50: number | null; pct_above_ma200: number | null; n_hausse_1d: number; n_baisse_1d: number;
   eurusd?: number | null;
 }
@@ -197,6 +199,14 @@ export const api = {
       const lignes = (data ?? []) as any[];
       return lignes.find((x) => x.symbol === symbol) ?? lignes[0] ?? null;
     }, null),
+
+  /** Mes verdicts sur les pages « à vérifier » (UX § 35, table verdicts_presentations ; vide sans connexion). */
+  mesVerdicts: () => cached<import("./verdicts").LigneVerdict[]>("verdicts", async () => {
+    if (!(await utilisateurCourant())) return [];
+    const { data, error } = await sb!.from("verdicts_presentations").select("symbol,titre,verdict");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as any;
+  }, []),
 
   /** Titres dont la présentation est « à vérifier » (UX § 35) : le groupe du même nom dans « Quels titres bougent ? ». */
   presentationsAVerifier: () => cached<string[]>("presentations:a_verifier", async () => {
@@ -383,6 +393,14 @@ export async function ajouterPositions(lignes: Omit<Position, "id">[]): Promise<
 
 export async function modifierPosition(id: string, champs: Partial<Omit<Position, "id">>): Promise<string | null> {
   const { error } = await sb!.from("positions").update(champs).eq("id", id);
+  return error ? error.message : null;
+}
+
+/** Verdict « juste » ou « faux » sur une page à vérifier (UX § 35) ; null efface le verdict. Renvoie le message d'erreur, sinon null. */
+export async function ecrireVerdict(symbol: string, titre: string, verdict: "juste" | "faux" | null): Promise<string | null> {
+  const { error } = verdict
+    ? await sb!.from("verdicts_presentations").upsert({ symbol, titre, verdict }, { onConflict: "user_id,symbol,titre" })
+    : await sb!.from("verdicts_presentations").delete().eq("symbol", symbol).eq("titre", titre);
   return error ? error.message : null;
 }
 

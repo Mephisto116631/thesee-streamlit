@@ -682,3 +682,8 @@ body.avec-rail .screen { padding-right: 28px; }
 .ligne-indic { margin-top: 12px; }
 .ligne-indic .hint { margin: 2px 0 0; }
 .presentation.a-verifier { border-left: 3px solid var(--border); padding-left: 10px; }
+
+/* Curseur de période du crédit (UX § 38) */
+.curseur-credit input[type="range"] { width: 100%; margin: 8px 0 2px; accent-color: var(--accent); }
+.curseur-credit .crans { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.curseur-credit .crans .on { color: var(--accent); font-weight: 700; }

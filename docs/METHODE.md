@@ -2676,6 +2676,61 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Ce qui ne change pas** : la part de la poche, le risque total constant, l'alerte au-delà de 25 % du risque.
 - **Mise en œuvre** : `mobile/src/poche.ts` (`clePoche`, `candidatsExclus`, `EtatPoche.figee`) et `mobile/src/screens/Portfolio.tsx`.
 
+### 4.69 Crédit : période de comparaison au choix (écrit le 10/12/2026, avant le code ; demande de l'utilisateur ; mesure, aucun essai)
+- **Constat** :
+  - le crédit est jugé sur la part des jours où l'écart High Yield était plus bas ou égal à celui du jour ;
+  - la période est celle que FRED sert, soit depuis juillet 2023 aux États-Unis et décembre 2023 pour la zone euro ;
+  - à 3,6 %, le crédit passe « Tendu » sur cette période, alors qu'il reste bas sur le long terme.
+- **Demande de l'utilisateur** : un curseur pour choisir la période ; le mot de l'humeur suit ce choix.
+- **Crans** : 6 mois · 1 an · **série High Yield entière** (réglage par défaut, identique à aujourd'hui) · 5 ans · 10 ans · 20 ans.
+- **Mesure inchangée** : part des jours de la période où l'écart était plus bas ou égal à celui du jour. Les bornes des zones ne changent
+  pas : 25 et 75 (`ranges.json`, `spread_pct`).
+- **Séries** :
+  - 6 mois, 1 an et série entière : High Yield (BAMLH0A0HYM2 aux États-Unis, BAMLHE00EHYIOAS pour la zone euro) ;
+  - 5, 10 et 20 ans : **écart Baa américain contre l'État à 10 ans** (FRED BAA10Y). C'est la seule série gratuite assez longue, et le
+    labo l'utilise déjà (`modele_regime.py`). Pour l'Europe, elle sert de repère mondial, comme le VIX ;
+  - l'écart Baa concerne des entreprises mieux notées que le High Yield, donc ses niveaux sont plus bas. Seul son rang dans la période
+    compte ;
+  - si la période dépasse les données, le texte donne le début réel (« depuis … »).
+- **Publication** : `market_overview.credit_horizons` (jsonb). Pour chaque cran : centile, série, début réel et niveau du jour (points
+  de base). `hy_pct_10y` reste, pour les anciennes versions de l'appli.
+- **Humeur** : le cran choisi donne la zone du crédit, donc le mot de l'humeur et sa cause. C'est un paramètre de l'utilisateur,
+  partagé par l'Accueil et l'onglet Risque.
+- **Mise en œuvre** : `fred.py` (BAA10Y depuis 2005), `publish.centiles_credit`, `publish_europe.py`, et l'appli (`CurseurCredit`).
+
+### 4.70 Essai : apports réguliers vers la cible figée ou vers une cible recalculée (protocole écrit le 10/12/2026, AVANT le code et tout résultat ; demande de l'utilisateur)
+- **Question** : quand on ajoute de l'argent entre deux révisions (par exemple 200 € tous les 2 mois), vers quelle cible faut-il le
+  répartir ?
+  - A : la cible de la dernière révision (ce que fait déjà « Sans rien vendre ») ;
+  - B : une cible recalculée avec les données du jour de l'apport (« nouvel étalonnage »).
+- **Base** : la méthode en service (§ 4.66) : « Je limite le risque » à 15 %, variante hybride, membres du S&P 500 de chaque date,
+  révision tous les 6 mois (janvier et juillet), frais réels.
+- **Apports** :
+  - 200 € au départ, puis 200 € tous les 2 mois, le premier jour de bourse de janvier, mars, mai, juillet, septembre et novembre ;
+  - en janvier et juillet, l'apport arrive avec la révision : la remise à la nouvelle cible l'utilise, pareil pour A et B ;
+  - la différence entre A et B porte donc sur les apports de mars, mai, septembre et novembre.
+- **A** : l'apport va, sans rien vendre, aux lignes de la cible de la dernière révision les plus en retard sur leur poids. C'est la
+  même règle que l'appli (`achatsArgentNeuf`).
+- **B** : l'apport va, sans rien vendre, aux lignes de la cible recalculée à la date de l'apport. C'est la dernière recommandation du
+  backtest, calculée avec les seules données disponibles à cette date. Les titres détenus hors de cette cible sont gardés, sans argent
+  neuf.
+- **Frais** : 1 € par ordre d'achat (Trade Republic), plus l'écart de 0,1 % sur les montants échangés, comme la base. Variante : 0 €
+  par ordre.
+- **Mesures**, sur 2006-2026 et sur chaque moitié (2006-2015, 2016-2026) :
+  - rendement pondéré par le temps, c'est-à-dire sans l'effet des apports ;
+  - volatilité réalisée ;
+  - perte maximale ;
+  - ratio de Sharpe ;
+  - valeur finale ;
+  - nombre d'ordres et frais payés ;
+  - nombre moyen de lignes.
+- **Règle de décision**, écrite avant tout résultat :
+  - **B est adopté** s'il n'est pas pire que A au-delà des tolérances habituelles du § 4.52 : volatilité +0,5 point, perte maximale
+    −2 points, rendement net −0,5 point ;
+  - la règle vaut avec 1 € par ordre, sur 2006-2026 **et** sur chaque moitié ;
+  - **sinon, l'appli garde A** (cible figée) pour l'apport.
+- **Mise en œuvre** : `backtest_risque.apports_reel` ; examen `examen_apports`, lancé à la main.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)

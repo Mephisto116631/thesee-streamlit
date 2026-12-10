@@ -1,3 +1,5 @@
+import { creditChoisi, useCran } from "../credit";
+import { CurseurCredit } from "./Credit";
 import { useCallback, useState } from "preact/hooks";
 import { api, sansSuffixe, type ModelRun } from "../api";
 import { BarreSeuil, textePreuve, Card, ChartBox, cssVar, Details, HelpButton, Info, Loading, OfflineNote, RangeBar, Stat, toneOf, useData, ZoneBadge } from "../components";
@@ -7,7 +9,6 @@ import { isIG } from "./Stock";
 import { mentionSurvivants, periodeTest, useFiabiliteVol, VERDICT_MOINS_BON } from "../fiabilite";
 import { lireMarche } from "../marche";
 import { zonesZScore } from "../titres";
-import { fmt } from "../ranges";
 import { desaccords, listeMethodes, tonEnsemble } from "../methodes";
 import { CLASSES_RISQUE, resumeSeuilsHorizon, resumeStopLoss, texteSeuil, texteSeuilsHorizon, texteStopLoss } from "../stops";
 import { celluleReprise, celluleReprise21, celluleRetour, etiquettePatterns, resumePatterns, textePatterns } from "../chutes";
@@ -65,6 +66,7 @@ function Credit({ go }: { go: (h: string) => void }) {
     };
   }, [sp.data, eu]);
   const depuis = o?.credit_depuis ? `depuis ${moisAn(o.credit_depuis)}` : "sur la période disponible";
+  const [cran] = useCran();     // METHODE § 4.69 : période choisie au curseur du crédit (partagée avec l'Accueil)
 
   // Z-Score d'Altman depuis les comptes SEC (METHODE § 4.52) : fragiles d'abord, par 15
   const zz = zonesZScore((snap.data ?? []).filter((s) => !s.is_etf));
@@ -83,9 +85,10 @@ function Credit({ go }: { go: (h: string) => void }) {
             {!eu && <Stat label="Investment Grade" value={pb(o.ig_spread_bp)} sub={fourchette(o.ig_min_10y, o.ig_max_10y, o.ig_med_10y, depuis)} />}
           </div>
           {/* Pas de losange : la médiane d'un rang vaut 50 par construction (UX § 21) ; la vraie médiane est sous chaque spread */}
-          <RangeBar k="spread_pct" v={o.hy_pct_10y} />
-          <p class="hint">Le spread High Yield d'aujourd'hui est plus élevé que {fmt("spread_pct", o.hy_pct_10y)} des jours {depuis}.
-            Au-dessus de 75 %, le crédit est dit tendu ; sous 25 %, serré.
+          <RangeBar k="spread_pct" v={creditChoisi(o, cran)?.pct} />
+          <CurseurCredit o={o} eu={eu} />
+          <p class="hint">Au-dessus de 75 % des jours de la période, le crédit est dit tendu ; sous 25 %, serré. Choisis la période avec le
+            curseur : le mot de l'humeur du marché la suit.
             <Info>FRED ne fournit qu'environ 3 ans de ces indices ICE BofA. La période s'allonge chaque jour (jusqu'à 10 ans). Sur une
               période courte et plutôt calme, un spread ordinaire peut paraître élevé.{eu ? " Zone euro : obligations d'entreprises notées spéculatives, en euros, par rapport aux emprunts d'État de la zone euro (ICE BofA Euro High Yield)." : ""}</Info></p>
         </Card>}

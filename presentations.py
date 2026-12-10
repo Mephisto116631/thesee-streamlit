@@ -324,11 +324,13 @@ def extraits(titres: list[str], lang: str) -> dict[str, tuple[str, str]]:
 
 
 def chercher_fr(cibles: dict[str, tuple[str, str]], stricts: set[str] | frozenset = frozenset(),
-                a_verifier: dict | None = None) -> dict[str, str]:
+                a_verifier: dict | None = None, refuses: dict[str, set[str]] | None = None) -> dict[str, str]:
     """Symbole -> titre de la page française, pour cibles = {symbole: (requête, nom)} : recherche sur Wikipédia en français, puis
     première page dont l'élément Wikidata est la même entreprise (raison_refus ; règle stricte pour les symboles de `stricts`, qui
     ont déjà leur page anglaise exacte). `a_verifier` reçoit, pour les autres symboles sans page retenue, la première page qui a un
-    mot du nom en commun (ou None) : groupe « À vérifier » (UX § 35)."""
+    mot du nom en commun (ou None) : groupe « À vérifier » (UX § 35). `refuses` : pages jugées fausses par l'utilisateur, jamais
+    retenues pour ce titre (UX § 35, verdicts)."""
+    refuses = refuses or {}
     candidats = {}
     for sym, (q, _) in sorted(cibles.items()):
         if not q:
@@ -337,7 +339,10 @@ def chercher_fr(cibles: dict[str, tuple[str, str]], stricts: set[str] | frozense
                           "prop": "pageprops", "ppprop": "wikibase_item"}).get("query", {})
         pages = sorted(rep.get("pages", []), key=lambda p: p.get("index", 99))
         candidats[sym] = [(p["title"], p["pageprops"]["wikibase_item"]) for p in pages
-                          if p.get("pageprops", {}).get("wikibase_item")]
+                          if p.get("pageprops", {}).get("wikibase_item") and p["title"] not in refuses.get(sym, set())]
+        for p in pages:
+            if p["title"] in refuses.get(sym, set()):
+                print(f"[PRÉSENTATIONS][ÉCARTÉ] {sym} « {p['title']} » : faux selon toi")
     qids = sorted({qid for liste in candidats.values() for _, qid in liste})
     claims = {}
     for lot in _paquets(qids, 50):
@@ -409,7 +414,15 @@ def completer(liens: dict[str, str]) -> dict[str, str]:
     return {**PAGES_EN_ECRITES, **liens}
 
 
-def construire() -> tuple[list[dict], dict]:
+def construire(verdicts: list[dict] | None = None) -> tuple[list[dict], dict]:
+    """`verdicts` : lignes de verdicts_presentations (UX § 35). « juste » : la page devient la présentation vérifiée du titre ;
+    « faux » : la page n'est jamais retenue pour ce titre. Les verdicts passent avant la règle automatique."""
+    verdicts = verdicts or []
+    justes = {v["symbol"]: v["titre"] for v in verdicts if v.get("verdict") == "juste" and v.get("titre")}
+    refuses: dict[str, set[str]] = {}
+    for v in verdicts:
+        if v.get("verdict") == "faux" and v.get("titre"):
+            refuses.setdefault(v["symbol"], set()).add(v["titre"])
     liens = {s: t for s, t in liens_symboles().items() if s not in ETF_FR}
     fr_de = titres_fr(list(liens.values()))
     res_fr = {t: (fin, resumer(x)) for t, (fin, x) in extraits(list(fr_de.values()), "fr").items()}
@@ -426,8 +439,14 @@ def construire() -> tuple[list[dict], dict]:
     # Second passage (UX § 35) : recherche directe en français pour les titres encore sans texte français.
     cibles = {s: (requete(t), t) for s, t in liens.items() if par.get(s, ("",))[0] != "fr"}
     cibles.update({s: (requete(n), n) for s, n in noms_eu().items() if s not in liens and s not in ETF_FR})
+    # Verdict « juste » sur un titre sans présentation française : la page validée, sans recherche
+    valides = {s: t for s, t in justes.items() if par.get(s, ("",))[0] != "fr" and t not in refuses.get(s, set())}
+    for s, t in valides.items():
+        print(f"[PRÉSENTATIONS][VERDICT] {s} « {t} » : juste selon toi")
+    cibles = {s: v for s, v in cibles.items() if s not in valides}
     a_verif = {}
-    trouves = chercher_fr(cibles, stricts={s for s, v in par.items() if v[0] == "en"}, a_verifier=a_verif)
+    trouves = chercher_fr(cibles, stricts={s for s, v in par.items() if v[0] == "en"}, a_verifier=a_verif, refuses=refuses)
+    trouves.update(valides)
     titres_rech = set(trouves.values()) | {t for t in a_verif.values() if t}
     res_rech = {t: (fin, resumer(x)) for t, (fin, x) in extraits(sorted(titres_rech), "fr").items()}
     n_rech = 0
@@ -464,9 +483,19 @@ def a_supprimer(lignes: list[dict], cles_av_existantes: list[str]) -> tuple[list
     return sorted(av), sorted(c for c in cles_av_existantes if c[len(PREFIXE_AV):] in verifies)
 
 
+def lire_verdicts() -> list[dict]:
+    """Verdicts de l'utilisateur (clé de service : la règle « propriétaire » ne s'applique pas au serveur). Vide si illisible."""
+    import db
+    try:
+        return db.get_client().table("verdicts_presentations").select("symbol,titre,verdict").execute().data or []
+    except Exception as e:
+        print(f"[PRÉSENTATIONS][AVERTISSEMENT] verdicts illisibles : {type(e).__name__} : {e}")
+        return []
+
+
 def main() -> int:
     import db
-    lignes, compte = construire()
+    lignes, compte = construire(lire_verdicts())
     if compte["fr"] + compte["en"] < MIN_TITRES:          # pages mal lues : on n'écrit rien et le workflow passe au rouge
         print(f"[PRÉSENTATIONS][ERREUR] {compte['fr'] + compte['en']} présentations Wikipédia (attendu au moins {MIN_TITRES}) : "
               f"rien n'est écrit")

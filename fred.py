@@ -12,6 +12,7 @@ SERIE_HY = "BAMLH0A0HYM2"  # ICE BofA US High Yield Index Option-Adjusted Spread
 SERIE_IG = "BAMLC0A0CM"    # ICE BofA US Corporate Index Option-Adjusted Spread (proxy IG)
 SERIE_HY_EU = "BAMLHE00EHYIOAS"  # ICE BofA Euro High Yield Index Option-Adjusted Spread (METHODE § 4.50)
 SERIE_TAUX_3M = "DGS3MO"   # Bons du Trésor US à 3 mois, marché secondaire (% par an) : taux sans risque
+SERIE_BAA = "BAA10Y"       # Moody's Baa contre l'État à 10 ans : la longue série gratuite des crans 5, 10 et 20 ans (§ 4.69)
 
 FRED_API_KEY = db._get_secret("FRED_API_KEY")
 FRED_BASE_URL = "https://api.stlouisfed.org/fred/series/observations"
@@ -44,7 +45,7 @@ def _fetch_fred_serie(serie_id: str, start_date: str = "2015-01-01") -> pd.DataF
     return df
 
 
-def sync_credit_spread(serie_id: str) -> pd.DataFrame:
+def sync_credit_spread(serie_id: str, debut: str = "2015-01-01") -> pd.DataFrame:
     """
     Synchronise une série FRED vers Supabase (table credit_spreads).
     Ne télécharge que les jours postérieurs à la dernière date en base.
@@ -58,7 +59,7 @@ def sync_credit_spread(serie_id: str) -> pd.DataFrame:
             return db.fetch_credit_spreads(serie_id)
         start = str(derniere_date_db)
     else:
-        start = "2015-01-01"
+        start = debut
 
     try:
         df_fresh = _fetch_fred_serie(serie_id, start_date=start)
@@ -82,15 +83,28 @@ def get_spreads_hy_ig() -> dict:
     Retourne {"hy": df, "ig": df, "hy_actuel": float, "ig_actuel": float}.
     """
     if not FRED_API_KEY:
-        return {"hy": pd.DataFrame(), "ig": pd.DataFrame(), "hy_actuel": None, "ig_actuel": None}
+        return {"hy": pd.DataFrame(), "ig": pd.DataFrame(), "baa": pd.DataFrame(), "hy_actuel": None, "ig_actuel": None}
 
     df_hy = sync_credit_spread(SERIE_HY)
     df_ig = sync_credit_spread(SERIE_IG)
+    df_baa = spread_baa()
 
     hy_actuel = df_hy["valeur"].iloc[-1] * 100 if not df_hy.empty else None  # FRED renvoie en %, converti en pb
     ig_actuel = df_ig["valeur"].iloc[-1] * 100 if not df_ig.empty else None
 
-    return {"hy": df_hy, "ig": df_ig, "hy_actuel": hy_actuel, "ig_actuel": ig_actuel}
+    return {"hy": df_hy, "ig": df_ig, "baa": df_baa, "hy_actuel": hy_actuel, "ig_actuel": ig_actuel}
+
+
+def spread_baa() -> pd.DataFrame:
+    """Écart Baa américain contre l'État à 10 ans, gardé depuis 2005 (METHODE § 4.69) : crans 5, 10 et 20 ans du curseur du
+    crédit. Vide sans clé FRED ou en cas d'erreur (les crans longs manquent alors, le reste est publié)."""
+    if not FRED_API_KEY:
+        return pd.DataFrame()
+    try:
+        return sync_credit_spread(SERIE_BAA, debut="2005-01-01")
+    except Exception as e:
+        print(f"[FRED][WARN] {SERIE_BAA} illisible : {e}")
+        return pd.DataFrame()
 
 
 def spread_europe() -> pd.DataFrame:

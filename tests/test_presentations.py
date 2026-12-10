@@ -94,9 +94,10 @@ def test_construire(monkeypatch):
     monkeypatch.setattr(pr, "noms_eu", lambda: {"OMV.VI": "OMV Aktiengesellschaft", "SAP.DE": "SAP SE", "KAL.HE": "Kalmar Oyj"})
     vus = {}
 
-    def faux_chercher(cibles, stricts=frozenset(), a_verifier=None):
+    def faux_chercher(cibles, stricts=frozenset(), a_verifier=None, refuses=None):
         vus.update(cibles)
         vus["stricts"] = set(stricts)
+        vus["refuses"] = refuses
         a_verifier.update({"KAL.HE": "Kalmar (commune)", "SAP.DE": None})
         return {"OMV.VI": "OMV (entreprise)", "ZZZ": "Zed (entreprise)"}
 
@@ -121,7 +122,7 @@ def test_construire(monkeypatch):
     assert par["BRK-B"]["langue"] == "en"                       # introduction française trop courte : l'anglaise la remplace
     assert par["OMV.VI"]["langue"] == "fr"                      # titre européen non lié : trouvé par la recherche directe
     # Cibles du second passage : sans texte français (ZZZ, BRK-B, SAP.DE lié sans texte), ou européen non lié (OMV.VI, KAL.HE).
-    assert set(vus) - {"stricts"} == {"ZZZ", "BRK-B", "SAP.DE", "OMV.VI", "KAL.HE"} and vus["OMV.VI"] == ("OMV", "OMV Aktiengesellschaft")
+    assert set(vus) - {"stricts", "refuses"} == {"ZZZ", "BRK-B", "SAP.DE", "OMV.VI", "KAL.HE"} and vus["OMV.VI"] == ("OMV", "OMV Aktiengesellschaft")
     assert vus["stricts"] == {"ZZZ", "BRK-B"}                  # page anglaise exacte : règle stricte
     assert par["XLK"]["source"] == "thesee" and "Tech" not in par["XLK"]["texte"] and "technologies" in par["XLK"]["texte"]
     # Sans présentation vérifiée : groupe « À vérifier », avec la page candidate ou un lien de recherche (UX § 35)
@@ -218,3 +219,43 @@ def test_chercher_fr_garde_la_premiere_page_verifiee(monkeypatch, capsys):
 def test_completer_pages_ecrites_apres_les_listes():
     c = pr.completer({"ASML": "Lien de la liste", "AAPL": "Apple Inc."})
     assert c["ASML"] == "Lien de la liste" and c["AZN"] == "AstraZeneca" and c["AAPL"] == "Apple Inc."
+
+
+def test_verdicts_de_l_utilisateur(monkeypatch):
+    """UX § 35 : « juste » donne la présentation vérifiée sans recherche ; « faux » est transmis pour écarter la page."""
+    monkeypatch.setattr(pr, "liens_symboles", lambda: {"AAPL": "Apple Inc."})
+    monkeypatch.setattr(pr, "titres_fr", lambda t: {"Apple Inc.": "Apple"})
+    monkeypatch.setattr(pr, "noms_eu", lambda: {"KAL.HE": "Kalmar Oyj", "SLR.MC": "Solaria"})
+    vus = {}
+
+    def faux_chercher(cibles, stricts=frozenset(), a_verifier=None, refuses=None):
+        vus["cibles"], vus["refuses"] = set(cibles), refuses
+        a_verifier.update({"SLR.MC": None})
+        return {}
+
+    monkeypatch.setattr(pr, "chercher_fr", faux_chercher)
+    textes = {"Apple": "Apple est une entreprise américaine qui fabrique des iPhone.",
+              "Kalmar (entreprise)": "Kalmar est une entreprise finlandaise qui fabrique des engins de manutention portuaire."}
+    monkeypatch.setattr(pr, "extraits", lambda titres, lang: {t: (t, textes[t]) for t in titres if t in textes and lang == "fr"})
+    verdicts = [{"symbol": "KAL.HE", "titre": "Kalmar (entreprise)", "verdict": "juste"},
+                {"symbol": "SLR.MC", "titre": "Solaria (groupe)", "verdict": "faux"}]
+    lignes, compte = pr.construire(verdicts)
+    par = {x["symbol"]: x for x in lignes}
+    assert par["KAL.HE"]["source"] == "wikipedia" and par["KAL.HE"]["titre"] == "Kalmar (entreprise)"
+    assert "KAL.HE" not in vus["cibles"]                        # page validée : pas de recherche
+    assert vus["refuses"] == {"SLR.MC": {"Solaria (groupe)"}}
+    assert par["a_verifier:SLR.MC"]["titre"] is None            # faux et rien d'autre : lien de recherche
+
+
+def test_chercher_fr_ecarte_les_pages_jugees_fausses(monkeypatch, capsys):
+    def faux_get(url, params=None, headers=None, timeout=None):
+        if "wikidata" in url:
+            return _Rep({"entities": {"Q11": {"claims": _cote("KALMAR")}, "Q12": {"claims": _cote("KALMAR")}}})
+        return _Rep({"query": {"pages": [{"title": "Kalmar (entreprise)", "index": 1, "pageprops": {"wikibase_item": "Q11"}},
+                                         {"title": "Kalmar Oyj", "index": 2, "pageprops": {"wikibase_item": "Q12"}}]}})
+
+    monkeypatch.setattr(pr.requests, "get", faux_get)
+    monkeypatch.setattr(pr, "PAUSE", 0)
+    r = pr.chercher_fr({"KALMAR.HE": ("Kalmar", "Kalmar Oyj")}, refuses={"KALMAR.HE": {"Kalmar (entreprise)"}})
+    assert r == {"KALMAR.HE": "Kalmar Oyj"}                     # la page jugée fausse est sautée, la suivante est prise
+    assert "« Kalmar (entreprise) » : faux selon toi" in capsys.readouterr().out

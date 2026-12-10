@@ -1089,6 +1089,142 @@ def serie_volatiles(px: pd.DataFrame, composition: pd.DataFrame | None, index: p
 LIMITES_MARGE = [0.08, 0.10, 0.12, 0.15, 0.18, 0.20, 0.22, 0.25, 0.28, 0.30, 0.35]   # grille affichée par l'appli (METHODE § 7.4)
 
 
+# ------------------------------------------------------------------------------
+# Apports réguliers (METHODE § 4.70) : vers la cible figée (A) ou vers une cible recalculée (B)
+# ------------------------------------------------------------------------------
+APPORT = 200.0                        # € au départ, puis à chaque date d'apport
+MOIS_APPORTS = (1, 3, 5, 7, 9, 11)    # premier jour de bourse de ces mois ; janvier et juillet = révision
+
+
+def achats_argent_neuf(detenu: dict, cible: dict, apport: float) -> dict:
+    """Même règle que l'appli (fiscal.ts, achatsArgentNeuf) : manques D_i = max(0, w_i (V_cible + A) − V_i) sur les titres de la
+    cible ; réduits dans la même proportion si l'apport ne suffit pas ; le reste réparti selon les poids cibles. Aucune vente ; les
+    titres détenus hors de la cible ne reçoivent rien."""
+    tot_w = sum(w for w in cible.values() if w > 0)
+    if apport <= 0 or tot_w <= 0:
+        return {}
+    w = {k: v / tot_w for k, v in cible.items() if v > 0}
+    v_cible = sum(max(0.0, detenu.get(k, 0.0)) for k in w)
+    t = v_cible + apport
+    manques = {k: max(0.0, wk * t - max(0.0, detenu.get(k, 0.0))) for k, wk in w.items()}
+    somme = sum(manques.values())
+    if somme >= apport:
+        return {k: d * apport / somme for k, d in manques.items() if d > 0} if somme > 0 else {}
+    return {k: manques[k] + (apport - somme) * wk for k, wk in w.items()}
+
+
+def apports_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: str = "hybride", base: str = "sp500",
+                 mode: str = "figee", apport: float = APPORT, mois_apports=MOIS_APPORTS, revision_mois: int = 6,
+                 frais_ordre: float = FRAIS_ORDRE, ecart: float = ECART_PRIX, seuil_ligne: float = SEUIL_LIGNE,
+                 rf_jour: pd.Series | None = None) -> dict:
+    """Rejoue, jour par jour et en euros, un portefeuille nourri par des apports réguliers (§ 4.70).
+    Révision tous les `revision_mois` mois : remise à la cible de la révision (apport du jour compris), ventes permises.
+    Apport hors révision, sans rien vendre : vers la cible de la dernière révision (mode « figee », A) ou vers la dernière
+    recommandation disponible à cette date (mode « recalculee », B). Entre deux révisions, remise à la cible de la révision
+    si une ligne dépasse `seuil_ligne` (comme l'appli), pour A comme pour B.
+    Renvoie les mesures et `_indice` : rendement pondéré par le temps (frais compris, apports exclus), base 1."""
+    g = res[(res["portefeuille"] == nom_pf) & (res["variante"] == variante) & (res["base"] == base)]
+    g = g.dropna(subset=["poids"]).sort_values("date") if "poids" in g else g.iloc[0:0]
+    if g.empty:
+        return {}
+    ret = px.pct_change().fillna(0.0)
+    recos = {pd.Timestamp(d): dict(p) for d, p in zip(g["date"], g["poids"])}
+    dates_recos = sorted(recos)
+    revisions = set(dates_revision(dates_recos, revision_mois))
+    jours = ret.index[(ret.index > dates_recos[0]) & (ret.index <= dates_recos[-1] + pd.Timedelta(days=31))]
+    vus_mois, dates_apport = set(), set()
+    for j_ in jours:                                   # premier jour de bourse de chaque mois d'apport
+        cle = (j_.year, j_.month)
+        if j_.month in mois_apports and cle not in vus_mois:
+            vus_mois.add(cle)
+            dates_apport.add(j_)
+    detenu: dict[str, float] = {}
+    cible_rev: dict = {}
+    derniere: dict = {}
+    j, verse, frais, n_ordres = 0, 0.0, 0.0, 0
+    v_apres = 0.0
+    indice, points, lignes = 1.0, [], []
+    rf_j = rf_jour.reindex(ret.index).ffill().fillna(0.0) if rf_jour is not None else None
+
+    def payer(achats: dict) -> float:
+        nonlocal frais, n_ordres
+        ordres = sum(1 for m in achats.values() if m >= 1.0)
+        cout = ordres * frais_ordre + sum(achats.values()) * ecart
+        frais += cout
+        n_ordres += ordres
+        return cout
+
+    def remettre(total: float, cible: dict) -> None:
+        nonlocal detenu, frais, n_ordres
+        avant = {k: v / total for k, v in detenu.items()} if total > 0 else {}
+        cout, ordres, _ = frais_et_ordres(avant, cible, total, frais_ordre, ecart)
+        frais += cout
+        n_ordres += ordres
+        detenu = {k: w * (total - cout) for k, w in cible.items() if w > 0}
+
+    for jour in jours:
+        # 1. Marché du jour sur les lignes détenues
+        for k in list(detenu):
+            detenu[k] *= 1 + (float(ret.at[jour, k]) if k in ret.columns else 0.0)
+        v_marche = sum(detenu.values())
+        # 2. Nouvelles recommandations publiées avant ce jour (révision ou simple recalcul)
+        revise = publie = False
+        while j < len(dates_recos) and dates_recos[j] < jour:
+            d = dates_recos[j]
+            derniere, publie = recos[d], True
+            if d in revisions:
+                cible_rev, revise = recos[d], True
+            j += 1
+        a = apport if (jour in dates_apport or (not detenu and cible_rev)) else 0.0
+        if a and not cible_rev:
+            a = 0.0                                    # pas encore de cible : on attend la première révision
+        verse += a
+        # 3. Révision (ou ligne au-delà du seuil) : remise à la cible de la révision, apport compris ; sinon apport sans vendre
+        # contrôle du seuil par ligne aux dates de recommandation, comme backtest_reel
+        trop = publie and v_marche > 0 and max(detenu.values()) / v_marche > seuil_ligne
+        if cible_rev and (revise or trop or (not detenu and a)):
+            remettre(v_marche + a, cible_rev)
+        elif a:
+            cible = cible_rev if mode == "figee" else (derniere or cible_rev)
+            achats = achats_argent_neuf(detenu, cible, a)
+            cout = payer(achats)
+            reste = a - cout
+            tot = sum(achats.values()) or 1.0
+            for k, m in achats.items():
+                detenu[k] = detenu.get(k, 0.0) + m * reste / tot
+        v_fin = sum(detenu.values())
+        # 4. Rendement pondéré par le temps : frais compris, apports exclus
+        if v_apres > 0:
+            indice *= (v_fin - a) / v_apres
+        v_apres = v_fin
+        if v_fin > 0:
+            points.append((jour, indice))
+            lignes.append(sum(1 for v in detenu.values() if v > 0.01 * v_fin))
+    idx = pd.Series(dict(points))
+    if len(idx) < 22:
+        return {}
+    rf_an = 0.0
+    if rf_j is not None:
+        rr = rf_j.reindex(idx.index).fillna(0.0)
+        rf_an = float((1 + rr).prod() ** (252 / len(rr)) - 1)
+
+    def bloc(debut=None, fin=None) -> dict:
+        m = mesures_valeurs(idx, debut, fin)
+        if not m:
+            return {}
+        r = _periode(idx, debut, fin).pct_change().dropna()
+        vol = float(r.std() * np.sqrt(252))
+        m.update({"volatilite": vol, "sharpe": (m["rendement_net"] - rf_an) / vol if vol else None})
+        return m
+
+    annees = len(idx) / 252
+    return {"mode": mode, "frais_ordre": frais_ordre, "apport": apport,
+            "total": bloc(), "moitie_1": bloc(None, "2015-12-31"), "moitie_2": bloc("2016-01-01", None),
+            "valeur_finale": float(v_apres), "verse": float(verse), "ordres_par_an": n_ordres / annees,
+            "frais_par_an": frais / annees, "frais_total": float(frais), "lignes_moyenne": float(np.mean(lignes)) if lignes else None,
+            "_indice": idx}
+
+
 def marge_walk_forward(res: pd.DataFrame, px: pd.DataFrame, limite: float, variante: str = "hybride",
                        base: str = "sp500", revision_mois: int = 6, q: float = 0.70, min_hist: int = 4) -> dict:
     """Marge de sécurité apprise sur le passé (docs/METHODE.md § 4.9, règle 3) : à chaque révision, on vise

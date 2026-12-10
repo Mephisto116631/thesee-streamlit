@@ -174,6 +174,28 @@ def _stats_spread(df: pd.DataFrame) -> dict:
     }
 
 
+# METHODE § 4.69 : crans du curseur du crédit (nom, jours, série). « serie » = toute la série High Yield gardée (10 ans au plus),
+# exactement comme hy_pct_10y ; au-delà, l'écart Baa américain (BAA10Y), seule série gratuite assez longue.
+CRANS_CREDIT = (("6m", 183, "hy"), ("1a", 365, "hy"), ("serie", 3652, "hy"), ("5a", 1826, "baa"), ("10a", 3652, "baa"),
+                ("20a", 7305, "baa"))
+
+
+def centiles_credit(hy: pd.DataFrame | None, baa: pd.DataFrame | None) -> dict:
+    """Pour chaque cran : part des jours de la période où l'écart était plus bas ou égal à celui du jour (même mesure que
+    _stats_spread), niveau du jour (points de base), début réel de la période et série."""
+    out = {}
+    for cran, jours, serie in CRANS_CREDIT:
+        df = hy if serie == "hy" else baa
+        if df is None or df.empty:
+            continue
+        s = df.set_index("date")["valeur"].astype(float).sort_index() * 100
+        s = s[s.index >= s.index.max() - pd.Timedelta(days=jours)]
+        actuel = s.iloc[-1]
+        out[cran] = {"pct": float((s <= actuel).mean() * 100), "bp": float(actuel), "depuis": str(pd.Timestamp(s.index.min()).date()),
+                     "serie": serie}
+    return out
+
+
 def taux_eurusd() -> float | None:
     """Dernier cours EUR/USD (Yahoo). Sert à convertir le plan d'achat en euros."""
     try:
@@ -257,6 +279,7 @@ def ligne_overview(macro_raw: pd.DataFrame, snapshot: pd.DataFrame, spreads: dic
         "ig_spread_bp": ig.get("bp"), "ig_pct_10y": ig.get("pct"),
         "ig_min_10y": ig.get("min"), "ig_med_10y": ig.get("med"), "ig_max_10y": ig.get("max"),
         "credit_depuis": hy.get("depuis"),
+        "credit_horizons": centiles_credit(spreads.get("hy"), spreads.get("baa")) or None,     # § 4.69
         "pct_above_ma50": float((actions["pct_vs_ma50"] > 0).mean() * 100) if not actions.empty else None,
         "pct_above_ma200": float((actions["pct_vs_ma200"] > 0).mean() * 100) if not actions.empty else None,
         "n_hausse_1d": int((actions["chg_1d"] > 0).sum()) if not actions.empty else 0,

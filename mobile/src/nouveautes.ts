@@ -13,6 +13,12 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 34, date: "2026-12-10", titre: "Ton avis sur les pages « À vérifier »",
+    texte: "Sous une présentation « À vérifier », dis si c'est la bonne entreprise ou non (connecté). L'effet est immédiat, et la mise à "
+      + "jour mensuelle s'en sert : une page juste devient la présentation, une page fausse n'est plus proposée." },
+  { n: 33, date: "2026-12-10", titre: "Crédit : choisis la période", lien: "#/",
+    texte: "Sous la ligne du crédit (Accueil et onglet Risque), un curseur de 6 mois à 20 ans : le crédit d'aujourd'hui est-il cher "
+      + "par rapport à cette période ? Le mot de l'humeur du marché suit ton choix. Par défaut, rien ne change." },
   { n: 32, date: "2026-12-10", titre: "Poche Tech : aussi le Nasdaq-100", lien: "#/portefeuille",
     texte: "La poche risquée automatique choisit maintenant parmi les actions Tech du S&P 500 et du Nasdaq-100 (ASML, ARM, Shopify…). "
       + "Ses lignes restent les mêmes jusqu'à la prochaine révision." },

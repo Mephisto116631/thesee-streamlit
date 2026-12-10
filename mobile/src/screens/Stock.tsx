@@ -87,7 +87,7 @@ export function Stock({ symbol, go }: { symbol: string; go: (h: string) => void 
           intro={<p>Chaque jauge montre la valeur du titre (trait vertical) dans sa fourchette d'interprétation, et la <b>médiane du secteur</b> (◆) pour comparer aux pairs.</p>} />
       </header>
 
-      <Presentation symbol={symbol} />
+      <Presentation symbol={symbol} nom={s.nom} />
 
       <div class="price-head">
         <span class="big">{prix(s.close)}</span>

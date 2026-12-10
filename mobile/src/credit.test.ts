@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { calculerHumeur, creditChoisi } from "./credit";
+
+const o = {
+  hy_pct_10y: 84, hy_spread_bp: 360, credit_depuis: "2023-07-24",
+  credit_horizons: {
+    "6m": { pct: 95, bp: 360, depuis: "2026-06-10", serie: "hy" as const },
+    serie: { pct: 84, bp: 360, depuis: "2023-07-24", serie: "hy" as const },
+    "20a": { pct: 18, bp: 172, depuis: "2006-12-11", serie: "baa" as const },
+  },
+};
+
+describe("crédit : période au choix (§ 4.69)", () => {
+  it("prend le cran demandé, sinon l'ancien rang en repli", () => {
+    expect(creditChoisi(o, "20a")).toMatchObject({ pct: 18, serie: "baa", repli: false });
+    expect(creditChoisi(o, "serie")).toMatchObject({ pct: 84, repli: false });
+    expect(creditChoisi({ ...o, credit_horizons: null }, "20a")).toMatchObject({ pct: 84, cran: "serie", repli: true });
+    expect(creditChoisi({ hy_pct_10y: null, hy_spread_bp: null }, "serie")).toBeNull();
+  });
+  it("l'humeur suit le cran : Tendu sur la série High Yield, Normal sur 20 ans (VIX 21,5, tendance 56 %)", () => {
+    expect(calculerHumeur(21.5, creditChoisi(o, "serie")!.pct, 56)).toMatchObject({ zc: 2, tension: 4, mot: "Tendu" });
+    expect(calculerHumeur(21.5, creditChoisi(o, "20a")!.pct, 56)).toMatchObject({ zc: 0, tension: 2, mot: "Normal" });
+    expect(calculerHumeur(null, null, null)).toMatchObject({ tension: 3, mot: "Normal" });
+  });
+});

@@ -563,3 +563,24 @@ create table if not exists presentations (
 alter table presentations enable row level security;
 drop policy if exists "lecture publique" on presentations;
 create policy "lecture publique" on presentations for select to anon, authenticated using (true);
+
+-- V24 — (1) Verdicts de l'utilisateur sur les présentations « à vérifier » (docs/UX_2026-12.md § 35) : « juste » ou « faux » pour
+-- une page ; le workflow « Présentations » s'en sert (juste : présentation vérifiée ; faux : page écartée). Chacun ne voit que les
+-- siens. (2) Périodes du crédit (docs/METHODE.md § 4.69) : centile de l'écart de crédit pour chaque cran du curseur.
+create table if not exists verdicts_presentations (
+    id          uuid primary key default gen_random_uuid(),
+    user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+    symbol      text not null,
+    titre       text not null,                -- page jugée (titre Wikipédia)
+    verdict     text not null check (verdict in ('juste', 'faux')),
+    cree_le     timestamptz not null default now(),
+    unique (user_id, symbol, titre)
+);
+alter table verdicts_presentations enable row level security;
+do $$ begin
+    if not exists (select 1 from pg_policies where schemaname='public' and tablename='verdicts_presentations' and policyname='verdicts du proprietaire') then
+        create policy "verdicts du proprietaire" on verdicts_presentations for all to authenticated
+            using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+    end if;
+end $$;
+alter table market_overview add column if not exists credit_horizons jsonb;

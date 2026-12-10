@@ -1,9 +1,11 @@
+import { calculerHumeur, creditChoisi, useCran } from "../credit";
+import { CurseurCredit } from "./Credit";
 import { useEffect, useState } from "preact/hooks";
 import { etatDonnees } from "../sync";
 import { api, lirePositions, type Position, surChangementSession, utilisateurCourant } from "../api";
-import { Card, ChoixMarche, Details, Info, Loading, OfflineNote, RangeBar, ReglagesButton, Stat, toneOf, useData, Verifier, ZoneBadge } from "../components";
-import { dateFr, ilYA, moisAn, num, pb, pct, ratioPct } from "../format";
-import { zoneIndex, zoneOf } from "../ranges";
+import { Card, ChoixMarche, Details, Info, Loading, OfflineNote, RangeBar, ReglagesButton, Stat, toneOf, useData, Verifier } from "../components";
+import { dateFr, ilYA, num, pct, ratioPct } from "../format";
+import { zoneOf } from "../ranges";
 import { useParametres } from "../settings";
 import { BadgeTeste, usePortefeuilleCible } from "./Portfolio";
 import { libelleSource } from "../fiabilite";
@@ -182,9 +184,10 @@ function Conseil({ go }: { go: (h: string) => void }) {
 
 /** Humeur du marché en une phrase : volatilité attendue, crédit, largeur de la tendance (UX §§ 34 et 36). */
 function Humeur({ o, go }: { o: any; go: (h: string) => void }) {
-  const zv = zoneIndex("vix", o.vix), zc = zoneIndex("spread_pct", o.hy_pct_10y);
-  const zt: 0 | 1 | 2 | null = o.pct_above_ma200 == null ? null : o.pct_above_ma200 < 40 ? 2 : o.pct_above_ma200 > 60 ? 0 : 1;
-  const tension = (zv ?? 1) + (zc ?? 1) + (zt ?? 1);
+  // Le crédit est jugé sur la période choisie au curseur (METHODE § 4.69) ; par défaut toute la série High Yield
+  const [cran] = useCran();
+  const mc = creditChoisi(o, cran);
+  const { zv, zc, zt, tension } = calculerHumeur(o.vix, mc?.pct, o.pct_above_ma200);
   const [mot, couleur, conseil] = tension <= 1 ? ["Calme", "var(--up)", "Aucune action particulière."]
     : tension <= 3 ? ["Normal", "var(--accent)", "Rien d'inhabituel : aucune action particulière."]
       : ["Tendu", "var(--down)", "Ne vends pas dans la panique : les baisses font partie du parcours."];
@@ -203,7 +206,6 @@ function Humeur({ o, go }: { o: any; go: (h: string) => void }) {
   ].filter(Boolean);
   const phrase = `${etats.join(", ").replace(/^./, (c) => c.toUpperCase())}. ${conseil}`;
   const eu = infoMarche().code === "eu";
-  const depuis = o.credit_depuis ? `depuis ${moisAn(o.credit_depuis)}` : "sur la période disponible";
   return (
     <Card title="Humeur du marché">
       <div class="humeur"><span class="pastille" style={{ background: couleur }} />
@@ -211,13 +213,7 @@ function Humeur({ o, go }: { o: any; go: (h: string) => void }) {
           {o.vix != null && <span class="muted"> · {infoMarche().vix} {num(o.vix, 1)}{zVix ? ` (${zVix.nom.toLowerCase()})` : ""}</span>}</span></div>
       <p class="hint">{phrase}</p>
       <RangeBar k="vix" v={o.vix} />
-      {o.hy_spread_bp != null && (
-        <div class="ligne-indic">
-          <div class="rb-head"><span class="rb-label">{eu ? "Crédit High Yield (zone euro)" : "Crédit High Yield"}</span>
-            <span class="rb-value">{pb(o.hy_spread_bp)} <ZoneBadge k="spread_pct" v={o.hy_pct_10y} /></span></div>
-          {o.hy_pct_10y != null && <p class="hint">Plus cher qu'à {num(o.hy_pct_10y, 0)} % des jours {depuis}.</p>}
-        </div>
-      )}
+      <CurseurCredit o={o} eu={eu} />
       {zt != null && (
         <div class="ligne-indic">
           <div class="rb-head"><span class="rb-label">Titres en tendance haussière</span>
