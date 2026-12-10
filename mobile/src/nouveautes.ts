@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 38, date: "2026-12-10", titre: "Le choix du risque est revenu en haut", lien: "#/portefeuille",
+    texte: "Dans Portefeuille, sous la jauge du risque : « Historique 3 ans » ou « Prévision 6 mois », pour voir tout de suite ce que "
+      + "ça change sur les actions et les montants. Le ⓘ explique les deux en clair." },
   { n: 37, date: "2026-12-10", titre: "Europe : la nervosité du marché européen", marche: "eu", lien: "#/",
     texte: "Sur l'onglet Europe, l'humeur du marché juge la nervosité avec une mesure européenne (le VSTOXX, sinon la volatilité "
       + "réelle de l'Euro Stoxx 50 sur le dernier mois), comparée aux jours depuis 2007. Le VIX américain reste dans le détail." },

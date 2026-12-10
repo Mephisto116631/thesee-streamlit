@@ -191,8 +191,7 @@ export function Settings() {
       </Card>
 
       <Card title="Comment je mesure le risque ?" repliable ouvert={false}>
-        <ChoixSourceVol volIA={p.sourceVol === "ia" && Boolean(u?.vol_ia?.length)} dispo={Boolean(u?.vol_ia?.length)} fiab={fiab}
-          libelleIA="Prévue par l'IA" />
+        <ChoixSourceVol volIA={p.sourceVol === "ia" && Boolean(u?.vol_ia?.length)} dispo={Boolean(u?.vol_ia?.length)} fiab={fiab} />
         <p class="hint">L'IA de risque prévoit la volatilité des 6 prochains mois de chaque titre (corrélations : 3 ans d'historique).
           Elle n'est proposée que si son dernier test est probant ; elle est re-testée chaque mois et suivie en conditions réelles.</p>
         {fiab.probant && infoMarche().code === "us" && bt.data?.diagnostics?.variantes && (
