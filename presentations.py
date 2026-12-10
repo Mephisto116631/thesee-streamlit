@@ -193,13 +193,24 @@ def tickers_wikidata(claims: dict) -> set[str]:
     return {re.sub(r"[^A-Z0-9]", "", v.split(":")[-1].upper()) for v in vus if isinstance(v, str)} - {""}
 
 
-# Propriétés Wikidata propres à une entreprise : secteur, forme juridique, ISIN, cotation, effectif, chiffre d'affaires (UX § 35).
-PROPS_ENTREPRISE = ("P452", "P1454", "P946", "P414", "P1128", "P2139")
+# Signes d'une entreprise dans Wikidata : secteur d'activité, ISIN, cotation (UX § 35, resserrement). Pas la forme juridique ni
+# l'effectif : une commune peut en avoir (« Kalmar (commune) »). Une population (P1082) désigne un lieu : toujours écarté.
+PROPS_ENTREPRISE = ("P452", "P946", "P414")
 HUMAIN = "Q5"
+_PRECISIONS_ENTREPRISE = {"entreprise", "societe", "groupe", "banque", "company"}
 
 
 def _est_humain(claims: dict) -> bool:
     return any(c.get("mainsnak", {}).get("datavalue", {}).get("value", {}).get("id") == HUMAIN for c in claims.get("P31", []))
+
+
+def _precision_ok(titre: str) -> bool:
+    """Précision entre parenthèses du titre : absente, ou désignant une entreprise (« (entreprise) », « (company) »…)."""
+    m = re.search(r"\(([^()]*)\)\s*$", titre)
+    if not m:
+        return True
+    p = unicodedata.normalize("NFKD", m.group(1)).encode("ascii", "ignore").decode().lower().strip()
+    return p in _PRECISIONS_ENTREPRISE
 
 
 def raison_refus(claims: dict, symbole: str, nom: str, titre: str) -> str | None:
@@ -210,8 +221,10 @@ def raison_refus(claims: dict, symbole: str, nom: str, titre: str) -> str | None
     tickers = tickers_wikidata(claims)
     if tickers:
         return None if racine(symbole) in tickers else f"symboles Wikidata {sorted(tickers)[:4]} ≠ {racine(symbole)}"
-    if _est_humain(claims) or not any(claims.get(p) for p in PROPS_ENTREPRISE):
+    if _est_humain(claims) or claims.get("P1082") or not any(claims.get(p) for p in PROPS_ENTREPRISE):
         return "pas une entreprise dans Wikidata"
+    if not _precision_ok(titre):
+        return "précision du titre qui ne désigne pas une entreprise"
     if _normaliser(requete(nom)) and _normaliser(requete(titre)) == _normaliser(requete(nom)):
         return None
     return "entreprise sans symbole, titre différent du nom"
@@ -314,9 +327,12 @@ def chercher_fr(cibles: dict[str, tuple[str, str]]) -> dict[str, str]:
     for sym, liste in candidats.items():
         refus = []
         for titre, qid in liste:
-            r = raison_refus(claims.get(qid, {}), sym, cibles[sym][1], titre)
+            c = claims.get(qid, {})
+            r = raison_refus(c, sym, cibles[sym][1], titre)
             if r is None:
                 out[sym] = titre
+                pourquoi = "même symbole" if tickers_wikidata(c) else "entreprise, titre = nom"
+                print(f"[PRÉSENTATIONS][RETENU] {sym} « {cibles[sym][0]} » -> « {titre} » ({qid}, {pourquoi})")
                 break
             refus.append(f"« {titre} » ({r})")
         else:                                            # diagnostic : ce qui a été trouvé et pourquoi rien n'est retenu

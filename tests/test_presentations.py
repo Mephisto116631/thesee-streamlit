@@ -158,6 +158,13 @@ def test_meme_entreprise():
     assert not pr.meme_entreprise(banque, "RBI.VI", "Raiffeisen Bank International AG", "Raiffeisen Bank")
     ville = {"P31": [{"mainsnak": {"datavalue": {"value": {"id": "Q515"}}}}], "P1082": [{}]}
     assert pr.raison_refus(ville, "LNZ.VI", "Lenzing AG", "Lenzing") == "pas une entreprise dans Wikidata"
+    # L'erreur du 10/12/2026 : une commune avec forme juridique, effectif… et même un secteur : écartée par sa population et son titre.
+    commune = {"P1454": [{}], "P1128": [{}], "P452": [{}], "P1082": [{}]}
+    assert pr.raison_refus(commune, "KALMAR.HE", "Kalmar Oyj", "Kalmar (commune)") == "pas une entreprise dans Wikidata"
+    assert pr.raison_refus({"P1454": [{}], "P1128": [{}]}, "KALMAR.HE", "Kalmar Oyj", "Kalmar") == "pas une entreprise dans Wikidata"
+    assert pr.raison_refus(banque, "KALMAR.HE", "Kalmar Oyj", "Kalmar (commune)") == "précision du titre qui ne désigne pas une entreprise"
+    assert pr.meme_entreprise(banque, "KALMAR.HE", "Kalmar Oyj", "Kalmar (entreprise)")
+    assert pr.meme_entreprise(banque, "XYZ.PA", "Société X", "Société X (société)")
     personne = {"P31": [{"mainsnak": {"datavalue": {"value": {"id": "Q5"}}}}], "P452": [{}]}
     assert pr.raison_refus(personne, "BC.MI", "Brunello Cucinelli S.p.A.", "Brunello Cucinelli") == "pas une entreprise dans Wikidata"
     assert pr.meme_entreprise(_cote(direct="UPR"), "UPR.IR", "Uniphar plc", "Uniphar")
@@ -182,8 +189,9 @@ def test_chercher_fr_garde_la_premiere_page_verifiee(monkeypatch, capsys):
     r = pr.chercher_fr({"KALMAR.HE": ("Kalmar", "Kalmar Oyj"), "OMV.VI": ("OMV", "OMV Aktiengesellschaft"), "VIDE": ("", "")})
     assert r == {"KALMAR.HE": "Kalmar (entreprise)"}           # la ville (non cotée) et l'autre symbole sont écartés
     sortie = capsys.readouterr().out
+    assert "[PRÉSENTATIONS][RETENU] KALMAR.HE « Kalmar » -> « Kalmar (entreprise) » (Q11, même symbole)" in sortie
     assert "[PRÉSENTATIONS][ÉCARTÉ] OMV.VI « OMV » : « Autre » (symboles Wikidata ['XYZ'] ≠ OMV)" in sortie
-    assert "KALMAR.HE" not in sortie
+    assert "[PRÉSENTATIONS][ÉCARTÉ] KALMAR.HE" not in sortie
 
 
 def test_completer_pages_ecrites_apres_les_listes():
