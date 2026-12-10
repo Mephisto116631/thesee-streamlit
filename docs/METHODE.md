@@ -4243,3 +4243,24 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
      moyenne et la volatilité réalisée est restée sous celle de la base (−0,5 point).
   4. **Le risque constant a tenu** : dans les trois cas, la volatilité réalisée de C est inférieure ou égale à celle de A.
 - **Ce qui change** : rien. La poche risquée et le risque constant (§ 4.65) restent tels quels dans l'appli.
+
+## 50. Résultat : apports vers la cible figée ou vers une cible recalculée (§ 4.70 ; lot du 10/12/2026, run n° 48577132758)
+
+| 200 € tous les 2 mois, 2006-2026 | Rendement (pondéré par le temps) | Volatilité réalisée | Perte maximale | Sharpe | Valeur finale (24 800 € versés) | Ordres par an | Frais (20 ans) |
+|---|---|---|---|---|---|---|---|
+| A : cible de la révision, 1 €/ordre | 12,6 %/an | 28,2 % | −44,6 % | 0,39 | 111 267 € | 71 | 3 218 € |
+| B : cible recalculée, 1 €/ordre | 11,8 %/an | 26,6 % | −43,8 % | 0,38 | 106 420 € | 77 | 3 242 € |
+| A sans frais d'ordre | 13,8 %/an | 28,0 % | −43,3 % | 0,43 | 118 072 € | | |
+| B sans frais d'ordre | 13,3 %/an | 26,6 % | −42,1 % | 0,44 | 114 175 € | | |
+
+- **Par moitié**, avec 1 € par ordre, B fait **−1,6 point par an** sur 2006-2015 (13,6 % contre 15,2 %) et **autant** que A sur
+  2016-2026 (10,3 %).
+- **Règle de décision** (§ 4.70) : la règle du rendement échoue sur 2006-2026 (−0,8 point, tolérance −0,5) et sur 2006-2015. La
+  volatilité et la perte maximale passent : B est même un peu moins volatil (−1,6 point) et perd un peu moins (+0,7 point).
+- **Décision : la cible figée est gardée pour les apports.** La carte « J'ajoute de l'argent » le lit dans ce résultat et l'écrit :
+  « Cible de la révision… (essai du labo : la cible recalculée n'a pas fait mieux) ». Rien à changer dans l'appli.
+- **Constat sur les frais** : avec 1 € par ordre, environ 71 ordres par an coûtent 3 200 € en 20 ans, soit 13 % des sommes versées.
+  Chaque apport de 200 € est réparti sur une dizaine de lignes. Répartir chaque apport sur moins de lignes réduirait ces frais. C'est
+  une piste d'essai, non testée ici.
+- **Rappel** : la volatilité réalisée de la méthode dépasse sa limite de 15 % sur 2006-2026 (26,7 % pour la base seule, § 49). Elle
+  est la même pour A et B, et ne change donc pas la comparaison.
