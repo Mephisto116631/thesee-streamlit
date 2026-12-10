@@ -681,3 +681,4 @@ body.avec-rail .screen { padding-right: 28px; }
 /* Humeur du marché : lignes du crédit et de la tendance sous la jauge du VIX (UX § 36) */
 .ligne-indic { margin-top: 12px; }
 .ligne-indic .hint { margin: 2px 0 0; }
+.presentation.a-verifier { border-left: 3px solid var(--border); padding-left: 10px; }

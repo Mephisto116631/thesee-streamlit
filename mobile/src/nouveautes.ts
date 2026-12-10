@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 31, date: "2026-12-10", titre: "Présentations « À vérifier »",
+    texte: "Quand l'appli n'a pas pu prouver qu'une page Wikipédia est bien la bonne entreprise, elle la montre quand même avec la "
+      + "pastille « À vérifier » (ou un lien pour chercher). Dans « Quels titres bougent ? », le bouton « À vérifier » les regroupe." },
   { n: 30, date: "2026-12-10", titre: "Humeur du marché : la cause à côté du mot", lien: "#/",
     texte: "Sur l'Accueil, à côté de « Tendu » ou « Normal », ce qui fait pencher l'humeur : le VIX, le crédit ou la tendance. "
       + "Le VIX garde sa jauge, et le crédit et la tendance ont maintenant leur ligne, avec leur chiffre." },

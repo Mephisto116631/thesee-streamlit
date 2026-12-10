@@ -25,6 +25,9 @@ export function Market({ go }: { go: (h: string) => void }) {
   const [indice, setIndice] = useState("Tous");
   const [tri, setTri] = useState<Tri>("chg_1d");
   const [favOnly, setFavOnly] = useState(false);
+  // Groupe « À vérifier » (UX § 35) : titres sans présentation vérifiée
+  const aVerifier = useData(api.presentationsAVerifier);
+  const [avOnly, setAvOnly] = useState(false);
   const favoris = getFavoris();
   const fiab = useFiabiliteVol();
   const tris = TRIS.filter((t) => fiab.probant || !TRIS_IA.includes(t.k));
@@ -44,15 +47,17 @@ export function Market({ go }: { go: (h: string) => void }) {
       (!qq || r.symbol.includes(qq) || (r.nom ?? "").toUpperCase().includes(qq)) &&
       (secteur === "Tous" || r.secteur === secteur) &&
       (indice === "Tous" || indicesDe(r.indice).includes(indice)) &&
-      (!favOnly || favoris.includes(r.symbol)));
+      (!favOnly || favoris.includes(r.symbol)) &&
+      (!avOnly || (aVerifier.data ?? []).includes(r.symbol)));
     const val = (r: Snapshot) => (triEff === "vol_ia_calme" ? -(r.vol_ia ?? Infinity)
       : triEff === "per" ? -(per(r) ?? Infinity) : ((r as any)[triEff] as number | null) ?? -Infinity);
     out = [...out].sort((a, b) => triEff === "symbol" ? a.symbol.localeCompare(b.symbol) : val(b) - val(a));
     // PER : les entreprises en perte ou sans comptes SEC (banques, ETF…) sont retirées du classement
     if (triEff === "per") out = out.filter((r) => per(r) != null);
     return out;
-  }, [rows, q, secteur, indice, triEff, favOnly]);
+  }, [rows, q, secteur, indice, triEff, favOnly, avOnly, aVerifier.data]);
 
+  const nAv = rows.filter((r) => (aVerifier.data ?? []).includes(r.symbol)).length;
   const [limit, setLimit] = useState(60);
 
   return (
@@ -83,9 +88,12 @@ export function Market({ go }: { go: (h: string) => void }) {
         </div>
         <div class="chips" role="group" aria-label="Trier par">
           <button class={`chip ${favOnly ? "on" : ""}`} onClick={() => setFavOnly(!favOnly)}>★ Favoris</button>
+          {nAv > 0 && <button class={`chip ${avOnly ? "on" : ""}`} onClick={() => setAvOnly(!avOnly)}>À vérifier ({nAv})</button>}
           {tris.map((t) => <button class={`chip ${triEff === t.k ? "on" : ""}`} onClick={() => setTri(t.k)}>{t.label}</button>)}
         </div>
         {fiab.probant && TRIS_IA.includes(triEff) && <p class="hint">Volatilité prévue sur 6 mois <BadgeTeste /></p>}
+        {avOnly && <p class="hint">Titres sans présentation vérifiée : la fiche montre la page trouvée par la recherche (peut-être un
+          homonyme) ou un lien pour chercher sur Wikipédia. À vérifier toi-même.</p>}
         {triEff === "per" && <p class="hint">Comptes officiels (SEC). Les entreprises en perte ou sans comptes SEC sont retirées.
           Un PER bas n'est pas un signal d'achat : il n'a pas prédit la performance au laboratoire.</p>}
       </div>

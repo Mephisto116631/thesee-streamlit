@@ -27,6 +27,9 @@ FICHIER_EU = Path(__file__).resolve().parent / "data" / "zone_euro.csv"
 MAX_CAR = 420
 MIN_CAR = 40
 MIN_TITRES = 300                                          # en dessous, la lecture des listes a échoué : rien n'est écrit
+# Groupe « À vérifier » (UX § 35) : clé préfixée, pour qu'une ancienne version de l'appli (qui lit la clé = symbole et ne connaît
+# pas cette source) ne montre jamais une page non vérifiée comme une présentation.
+PREFIXE_AV = "a_verifier:"
 PAUSE = 0.2
 
 _SECTEUR_SPDR = "ETF SPDR qui réplique les entreprises du secteur {} du S&P 500."
@@ -193,21 +196,55 @@ def tickers_wikidata(claims: dict) -> set[str]:
     return {re.sub(r"[^A-Z0-9]", "", v.split(":")[-1].upper()) for v in vus if isinstance(v, str)} - {""}
 
 
-def raison_refus(claims: dict, symbole: str, nom: str, titre: str) -> str | None:
-    """Pourquoi une page trouvée par la recherche n'est pas retenue (None : retenue). Retenue si l'élément Wikidata est coté (P414)
-    avec le même symbole (P249) ; si Wikidata ne donne aucun symbole, si le titre de la page est exactement le nom de l'entreprise."""
-    if not claims.get("P414"):
-        return "non coté dans Wikidata"
+# Signes d'une entreprise dans Wikidata : secteur d'activité, ISIN, cotation (UX § 35, resserrement). Pas la forme juridique ni
+# l'effectif : une commune peut en avoir (« Kalmar (commune) »). Une population (P1082) désigne un lieu : toujours écarté.
+PROPS_ENTREPRISE = ("P452", "P946", "P414")
+HUMAIN = "Q5"
+_PRECISIONS_ENTREPRISE = {"entreprise", "societe", "groupe", "banque", "company"}
+
+
+def _est_humain(claims: dict) -> bool:
+    return any(c.get("mainsnak", {}).get("datavalue", {}).get("value", {}).get("id") == HUMAIN for c in claims.get("P31", []))
+
+
+def _precision_ok(titre: str) -> bool:
+    """Précision entre parenthèses du titre : absente, ou désignant une entreprise (« (entreprise) », « (company) »…)."""
+    m = re.search(r"\(([^()]*)\)\s*$", titre)
+    if not m:
+        return True
+    p = unicodedata.normalize("NFKD", m.group(1)).encode("ascii", "ignore").decode().lower().strip()
+    return p in _PRECISIONS_ENTREPRISE
+
+
+def _mot_commun(a: str, b: str) -> bool:
+    mots = lambda x: {m for m in _normaliser(requete(x)).split() if len(m) >= 3}   # noqa: E731
+    return bool(mots(a) & mots(b))
+
+
+def raison_refus(claims: dict, symbole: str, nom: str, titre: str, strict: bool = False) -> str | None:
+    """Pourquoi une page trouvée par la recherche n'est pas retenue (None : retenue), UX § 35.
+    1. Wikidata donne des symboles boursiers : retenue si le nôtre en fait partie.
+    2. Sinon : retenue si l'élément est une entreprise (PROPS_ENTREPRISE, jamais une personne ni un lieu) et si le titre de la page
+       est exactement le nom de l'entreprise (sans forme juridique ni parenthèses).
+    strict (le titre a déjà sa page anglaise exacte) : même symbole ET un mot du nom en commun, sinon on garde l'anglais."""
     tickers = tickers_wikidata(claims)
+    if strict:
+        if racine(symbole) not in tickers:
+            return "page anglaise exacte déjà là : même symbole exigé"
+        return None if _mot_commun(titre, nom) else "page anglaise exacte déjà là : aucun mot du nom dans le titre"
     if tickers:
         return None if racine(symbole) in tickers else f"symboles Wikidata {sorted(tickers)[:4]} ≠ {racine(symbole)}"
+    if _est_humain(claims) or claims.get("P1082") or not any(claims.get(p) for p in PROPS_ENTREPRISE):
+        return "pas une entreprise dans Wikidata"
+    if not _precision_ok(titre):
+        return "précision du titre qui ne désigne pas une entreprise"
     if _normaliser(requete(nom)) and _normaliser(requete(titre)) == _normaliser(requete(nom)):
         return None
-    return "coté sans symbole, titre différent du nom"
+    return "entreprise sans symbole, titre différent du nom"
 
 
-def meme_entreprise(claims: dict, symbole: str, nom: str, titre: str) -> bool:
-    return raison_refus(claims, symbole, nom, titre) is None
+def meme_entreprise(claims: dict, symbole: str, nom: str, titre: str, strict: bool = False) -> bool:
+    return raison_refus(claims, symbole, nom, titre, strict) is None
 
 
 def _resoudre(q: dict, titre: str) -> str:
@@ -219,6 +256,10 @@ def _resoudre(q: dict, titre: str) -> str:
 
 def url_page(lang: str, titre: str) -> str:
     return f"https://{lang}.wikipedia.org/wiki/{quote(titre.replace(' ', '_'))}"
+
+
+def url_recherche(q: str) -> str:
+    return f"https://fr.wikipedia.org/w/index.php?search={quote(q)}"
 
 
 # ------------------------------------------------------------------------------
@@ -282,9 +323,12 @@ def extraits(titres: list[str], lang: str) -> dict[str, tuple[str, str]]:
     return out
 
 
-def chercher_fr(cibles: dict[str, tuple[str, str]]) -> dict[str, str]:
+def chercher_fr(cibles: dict[str, tuple[str, str]], stricts: set[str] | frozenset = frozenset(),
+                a_verifier: dict | None = None) -> dict[str, str]:
     """Symbole -> titre de la page française, pour cibles = {symbole: (requête, nom)} : recherche sur Wikipédia en français, puis
-    première page dont l'élément Wikidata est la même entreprise cotée (meme_entreprise)."""
+    première page dont l'élément Wikidata est la même entreprise (raison_refus ; règle stricte pour les symboles de `stricts`, qui
+    ont déjà leur page anglaise exacte). `a_verifier` reçoit, pour les autres symboles sans page retenue, la première page qui a un
+    mot du nom en commun (ou None) : groupe « À vérifier » (UX § 35)."""
     candidats = {}
     for sym, (q, _) in sorted(cibles.items()):
         if not q:
@@ -303,13 +347,18 @@ def chercher_fr(cibles: dict[str, tuple[str, str]]) -> dict[str, str]:
     for sym, liste in candidats.items():
         refus = []
         for titre, qid in liste:
-            r = raison_refus(claims.get(qid, {}), sym, cibles[sym][1], titre)
+            c = claims.get(qid, {})
+            r = raison_refus(c, sym, cibles[sym][1], titre, strict=sym in stricts)
             if r is None:
                 out[sym] = titre
+                pourquoi = "même symbole" if tickers_wikidata(c) else "entreprise, titre = nom"
+                print(f"[PRÉSENTATIONS][RETENU] {sym} « {cibles[sym][0]} » -> « {titre} » ({qid}, {pourquoi})")
                 break
             refus.append(f"« {titre} » ({r})")
         else:                                            # diagnostic : ce qui a été trouvé et pourquoi rien n'est retenu
             print(f"[PRÉSENTATIONS][ÉCARTÉ] {sym} « {cibles[sym][0]} » : " + ("; ".join(refus[:3]) or "aucun résultat"))
+            if a_verifier is not None and sym not in stricts:
+                a_verifier[sym] = next((t for t, _ in liste if _mot_commun(t, cibles[sym][1])), None)
     return out
 
 
@@ -377,8 +426,10 @@ def construire() -> tuple[list[dict], dict]:
     # Second passage (UX § 35) : recherche directe en français pour les titres encore sans texte français.
     cibles = {s: (requete(t), t) for s, t in liens.items() if par.get(s, ("",))[0] != "fr"}
     cibles.update({s: (requete(n), n) for s, n in noms_eu().items() if s not in liens and s not in ETF_FR})
-    trouves = chercher_fr(cibles)
-    res_rech = {t: (fin, resumer(x)) for t, (fin, x) in extraits(sorted(set(trouves.values())), "fr").items()}
+    a_verif = {}
+    trouves = chercher_fr(cibles, stricts={s for s, v in par.items() if v[0] == "en"}, a_verifier=a_verif)
+    titres_rech = set(trouves.values()) | {t for t in a_verif.values() if t}
+    res_rech = {t: (fin, resumer(x)) for t, (fin, x) in extraits(sorted(titres_rech), "fr").items()}
     n_rech = 0
     for sym, t in trouves.items():
         if t in res_rech and len(res_rech[t][1]) >= MIN_CAR:
@@ -387,10 +438,30 @@ def construire() -> tuple[list[dict], dict]:
     lignes = [{"symbol": s, "texte": t, "langue": "fr", "source": "thesee", "titre": None, "url": None} for s, t in ETF_FR.items()]
     lignes += [{"symbol": s, "texte": r, "langue": lang, "source": "wikipedia", "titre": titre, "url": url_page(lang, titre)}
                for s, (lang, titre, r) in sorted(par.items())]
+    # Groupe « À vérifier » (UX § 35) : titres sans aucune présentation vérifiée ; la page candidate, ou un lien de recherche.
+    n_av = 0
+    for sym in sorted(set(cibles) - set(par)):
+        t = a_verif.get(sym)
+        if t in res_rech and len(res_rech[t][1]) >= MIN_CAR:
+            titre, r = res_rech[t]
+            lignes.append({"symbol": PREFIXE_AV + sym, "texte": r, "langue": "fr", "source": "a_verifier", "titre": titre,
+                           "url": url_page("fr", titre)})
+        else:
+            lignes.append({"symbol": PREFIXE_AV + sym, "texte": "Aucune page Wikipédia trouvée automatiquement.", "langue": "fr",
+                           "source": "a_verifier", "titre": None, "url": url_recherche(cibles[sym][0] or sym)})
+        n_av += 1
     langues = [v[0] for v in par.values()]
     compte = {"fr": langues.count("fr"), "en": langues.count("en"), "sans": len((set(liens) | set(cibles)) - set(par)),
-              "etf": len(ETF_FR), "recherche": n_rech}
+              "etf": len(ETF_FR), "recherche": n_rech, "a_verifier": n_av}
     return lignes, compte
+
+
+def a_supprimer(lignes: list[dict], cles_av_existantes: list[str]) -> tuple[list[str], list[str]]:
+    """Après l'écriture : (présentations vérifiées d'un titre désormais « à vérifier », lignes « à vérifier » d'un titre désormais
+    vérifié). Une seule ligne vaut pour un titre : la vérifiée, sinon celle à vérifier."""
+    av = {x["symbol"][len(PREFIXE_AV):] for x in lignes if x["source"] == "a_verifier"}
+    verifies = {x["symbol"] for x in lignes if x["source"] != "a_verifier"}
+    return sorted(av), sorted(c for c in cles_av_existantes if c[len(PREFIXE_AV):] in verifies)
 
 
 def main() -> int:
@@ -403,9 +474,13 @@ def main() -> int:
     for x in lignes:
         x["maj"] = pd.Timestamp.now("UTC").isoformat()
     db.upsert_rows("presentations", lignes, on_conflict="symbol")
+    existantes = [x["symbol"] for x in db.get_client().table("presentations").select("symbol").eq("source", "a_verifier").execute().data]
+    vieilles_verifiees, vieilles_av = a_supprimer(lignes, existantes)
+    db.delete_in("presentations", "symbol", vieilles_verifiees)
+    db.delete_in("presentations", "symbol", vieilles_av)
     print(f"[PRÉSENTATIONS] {len(lignes)} présentations écrites : {compte['fr']} en français, {compte['en']} en anglais, "
           f"{compte['etf']} ETF ; {compte['recherche']} trouvées par la recherche directe en français ; "
-          f"{compte['sans']} titres sans texte")
+          f"{compte['a_verifier']} à vérifier (sans présentation vérifiée)")
     return 0
 
 

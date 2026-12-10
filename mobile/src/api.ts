@@ -133,6 +133,9 @@ export function duMarche<T extends { nom: string }>(lignes: T[], m: Marche = lir
 }
 export const sansSuffixe = (nom: string) => nom.replace(/_eu$/, "");
 
+/** Clé des présentations « à vérifier » (presentations.py, PREFIXE_AV). */
+export const PREFIXE_AV = "a_verifier:";
+
 export const api = {
   // m : marché lu (par défaut celui du bouton) ; l'onglet Analyse (crédit, Z-Score) lit toujours les États-Unis
   snapshot: (m: Marche = lireMarche()) => cached<Snapshot[]>(cleMarche("snapshot", m),
@@ -185,12 +188,22 @@ export const api = {
   }, []),
 
   /** Présentation d'une entreprise (docs/UX_2026-12.md § 35) : deux phrases de Wikipédia, ou une ligne écrite pour un ETF. */
+  // Groupe « À vérifier » (§ 35) : ligne sous la clé « a_verifier:SYMBOLE », lue seulement s'il n'y a pas de présentation vérifiée.
   presentation: (symbol: string) => cached<{ texte: string; langue: string; source: string; titre: string | null; url: string | null } | null>(
     `presentation:${symbol}`, async () => {
-      const { data, error } = await sb!.from("presentations").select("texte,langue,source,titre,url").eq("symbol", symbol).maybeSingle();
+      const { data, error } = await sb!.from("presentations").select("symbol,texte,langue,source,titre,url")
+        .in("symbol", [symbol, `${PREFIXE_AV}${symbol}`]);
       if (error) throw new Error(error.message);
-      return (data as any) ?? null;
+      const lignes = (data ?? []) as any[];
+      return lignes.find((x) => x.symbol === symbol) ?? lignes[0] ?? null;
     }, null),
+
+  /** Titres dont la présentation est « à vérifier » (UX § 35) : le groupe du même nom dans « Quels titres bougent ? ». */
+  presentationsAVerifier: () => cached<string[]>("presentations:a_verifier", async () => {
+    const { data, error } = await sb!.from("presentations").select("symbol").eq("source", "a_verifier");
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as any[]).map((x) => String(x.symbol).slice(PREFIXE_AV.length));
+  }, []),
 
   /** Explorateur des mouvements (docs/METHODE.md § 4.64) : mesures d'un réglage. */
   explorateur: (cle: string) => cached<{ n: number; stats: any; calcule_le: string } | null>(`explorateur:${cle}`, async () => {
