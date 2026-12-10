@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 41, date: "2026-12-10", titre: "J'ajoute de l'argent : 2 lignes par apport", lien: "#/portefeuille",
+    texte: "Quand tu ajoutes de l'argent, l'appli ne propose plus que les 2 lignes les plus en retard sur leur part prévue : 2 ordres "
+      + "au lieu d'une dizaine. Le labo a vérifié que cela ne fait pas moins bien, aux États-Unis comme dans le PEA." },
   { n: 40, date: "2026-12-10", titre: "Nombre de lignes : un curseur", lien: "#/portefeuille",
     texte: "Dans Portefeuille, sous le choix du risque : au plus 6, 8, 10 ou 12 lignes. Dessous, ce que l'essai du labo a mesuré "
       + "pour ce nombre : rendement, pire baisse, valeur finale et frais. 12 reste le réglage par défaut." },

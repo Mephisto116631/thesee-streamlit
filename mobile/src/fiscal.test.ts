@@ -42,4 +42,18 @@ describe("rééquilibrer avec de l'argent neuf", () => {
     expect(trop.ecartMax).toBeCloseTo(0, 12);
     expect(achatsArgentNeuf([], 100)).toEqual({ achats: [], ecartMax: 0 });
   });
+
+  it("n lignes au plus grand manque seulement (UX § 44), même calcul que le labo (backtest_risque.achats_argent_neuf)", () => {
+    const L = [{ symbol: "A", valeur: 0, poidsCible: 1 / 3 }, { symbol: "B", valeur: 30, poidsCible: 1 / 3 },
+      { symbol: "C", valeur: 50, poidsCible: 1 / 3 }];                  // manques 60, 30, 10 pour un apport de 100
+    expect(achatsArgentNeuf(L, 100).achats.map((a) => a.symbol)).toEqual(["A", "B", "C"]);
+    const deux = achatsArgentNeuf(L, 100, 2).achats;                    // 60 + 30 < 100 : le reste aux 2 mêmes, selon les poids
+    expect(deux.map((a) => a.symbol)).toEqual(["A", "B"]);
+    expect(deux[0].montant).toBeCloseTo(65, 9);
+    expect(deux[1].montant).toBeCloseTo(35, 9);
+    const petit = achatsArgentNeuf(L, 50, 2).achats;                    // manques plus grands que l'apport : au prorata
+    expect(petit.map((a) => a.symbol)).toEqual(["A", "B"]);
+    expect(petit[0].montant + petit[1].montant).toBeCloseTo(50, 9);
+    expect(achatsArgentNeuf(L, 100, null)).toEqual(achatsArgentNeuf(L, 100));   // sans n : inchangé
+  });
 });
