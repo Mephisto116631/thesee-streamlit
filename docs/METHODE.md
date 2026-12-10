@@ -4320,3 +4320,62 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
   une piste d'essai, non testée ici.
 - **Rappel** : la volatilité réalisée de la méthode dépasse sa limite de 15 % sur 2006-2026 (26,7 % pour la base seule, § 49). Elle
   est la même pour A et B, et ne change donc pas la comparaison.
+
+## 51. Résultat : combien de lignes ? 6, 8, 10 ou 12 (§ 4.72 ; lot du 10/12/2026 21:07 UTC, run n° 48644703911, PR #121)
+
+| 200 € tous les 2 mois, 1 €/ordre, 2006-2026 | Rendement (pondéré par le temps) | Volatilité réalisée | Perte maximale | Sharpe | Valeur finale (24 800 € versés) | Lignes tenues (moyenne) | Ordres par an | Frais par an |
+|---|---|---|---|---|---|---|---|---|
+| 6 lignes au plus | 12,1 %/an | 28,4 % | −40,8 % | 0,37 | 83 581 € | 6,0 | 41 | 135 € |
+| 8 lignes au plus | 12,3 %/an | 28,0 % | −42,5 % | 0,38 | 94 485 € | 8,0 | 52 | 138 € |
+| 10 lignes au plus | 11,3 %/an | 28,5 % | −46,6 % | 0,34 | 93 026 € | 9,7 | 63 | 143 € |
+| **12 lignes au plus (en service)** | **12,8 %/an** | **28,2 %** | **−44,6 %** | **0,39** | **114 548 €** | 11,1 | 71 | 159 € |
+
+| Par moitié | Rendement 2006-2015 | Rendement 2016-2026 | Perte maximale 2016-2026 |
+|---|---|---|---|
+| 6 lignes | 17,2 %/an | 7,5 %/an | −40,0 % |
+| 8 lignes | 16,4 %/an | 8,6 %/an | −30,7 % |
+| 10 lignes | 13,9 %/an | 9,0 %/an | −32,4 % |
+| 12 lignes | 15,2 %/an | 10,6 %/an | −31,2 % |
+
+- **Règle de décision** (§ 4.72) : **aucun nombre plus petit ne passe**.
+  - 6 lignes échoue sur le rendement (2006-2026 : −0,65 point ; 2016-2026 : −3,1 points) et sur la perte maximale de 2016-2026
+    (−8,8 points).
+  - 8 lignes passe partout sauf sur le rendement de 2016-2026 (−2,0 points).
+  - 10 lignes échoue sur le rendement des trois périodes et sur la perte maximale de 2006-2026 et de 2006-2015 (−2,1 points,
+    tolérance −2 : la même chute, dans la première moitié).
+- **Décision : 12 lignes au plus restent le réglage par défaut.** Rien ne change dans l'appli. Le réglage « Nombre de lignes
+  maximum » de Paramètres reste libre.
+- **Moins de lignes économise peu.** Les frais comptent 1 € par ordre et 0,1 % d'écart de prix sur chaque montant échangé.
+  - De 12 à 6 lignes, il y a 30 ordres de moins par an, soit 616 € d'ordres en moins sur 20 ans. Mais l'écart de prix coûte 118 € de
+    plus : un portefeuille plus concentré bouge davantage à chaque révision. Le gain net est de 498 € en 20 ans, environ 24 € par an.
+  - En face, la valeur finale perd 30 967 € avec 6 lignes et 20 063 € avec 8 lignes.
+  - L'écart de valeur finale est bien plus grand que l'écart de rendement annuel, parce que l'essentiel de l'argent versé est investi
+    sur 2016-2026. C'est la moitié où les portefeuilles à moins de lignes font nettement moins bien (−1,6 à −3,1 points par an).
+- **Correction du § 50** : les 3 200 € de frais en 20 ans ne sont pas tous des frais d'ordre. Avec 12 lignes, dans ce passage, les
+  ordres coûtent 1 461 € et l'écart de prix 1 804 €.
+- **L'ordre n'est pas régulier** : 10 lignes fait moins bien que 8. Les écarts dépendent sans doute en partie des quelques titres
+  retenus à chaque révision, donc du hasard. La règle protège contre ce hasard : elle exige que la variante tienne sur 20 ans **et** sur
+  chaque moitié.
+- **Reproduction** : la référence à 12 lignes donne ici 12,8 %/an et 114 548 €. Le § 50 donnait 12,6 %/an et 111 267 € pour la même
+  méthode, le même jour.
+  - Le modèle a une graine fixe (`random_state=42`). L'écart vient donc probablement des cours, téléchargés à 6 h d'écart : dernier
+    jour en cours de séance, cours ajustés des dividendes.
+  - Un écart d'environ 0,2 point peut donc venir du seul passage. C'est à garder en tête pour les résultats serrés, comme 8 lignes
+    (−0,4 point sur 20 ans).
+- **Sans apports**, pour information (10 000 € placés en une fois, révision tous les 6 mois) :
+
+  | | Rendement | Volatilité | Ordres par an | Frais par an |
+  |---|---|---|---|---|
+  | 6 lignes | 12,3 %/an | 27,3 % | 21 | 160 € |
+  | 8 lignes | 13,1 %/an | 27,0 % | 25 | 154 € |
+  | 10 lignes | 12,1 %/an | 27,3 % | 30 | 131 € |
+  | 12 lignes | 13,6 %/an | 27,0 % | 34 | 151 € |
+
+  Le classement est le même : 12 lignes fait le mieux. Moins de lignes ne réduit pas les frais : 6 lignes coûte même plus que 12,
+  car l'écart de prix pèse plus que les ordres économisés.
+- **Limites** :
+  - l'essai suppose des fractions d'action, ce que permet le compte-titres de Trade Republic. Dans un PEA, avec des actions entières
+    seulement (UX § 42) et 200 € par apport, beaucoup de lignes ne peuvent pas être achetées à chaque apport. Ce cas n'est pas mesuré
+    ici ;
+  - la piste du § 50 reste ouverte : garder 12 lignes, mais n'acheter que les 2 ou 3 lignes les plus en retard à chaque apport. Elle
+    réduirait les ordres sans réduire la diversification. Elle n'est pas testée.
