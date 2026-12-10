@@ -2,8 +2,8 @@ import { useEffect, useState } from "preact/hooks";
 import { etatDonnees } from "../sync";
 import { api, lirePositions, type Position, surChangementSession, utilisateurCourant } from "../api";
 import { Card, ChoixMarche, Details, Info, Loading, OfflineNote, RangeBar, ReglagesButton, Stat, toneOf, useData, Verifier, ZoneBadge } from "../components";
-import { dateFr, ilYA, num, pb, pct, ratioPct } from "../format";
-import { zoneIndex } from "../ranges";
+import { dateFr, ilYA, moisAn, num, pb, pct, ratioPct } from "../format";
+import { zoneIndex, zoneOf } from "../ranges";
 import { useParametres } from "../settings";
 import { BadgeTeste, usePortefeuilleCible } from "./Portfolio";
 import { libelleSource } from "../fiabilite";
@@ -180,39 +180,60 @@ function Conseil({ go }: { go: (h: string) => void }) {
   );
 }
 
-/** Humeur du marché en une phrase : volatilité attendue, crédit, largeur de la tendance. */
+/** Humeur du marché en une phrase : volatilité attendue, crédit, largeur de la tendance (UX §§ 34 et 36). */
 function Humeur({ o, go }: { o: any; go: (h: string) => void }) {
-  const tension = (zoneIndex("vix", o.vix) ?? 1) + (zoneIndex("spread_pct", o.hy_pct_10y) ?? 1)
-    + (o.pct_above_ma200 == null ? 1 : o.pct_above_ma200 < 40 ? 2 : o.pct_above_ma200 > 60 ? 0 : 1);
+  const zv = zoneIndex("vix", o.vix), zc = zoneIndex("spread_pct", o.hy_pct_10y);
+  const zt: 0 | 1 | 2 | null = o.pct_above_ma200 == null ? null : o.pct_above_ma200 < 40 ? 2 : o.pct_above_ma200 > 60 ? 0 : 1;
+  const tension = (zv ?? 1) + (zc ?? 1) + (zt ?? 1);
   const [mot, couleur, conseil] = tension <= 1 ? ["Calme", "var(--up)", "Aucune action particulière."]
     : tension <= 3 ? ["Normal", "var(--accent)", "Rien d'inhabituel : aucune action particulière."]
       : ["Tendu", "var(--down)", "Ne vends pas dans la panique : les baisses font partie du parcours."];
-  // Ce qui pèse dans le mot (UX § 34) : les trois indicateurs, pas seulement le VIX montré dessous
-  const zv = zoneIndex("vix", o.vix), zc = zoneIndex("spread_pct", o.hy_pct_10y);
+  // La cause à côté du mot (UX § 36) : les indicateurs au plus haut ; en « Normal », ils sont « à surveiller ».
+  const hauts = [zv === 2 && ["du VIX", "le VIX"], zc === 2 && ["du crédit", "le crédit"], zt === 2 && ["de la tendance", "la tendance"]]
+    .filter(Boolean) as string[][];
+  const joindre = (x: string[]) => x.length < 2 ? x.join("") : `${x.slice(0, -1).join(", ")} et ${x[x.length - 1]}`;
+  const cause = hauts.length === 0 ? null
+    : tension > 3 ? `à cause ${joindre(hauts.map((h) => h[0]))}` : `à surveiller : ${joindre(hauts.map((h) => h[1]))}`;
+  const zVix = zoneOf("vix", o.vix);
+  // La phrase, avec les mots des pastilles (UX § 36)
   const etats = [
-    zv == null ? null : `${infoMarche().vix} ${["bas", "normal", "élevé"][zv]}`,
-    zc == null ? null : `crédit ${["détendu", "normal", "sous tension"][zc]}`,
-    o.pct_above_ma200 == null ? null : o.pct_above_ma200 < 40 ? "peu de titres en tendance haussière"
-      : o.pct_above_ma200 > 60 ? "la plupart des titres en tendance haussière" : "tendance mitigée",
+    zv == null ? null : `${infoMarche().vix} ${["calme", "normal", "en stress"][zv]}`,
+    zc == null ? null : `crédit ${["serré", "normal", "tendu"][zc]}`,
+    zt == null ? null : `tendance ${["forte", "mitigée", "faible"][zt]}`,
   ].filter(Boolean);
   const phrase = `${etats.join(", ").replace(/^./, (c) => c.toUpperCase())}. ${conseil}`;
+  const eu = infoMarche().code === "eu";
+  const depuis = o.credit_depuis ? `depuis ${moisAn(o.credit_depuis)}` : "sur la période disponible";
   return (
     <Card title="Humeur du marché">
-      <div class="humeur"><span class="pastille" style={{ background: couleur }} /><b>{mot}</b>
-        {o.vix != null && <span class="muted"> · {infoMarche().vix} {num(o.vix, 1)}</span>}</div>
+      <div class="humeur"><span class="pastille" style={{ background: couleur }} />
+        <span><b>{mot}</b>{cause && <> · {cause}</>}
+          {o.vix != null && <span class="muted"> · {infoMarche().vix} {num(o.vix, 1)}{zVix ? ` (${zVix.nom.toLowerCase()})` : ""}</span>}</span></div>
       <p class="hint">{phrase}</p>
       <RangeBar k="vix" v={o.vix} />
-      <Details summary="Voir les autres indicateurs">
-        <div class="stats">
-          <Stat label="Titres > MM200" value={`${Math.round(o.pct_above_ma200 ?? 0)} %`} sub="tendance long terme" />
-          {o.hy_spread_bp != null && <Stat label="Crédit High Yield" value={pb(o.hy_spread_bp)} sub={<><ZoneBadge k="spread_pct" v={o.hy_pct_10y} /></>} />}
+      {o.hy_spread_bp != null && (
+        <div class="ligne-indic">
+          <div class="rb-head"><span class="rb-label">{eu ? "Crédit High Yield (zone euro)" : "Crédit High Yield"}</span>
+            <span class="rb-value">{pb(o.hy_spread_bp)} <ZoneBadge k="spread_pct" v={o.hy_pct_10y} /></span></div>
+          {o.hy_pct_10y != null && <p class="hint">Plus cher qu'à {num(o.hy_pct_10y, 0)} % des jours {depuis}.</p>}
         </div>
-        {infoMarche().code === "eu"
+      )}
+      {zt != null && (
+        <div class="ligne-indic">
+          <div class="rb-head"><span class="rb-label">Titres en tendance haussière</span>
+            <span class="rb-value">{Math.round(o.pct_above_ma200)} % <span class={`badge ${["good", "neutral", "bad"][zt]}`}>{["Forte", "Mitigée", "Faible"][zt]}</span></span></div>
+          <p class="hint">Au-dessus de leur moyenne des 200 derniers jours. Forte au-dessus de 60 %, faible sous 40 %.</p>
+        </div>
+      )}
+      <Details summary="Définitions et détail">
+        {eu
           ? <p class="hint">VIX (États-Unis) : volatilité attendue du S&P 500, repère mondial de la peur (la volatilité attendue européenne,
             le VSTOXX, n'est pas disponible gratuitement). MM200 : moyenne des 200 derniers jours, ici sur les titres de la zone euro.
             High Yield : surcoût d'emprunt des entreprises fragiles de la zone euro par rapport aux emprunts d'État, par an.</p>
           : <p class="hint">VIX : volatilité attendue du S&P 500 (indice de la peur). MM200 : moyenne des 200 derniers jours.
             High Yield : surcoût d'emprunt des entreprises les plus fragiles par rapport à l'État américain, par an.</p>}
+        <p class="hint">L'humeur additionne les trois : chaque indicateur compte 0 (calme), 1 (normal) ou 2 (au plus haut). Jusqu'à 1 :
+          Calme ; jusqu'à 3 : Normal ; au-delà : Tendu.</p>
         <Verifier href="#/risque" label="Voir le détail" />
       </Details>
     </Card>
