@@ -43,7 +43,83 @@ def dernier_vix(macro_raw: pd.DataFrame) -> float | None:
     return float(macro_raw[macro_raw["symbol"] == EU.vol_implicite].sort_values("date")["close"].iloc[-1])
 
 
-def ligne_overview(snap: pd.DataFrame, vix: float | None, hy: pd.DataFrame | None = None, baa: pd.DataFrame | None = None) -> dict:
+# ------------------------------------------------------------------------------
+# Nervosité du marché européen (METHODE § 4.71) : le VSTOXX, sinon la volatilité réelle de l'Euro Stoxx 50
+# ------------------------------------------------------------------------------
+URLS_VSTOXX = ("https://www.stoxx.com/document/Indices/Current/HistoricalData/h_v2tx.txt",
+               "https://stoxx.com/document/Indices/Current/HistoricalData/h_v2tx.txt")
+FENETRE_VOL_ZONE = 21                 # séances : volatilité réelle du dernier mois
+DEBUT_VOL_ZONE = "2007-01-01"         # rang parmi tous les jours depuis 2007
+FRAICHEUR_VOL_ZONE = 5                # jours : au-delà, le VSTOXX est jugé trop ancien (§ 4.40)
+
+
+def lire_fichier_stoxx(texte: str) -> pd.Series:
+    """Fichier historique publié par STOXX (« Date;Symbol;Indexvalue », dates JJ.MM.AAAA) -> série quotidienne datée."""
+    lignes = []
+    for ligne in str(texte or "").splitlines():
+        champs = [c.strip() for c in ligne.replace(",", ";").split(";")]
+        if len(champs) < 3:
+            continue
+        d = pd.to_datetime(champs[0], format="%d.%m.%Y", errors="coerce")
+        v = pd.to_numeric(champs[-1], errors="coerce")
+        if pd.notna(d) and pd.notna(v):
+            lignes.append((d, float(v)))
+    return pd.Series(dict(lignes)).sort_index() if lignes else pd.Series(dtype=float)
+
+
+def serie_vstoxx(urls=URLS_VSTOXX) -> pd.Series:
+    """VSTOXX quotidien depuis le fichier de STOXX ; vide s'il est illisible (le substitut prend alors le relais)."""
+    import requests
+    for url in urls:
+        try:
+            r = requests.get(url, headers={"User-Agent": "Thesee/1.0 (outil personnel de suivi de portefeuille)"}, timeout=30)
+            if r.status_code == 200:
+                s = lire_fichier_stoxx(r.text)
+                if len(s) >= 252:
+                    return s
+        except Exception as e:
+            print(f"[EUROPE] VSTOXX illisible ({url}) : {type(e).__name__}")
+    return pd.Series(dtype=float)
+
+
+def vol_zone(source: str, serie: pd.Series | None, aujourdhui: pd.Timestamp | None = None) -> dict | None:
+    """§ 4.71. source « vstoxx » : `serie` = VSTOXX quotidien ; « stoxx50_realisee » : `serie` = cours de l'Euro Stoxx 50, dont on
+    calcule la volatilité réelle sur 21 séances (annualisée, en points comme le VIX). Rang de la valeur du jour parmi tous les jours
+    depuis 2007 (part des jours plus bas ou égaux). None si l'historique est trop court ou la valeur trop ancienne (VSTOXX)."""
+    if serie is None or len(serie) == 0:
+        return None
+    s = pd.Series(serie).astype(float).sort_index()
+    if source == "stoxx50_realisee":
+        s = s.pct_change().rolling(FENETRE_VOL_ZONE).std() * np.sqrt(252) * 100
+    s = s.dropna()
+    s = s[s.index >= pd.Timestamp(DEBUT_VOL_ZONE)]
+    if len(s) < 252:
+        return None
+    if source == "vstoxx" and aujourdhui is not None and (pd.Timestamp(aujourdhui) - s.index.max()).days > FRAICHEUR_VOL_ZONE:
+        return None
+    actuel = float(s.iloc[-1])
+    return {"valeur": actuel, "pct": float((s <= actuel).mean() * 100), "source": source,
+            "depuis": str(pd.Timestamp(s.index.min()).date()), "date": str(pd.Timestamp(s.index.max()).date())}
+
+
+def mesure_vol_zone() -> dict | None:
+    """Dans l'ordre du § 4.71 : le VSTOXX s'il est frais, sinon la volatilité réelle de l'Euro Stoxx 50 (Yahoo, depuis 2007)."""
+    auj = pd.Timestamp.today().normalize()
+    v = vol_zone("vstoxx", serie_vstoxx(), auj)
+    if v:
+        return v
+    try:
+        x = dp.yf.download(EU.indice_crises, start=DEBUT_VOL_ZONE, progress=False, auto_adjust=False)
+        close = x["Close"]
+        close = close.iloc[:, 0] if hasattr(close, "columns") else close
+        return vol_zone("stoxx50_realisee", close.dropna())
+    except Exception as e:
+        publish.avertir(f"Europe : nervosité du marché européen non calculée ({type(e).__name__} : {e})")
+        return None
+
+
+def ligne_overview(snap: pd.DataFrame, vix: float | None, hy: pd.DataFrame | None = None, baa: pd.DataFrame | None = None,
+                   vz: dict | None = None) -> dict:
     """Vue d'ensemble de la zone euro (id 2) : ampleur du marché européen et High Yield de la zone euro (§ 4.50 ; pas
     d'Investment Grade européen). eurusd = 1 : les cours sont en euros, l'appli les convertit donc par 1 (aucun change)."""
     actions = snap[~snap["is_etf"]] if not snap.empty else snap
@@ -62,6 +138,7 @@ def ligne_overview(snap: pd.DataFrame, vix: float | None, hy: pd.DataFrame | Non
         "credit_depuis": credit.get("depuis"),
         # § 4.69 : crans courts sur le High Yield de la zone euro ; 5, 10 et 20 ans sur l'écart Baa américain (repère mondial)
         "credit_horizons": publish.centiles_credit(hy, baa) or None,
+        "vol_zone": vz,                                                      # § 4.71 ; vix reste le VIX américain
         "eurusd": 1.0,
         "updated_at": pd.Timestamp.now(tz="UTC").isoformat(),
     })
@@ -169,7 +246,11 @@ def publier_europe(macro_raw: pd.DataFrame, univers: pd.DataFrame | None = None)
         publish.avertir_recul(snap["date"].max(), publiee, "Europe")
         return {"snapshot": 0, "secteurs": 0, "portefeuille": 0, "date_reculee": publiee}
     med = publish.construire_medianes(snap)
-    publish.publier_tables_de_base(snap, med, ligne_overview(snap, dernier_vix(macro_raw), credit_europe(), fred.spread_baa()),
+    vz = mesure_vol_zone()
+    if vz:
+        print(f"[EUROPE] Nervosité du marché européen ({vz['source']}) : {vz['valeur']:.1f}, plus haut que {vz['pct']:.0f} % des jours "
+              f"depuis {vz['depuis']}")
+    publish.publier_tables_de_base(snap, med, ligne_overview(snap, dernier_vix(macro_raw), credit_europe(), fred.spread_baa(), vz),
                                    suffixe=EU.suffixe)
 
     vol_publiee = publier_volatilite_europe(raw, raw_long, snap)                            # § 4.49

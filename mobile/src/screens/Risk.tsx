@@ -1,4 +1,4 @@
-import { creditChoisi, useCran } from "../credit";
+import { creditChoisi, texteVolZone, useCran } from "../credit";
 import { CurseurCredit } from "./Credit";
 import { useCallback, useState } from "preact/hooks";
 import { api, sansSuffixe, type ModelRun } from "../api";
@@ -92,11 +92,20 @@ function Credit({ go }: { go: (h: string) => void }) {
             <Info>FRED ne fournit qu'environ 3 ans de ces indices ICE BofA. La période s'allonge chaque jour (jusqu'à 10 ans). Sur une
               période courte et plutôt calme, un spread ordinaire peut paraître élevé.{eu ? " Zone euro : obligations d'entreprises notées spéculatives, en euros, par rapport aux emprunts d'État de la zone euro (ICE BofA Euro High Yield)." : ""}</Info></p>
         </Card>}
-        <Card title={eu ? "Volatilité attendue (VIX, États-Unis)" : "Volatilité attendue (VIX)"}>
-          <RangeBar k="vix" v={o.vix} />
-          <p class="hint">Le VIX est la volatilité annuelle que le marché des options anticipe pour le S&P 500 sur le prochain mois
-            (« indice de la peur »). Sous 15 % : calme ; au-dessus de 25 % : stress.</p>
-        </Card>
+        {eu && o.vol_zone ? (
+          <Card title="Nervosité du marché européen">
+            <RangeBar k="vol_zone_pct" v={o.vol_zone.pct} />
+            <p class="hint">{texteVolZone(o.vol_zone, moisAn, num)} Sous 25 % des jours : calme ; au-dessus de 75 % : stress
+              (METHODE § 4.71).</p>
+            {o.vix != null && <p class="hint">VIX (États-Unis) : {num(o.vix, 1)}, repère mondial de la peur.</p>}
+          </Card>
+        ) : (
+          <Card title={eu ? "Volatilité attendue (VIX, États-Unis)" : "Volatilité attendue (VIX)"}>
+            <RangeBar k="vix" v={o.vix} />
+            <p class="hint">Le VIX est la volatilité annuelle que le marché des options anticipe pour le S&P 500 sur le prochain mois
+              (« indice de la peur »). Sous 15 % : calme ; au-dessus de 25 % : stress.</p>
+          </Card>
+        )}
       </>)}
       <Card title="Comment le crédit a-t-il évolué sur 3 ans ?" repliable ouvert={false}>
         {sp.loading && !sp.data?.length ? <Loading /> : sp.data?.length ? <ChartBox config={cfg} height={230} label={eu ? "Spreads de crédit High Yield zone euro et États-Unis sur 3 ans" : "Spreads de crédit High Yield et Investment Grade sur 3 ans"} /> : <p class="hint">Pas de données FRED (clé FRED_API_KEY absente du cron ?).</p>}

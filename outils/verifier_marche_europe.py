@@ -94,7 +94,21 @@ def main() -> int:
         lignes.append(f"- {s} : " + (f"{x.iloc[-1]:.2f} au {x.index[-1].date()}" if len(x) else "aucune donnée"))
         if vchoix is None and len(x) and (auj - x.index[-1]).days <= 5:
             vchoix = s
-    lignes += ["", f"**Choix par la règle : {vchoix or '^VIX (affiché « VIX (États-Unis) »)'}**", ""]
+    # § 4.71 : fichier historique publié par STOXX, puis le substitut (volatilité réelle de l'Euro Stoxx 50)
+    import publish_europe as pe
+    sx = pe.serie_vstoxx()
+    lignes.append("- fichier STOXX (h_v2tx.txt) : " + (f"{sx.iloc[-1]:.2f} au {sx.index[-1].date()}, depuis {sx.index[0].date()}"
+                                                       if len(sx) else "illisible ou vide"))
+    vz = pe.vol_zone("vstoxx", sx, auj)
+    if vchoix is None and vz:
+        vchoix = "VSTOXX (fichier STOXX)"
+    try:
+        sub = pe.vol_zone("stoxx50_realisee", d["Close"]["^STOXX50E"].dropna())
+    except Exception:
+        sub = None
+    lignes.append("- substitut, volatilité réelle de l'Euro Stoxx 50 sur 21 séances : "
+                  + (f"{sub['valeur']:.1f} %, plus haute que {sub['pct']:.0f} % des jours depuis {sub['depuis']}" if sub else "indisponible"))
+    lignes += ["", f"**Choix par la règle (§ 4.71) : {vchoix or ('substitut : volatilité réelle de l' + chr(39) + 'Euro Stoxx 50' if sub else '^VIX (affiché « VIX (États-Unis) »)')}**", ""]
 
     # 3. €STR
     lignes += ["## Taux sans risque (€STR)"]

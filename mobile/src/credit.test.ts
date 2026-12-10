@@ -30,3 +30,11 @@ describe("sens du curseur (UX § 38)", () => {
     expect(CRANS.map((c) => c.label)).toEqual(["−20 ans", "−10 ans", "−5 ans", "−3 ans", "−1 an", "−6 mois"]);
   });
 });
+
+describe("nervosité du marché européen (§ 4.71)", () => {
+  it("le rang européen remplace le VIX dans l'humeur", () => {
+    expect(calculerHumeur(30, 50, 56)).toMatchObject({ zv: 2, mot: "Tendu" });            // VIX 30 : stress
+    expect(calculerHumeur(30, 50, 56, 20)).toMatchObject({ zv: 0, tension: 2, mot: "Normal" }); // Europe calme (20 % des jours)
+    expect(calculerHumeur(15, 50, 56, 90)).toMatchObject({ zv: 2, mot: "Tendu" });
+  });
+});

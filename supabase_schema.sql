@@ -584,3 +584,7 @@ do $$ begin
     end if;
 end $$;
 alter table market_overview add column if not exists credit_horizons jsonb;
+
+-- V25 — Nervosité du marché européen (docs/METHODE.md § 4.71) : le VSTOXX, sinon la volatilité réelle de l'Euro Stoxx 50 sur le
+-- dernier mois ; valeur, rang depuis 2007, source. La colonne vix reste le VIX américain (anciennes versions de l'appli).
+alter table market_overview add column if not exists vol_zone jsonb;
