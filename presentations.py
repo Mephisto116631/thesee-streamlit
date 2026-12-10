@@ -20,6 +20,8 @@ import requests
 
 ENTETES = {"User-Agent": "Thesee/1.0 (outil personnel de suivi de portefeuille)"}
 API = "https://{lang}.wikipedia.org/w/api.php"
+WIKIDATA = "https://www.wikidata.org/w/api.php"
+N_RESULTATS = 5                                           # résultats de recherche examinés par titre (second passage)
 PAGES_US = ("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies", "https://en.wikipedia.org/wiki/Nasdaq-100")
 FICHIER_EU = Path(__file__).resolve().parent / "data" / "zone_euro.csv"
 MAX_CAR = 420
@@ -132,7 +134,8 @@ def _normaliser(nom: str) -> str:
     s = re.sub(r"\[.*?\]", " ", s)
     s = re.sub(r"[^a-z0-9 ]", " ", s)
     vides = {"nv", "n", "v", "sa", "se", "ag", "spa", "s", "p", "a", "plc", "ab", "oyj", "the", "group", "groupe", "holding",
-             "holdings", "co", "kgaa", "de", "and", "inc", "corp", "corporation", "company", "ltd", "limited"}
+             "holdings", "co", "kgaa", "de", "and", "inc", "corp", "corporation", "company", "ltd", "limited", "aktiengesellschaft",
+             "comm", "va", "gmbh", "asa", "bv"}
     return " ".join(m for m in s.split() if m not in vides)
 
 
@@ -161,6 +164,44 @@ def associer_eu(lignes: list[tuple[str, str, str]], suffixe: str, univers: pd.Da
         if len(set(proches)) == 1:
             out[sym] = proches[0]
     return out
+
+
+# Second passage (UX § 35) : recherche directe sur Wikipédia en français, page vérifiée par Wikidata
+_FORMES = (r"NV/SA|N\.?V\.?|S\.p\.A\.|SpA|S\.?A\.?|SE|AG|Aktiengesellschaft|Oyj|PLC|plc|Comm\.\s*VA|Inc\.?|Corporation|"
+           r"Corp\.?|Ltd\.?|Limited")
+
+
+def requete(nom: str) -> str:
+    """Nom à chercher : sans précision entre parenthèses ni forme juridique (« OMV Aktiengesellschaft » -> « OMV »)."""
+    t = re.sub(r"\s*\([^()]*\)", "", str(nom))
+    t = re.sub(rf"(?:,?\s+(?:{_FORMES}))+\s*$", "", t)
+    return t.strip(" ,")
+
+
+def racine(symbole: str) -> str:
+    """Symbole sans la place ni ponctuation : « AED.BR » -> « AED », « BRK-B » -> « BRKB »."""
+    s = symbole.rsplit(".", 1)[0] if re.search(r"\.[A-Z]{1,3}$", symbole) else symbole
+    return re.sub(r"[^A-Z0-9]", "", s.upper())
+
+
+def tickers_wikidata(claims: dict) -> set[str]:
+    """Symboles boursiers d'un élément Wikidata : qualificatif P249 des cotations (P414), ou P249 direct."""
+    vus = []
+    for c in claims.get("P414", []):
+        vus += [q.get("datavalue", {}).get("value") for q in c.get("qualifiers", {}).get("P249", [])]
+    vus += [c.get("mainsnak", {}).get("datavalue", {}).get("value") for c in claims.get("P249", [])]
+    return {re.sub(r"[^A-Z0-9]", "", v.split(":")[-1].upper()) for v in vus if isinstance(v, str)} - {""}
+
+
+def meme_entreprise(claims: dict, symbole: str, nom: str, titre: str) -> bool:
+    """Page trouvée par la recherche : retenue si l'élément Wikidata est coté (P414) avec le même symbole (P249) ; si Wikidata ne
+    donne aucun symbole, si le titre de la page est exactement le nom de l'entreprise. Jamais une page non cotée."""
+    if not claims.get("P414"):
+        return False
+    tickers = tickers_wikidata(claims)
+    if tickers:
+        return racine(symbole) in tickers
+    return bool(_normaliser(requete(nom))) and _normaliser(requete(titre)) == _normaliser(requete(nom))
 
 
 def _resoudre(q: dict, titre: str) -> str:
@@ -235,6 +276,37 @@ def extraits(titres: list[str], lang: str) -> dict[str, tuple[str, str]]:
     return out
 
 
+def chercher_fr(cibles: dict[str, tuple[str, str]]) -> dict[str, str]:
+    """Symbole -> titre de la page française, pour cibles = {symbole: (requête, nom)} : recherche sur Wikipédia en français, puis
+    première page dont l'élément Wikidata est la même entreprise cotée (meme_entreprise)."""
+    candidats = {}
+    for sym, (q, _) in sorted(cibles.items()):
+        if not q:
+            continue
+        rep = _api("fr", {"action": "query", "generator": "search", "gsrsearch": q, "gsrlimit": N_RESULTATS, "gsrnamespace": 0,
+                          "prop": "pageprops", "ppprop": "wikibase_item"}).get("query", {})
+        pages = sorted(rep.get("pages", []), key=lambda p: p.get("index", 99))
+        candidats[sym] = [(p["title"], p["pageprops"]["wikibase_item"]) for p in pages
+                          if p.get("pageprops", {}).get("wikibase_item")]
+    qids = sorted({qid for liste in candidats.values() for _, qid in liste})
+    claims = {}
+    for lot in _paquets(qids, 50):
+        rep = _get(WIKIDATA, {"action": "wbgetentities", "ids": "|".join(lot), "props": "claims", "format": "json"}).json()
+        claims.update({qid: e.get("claims", {}) for qid, e in rep.get("entities", {}).items()})
+    out = {}
+    for sym, liste in candidats.items():
+        for titre, qid in liste:
+            if meme_entreprise(claims.get(qid, {}), sym, cibles[sym][1], titre):
+                out[sym] = titre
+                break
+    return out
+
+
+def noms_eu() -> dict[str, str]:
+    u = pd.read_csv(FICHIER_EU)
+    return dict(zip(u["symbol"], u["nom"]))
+
+
 def _diagnostic(url: str, tables: list[pd.DataFrame]) -> None:
     """Page lue sans aucun lien : ce que pandas a vu, pour corriger sans deviner."""
     print(f"[PRÉSENTATIONS][DIAGNOSTIC] {url} : {len(tables)} tableaux")
@@ -285,20 +357,28 @@ def construire() -> tuple[list[dict], dict]:
     sans_fr = [t for t in set(liens.values()) if fr_de.get(t) not in res_fr]
     res_en = {t: (fin, resumer(x)) for t, (fin, x) in extraits(sans_fr, "en").items()}
     res_en = {t: v for t, v in res_en.items() if len(v[1]) >= MIN_CAR}
-    lignes = [{"symbol": s, "texte": t, "langue": "fr", "source": "thesee", "titre": None, "url": None} for s, t in ETF_FR.items()]
-    compte = {"fr": 0, "en": 0, "sans": 0, "etf": len(ETF_FR)}
+    par = {}
     for sym, titre_en in sorted(liens.items()):
         if fr_de.get(titre_en) in res_fr:
-            titre, r = res_fr[fr_de[titre_en]]
-            lang = "fr"
+            par[sym] = ("fr",) + res_fr[fr_de[titre_en]]
         elif titre_en in res_en:
-            titre, r = res_en[titre_en]
-            lang = "en"
-        else:
-            compte["sans"] += 1
-            continue
-        compte[lang] += 1
-        lignes.append({"symbol": sym, "texte": r, "langue": lang, "source": "wikipedia", "titre": titre, "url": url_page(lang, titre)})
+            par[sym] = ("en",) + res_en[titre_en]
+    # Second passage (UX § 35) : recherche directe en français pour les titres encore sans texte français.
+    cibles = {s: (requete(t), t) for s, t in liens.items() if par.get(s, ("",))[0] != "fr"}
+    cibles.update({s: (requete(n), n) for s, n in noms_eu().items() if s not in liens and s not in ETF_FR})
+    trouves = chercher_fr(cibles)
+    res_rech = {t: (fin, resumer(x)) for t, (fin, x) in extraits(sorted(set(trouves.values())), "fr").items()}
+    n_rech = 0
+    for sym, t in trouves.items():
+        if t in res_rech and len(res_rech[t][1]) >= MIN_CAR:
+            par[sym] = ("fr",) + res_rech[t]
+            n_rech += 1
+    lignes = [{"symbol": s, "texte": t, "langue": "fr", "source": "thesee", "titre": None, "url": None} for s, t in ETF_FR.items()]
+    lignes += [{"symbol": s, "texte": r, "langue": lang, "source": "wikipedia", "titre": titre, "url": url_page(lang, titre)}
+               for s, (lang, titre, r) in sorted(par.items())]
+    langues = [v[0] for v in par.values()]
+    compte = {"fr": langues.count("fr"), "en": langues.count("en"), "sans": len((set(liens) | set(cibles)) - set(par)),
+              "etf": len(ETF_FR), "recherche": n_rech}
     return lignes, compte
 
 
@@ -313,7 +393,8 @@ def main() -> int:
         x["maj"] = pd.Timestamp.now("UTC").isoformat()
     db.upsert_rows("presentations", lignes, on_conflict="symbol")
     print(f"[PRÉSENTATIONS] {len(lignes)} présentations écrites : {compte['fr']} en français, {compte['en']} en anglais, "
-          f"{compte['etf']} ETF ; {compte['sans']} titres liés sans texte")
+          f"{compte['etf']} ETF ; {compte['recherche']} trouvées par la recherche directe en français ; "
+          f"{compte['sans']} titres sans texte")
     return 0
 
 
