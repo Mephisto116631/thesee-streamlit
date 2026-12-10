@@ -2676,6 +2676,28 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Ce qui ne change pas** : la part de la poche, le risque total constant, l'alerte au-delà de 25 % du risque.
 - **Mise en œuvre** : `mobile/src/poche.ts` (`clePoche`, `candidatsExclus`, `EtatPoche.figee`) et `mobile/src/screens/Portfolio.tsx`.
 
+### 4.69 Crédit : période de comparaison au choix (écrit le 10/12/2026, avant le code ; demande de l'utilisateur ; mesure, aucun essai)
+- **Constat** :
+  - le crédit est jugé sur la part des jours où l'écart High Yield était plus bas ou égal à celui du jour ;
+  - la période est celle que FRED sert, soit depuis juillet 2023 aux États-Unis et décembre 2023 pour la zone euro ;
+  - à 3,6 %, le crédit passe « Tendu » sur cette période, alors qu'il reste bas sur le long terme.
+- **Demande de l'utilisateur** : un curseur pour choisir la période ; le mot de l'humeur suit ce choix.
+- **Crans** : 6 mois · 1 an · **série High Yield entière** (réglage par défaut, identique à aujourd'hui) · 5 ans · 10 ans · 20 ans.
+- **Mesure inchangée** : part des jours de la période où l'écart était plus bas ou égal à celui du jour. Les bornes des zones ne changent
+  pas : 25 et 75 (`ranges.json`, `spread_pct`).
+- **Séries** :
+  - 6 mois, 1 an et série entière : High Yield (BAMLH0A0HYM2 aux États-Unis, BAMLHE00EHYIOAS pour la zone euro) ;
+  - 5, 10 et 20 ans : **écart Baa américain contre l'État à 10 ans** (FRED BAA10Y). C'est la seule série gratuite assez longue, et le
+    labo l'utilise déjà (`modele_regime.py`). Pour l'Europe, elle sert de repère mondial, comme le VIX ;
+  - l'écart Baa concerne des entreprises mieux notées que le High Yield, donc ses niveaux sont plus bas. Seul son rang dans la période
+    compte ;
+  - si la période dépasse les données, le texte donne le début réel (« depuis … »).
+- **Publication** : `market_overview.credit_horizons` (jsonb). Pour chaque cran : centile, série, début réel et niveau du jour (points
+  de base). `hy_pct_10y` reste, pour les anciennes versions de l'appli.
+- **Humeur** : le cran choisi donne la zone du crédit, donc le mot de l'humeur et sa cause. C'est un paramètre de l'utilisateur,
+  partagé par l'Accueil et l'onglet Risque.
+- **Mise en œuvre** : `fred.py` (BAA10Y depuis 2005), `publish.centiles_credit`, `publish_europe.py`, et l'appli (`CurseurCredit`).
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
