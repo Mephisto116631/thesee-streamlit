@@ -59,6 +59,8 @@ export interface Overview {
   hy_spread_bp: number | null; hy_pct_10y: number | null; hy_min_10y: number | null; hy_med_10y: number | null; hy_max_10y: number | null;
   ig_spread_bp: number | null; ig_pct_10y: number | null; ig_min_10y: number | null; ig_med_10y: number | null; ig_max_10y: number | null;
   credit_depuis?: string | null;   // début de la fenêtre du rang et de la fourchette (FRED : ~3 ans), METHODE § 4.50
+  // METHODE § 4.69 : rang du crédit pour chaque cran du curseur (6 mois à 20 ans ; au-delà de la série High Yield, écart Baa)
+  credit_horizons?: Partial<Record<import("./credit").Cran, import("./credit").CranCredit>> | null;
   pct_above_ma50: number | null; pct_above_ma200: number | null; n_hausse_1d: number; n_baisse_1d: number;
   eurusd?: number | null;
 }

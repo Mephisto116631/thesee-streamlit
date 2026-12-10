@@ -80,3 +80,29 @@ def test_vue_us_porte_la_date_de_la_fenetre(monkeypatch):
                          "pct_vs_ma50": [1.0], "pct_vs_ma200": [1.0], "chg_1d": [0.01]})
     ov = publish.ligne_overview(pd.DataFrame(), snap, {"hy": _serie(), "ig": _serie(seed=1)})
     assert ov["id"] == 1 and ov["credit_depuis"] == "2023-07-24" and ov["hy_spread_bp"] > 0 and ov["ig_spread_bp"] > 0
+
+
+def test_centiles_credit_par_cran():
+    """§ 4.69 : crans courts et « serie » sur le High Yield, 5/10/20 ans sur l'écart Baa ; « serie » = l'ancien hy_pct_10y."""
+    hy, baa = _serie("2023-07-24"), _serie("2005-01-03", seed=2)
+    c = publish.centiles_credit(hy, baa)
+    assert list(c) == ["6m", "1a", "serie", "5a", "10a", "20a"]
+    assert c["serie"]["pct"] == publish._stats_spread(hy)["pct"] and c["serie"]["depuis"] == "2023-07-24"
+    assert c["6m"]["serie"] == "hy" and "2026-06" in c["6m"]["depuis"]
+    assert c["5a"]["serie"] == "baa" and c["5a"]["depuis"].startswith("2021-12")
+    assert c["20a"]["depuis"].startswith("2006-12") and c["20a"]["bp"] == baa["valeur"].iloc[-1] * 100
+    s = baa["valeur"] * 100
+    dix = s[baa["date"] >= baa["date"].max() - pd.Timedelta(days=3652)]
+    assert c["10a"]["pct"] == float((dix <= s.iloc[-1]).mean() * 100)
+    assert publish.centiles_credit(hy, None).keys() == {"6m", "1a", "serie"}        # sans Baa : crans courts seulement
+    assert publish.centiles_credit(None, None) == {}
+
+
+def test_vues_avec_les_crans_du_credit():
+    snap = pd.DataFrame({"date": ["2026-12-04"], "is_etf": [False], "pct_vs_ma50": [1.0], "pct_vs_ma200": [1.0], "chg_1d": [0.5]})
+    ov = publish.ligne_overview(pd.DataFrame(), snap, {"hy": _serie(), "ig": _serie(seed=1), "baa": _serie("2005-01-03", seed=2)})
+    assert set(ov["credit_horizons"]) == {"6m", "1a", "serie", "5a", "10a", "20a"}
+    assert ov["credit_horizons"]["serie"]["pct"] == ov["hy_pct_10y"]
+    eu = publish_europe.ligne_overview(snap, 15.0, _serie("2023-12-06"), _serie("2005-01-03", seed=2))
+    assert eu["credit_horizons"]["serie"]["depuis"] == "2023-12-06" and eu["credit_horizons"]["20a"]["serie"] == "baa"
+    assert publish_europe.ligne_overview(snap, 15.0, None, None)["credit_horizons"] is None

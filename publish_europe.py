@@ -43,7 +43,7 @@ def dernier_vix(macro_raw: pd.DataFrame) -> float | None:
     return float(macro_raw[macro_raw["symbol"] == EU.vol_implicite].sort_values("date")["close"].iloc[-1])
 
 
-def ligne_overview(snap: pd.DataFrame, vix: float | None, hy: pd.DataFrame | None = None) -> dict:
+def ligne_overview(snap: pd.DataFrame, vix: float | None, hy: pd.DataFrame | None = None, baa: pd.DataFrame | None = None) -> dict:
     """Vue d'ensemble de la zone euro (id 2) : ampleur du marché européen et High Yield de la zone euro (§ 4.50 ; pas
     d'Investment Grade européen). eurusd = 1 : les cours sont en euros, l'appli les convertit donc par 1 (aucun change)."""
     actions = snap[~snap["is_etf"]] if not snap.empty else snap
@@ -60,6 +60,8 @@ def ligne_overview(snap: pd.DataFrame, vix: float | None, hy: pd.DataFrame | Non
         "hy_spread_bp": credit.get("bp"), "hy_pct_10y": credit.get("pct"),
         "hy_min_10y": credit.get("min"), "hy_med_10y": credit.get("med"), "hy_max_10y": credit.get("max"),
         "credit_depuis": credit.get("depuis"),
+        # § 4.69 : crans courts sur le High Yield de la zone euro ; 5, 10 et 20 ans sur l'écart Baa américain (repère mondial)
+        "credit_horizons": publish.centiles_credit(hy, baa) or None,
         "eurusd": 1.0,
         "updated_at": pd.Timestamp.now(tz="UTC").isoformat(),
     })
@@ -167,7 +169,8 @@ def publier_europe(macro_raw: pd.DataFrame, univers: pd.DataFrame | None = None)
         publish.avertir_recul(snap["date"].max(), publiee, "Europe")
         return {"snapshot": 0, "secteurs": 0, "portefeuille": 0, "date_reculee": publiee}
     med = publish.construire_medianes(snap)
-    publish.publier_tables_de_base(snap, med, ligne_overview(snap, dernier_vix(macro_raw), credit_europe()), suffixe=EU.suffixe)
+    publish.publier_tables_de_base(snap, med, ligne_overview(snap, dernier_vix(macro_raw), credit_europe(), fred.spread_baa()),
+                                   suffixe=EU.suffixe)
 
     vol_publiee = publier_volatilite_europe(raw, raw_long, snap)                            # § 4.49
     n_lignes = 0
