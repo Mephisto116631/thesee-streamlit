@@ -45,6 +45,16 @@ describe("plan d'achat", () => {
     expect(p.tranches[0].ordres[1].quantite).toBe(2);
     expect(p.nonInvesti).toBeCloseTo(100);
   });
+  it("actions entières : le reliquat achète des actions des lignes encore en retard (UX § 42)", () => {
+    const L = [{ symbol: "A", poids: 1 / 3 }, { symbol: "B", poids: 1 / 3 }, { symbol: "C", poids: 1 / 3 }];
+    const p = planAchat(100, L, { A: 25, B: 25, C: 25 }, 1, { ...REGLAGES_DEFAUT, fractions: false, fraisChange: 0 });
+    // 33,33 € par ligne : 1 action chacune (75 €), puis le reste (25 €) en achète une de plus
+    expect(p.tranches[0].ordres.map((o) => o.quantite).sort()).toEqual([1, 1, 2]);
+    expect(p.nonInvesti).toBeCloseTo(0);
+    // Une ligne plus chère que le reste n'est pas achetée en plus ; une ligne déjà à sa cible non plus
+    const q = planAchat(200, F[0].lignes, { A: 150, B: 50 }, 1, { ...REGLAGES_DEFAUT, fractions: false, fraisChange: 0 });
+    expect(q.tranches[0].ordres.map((o) => o.quantite)).toEqual([0, 2]);
+  });
   it("achat progressif : frais multipliés par le nombre d'ordres", () => {
     const p = planAchat(200, F[0].lignes, prix, 1, { ...REGLAGES_DEFAUT, fraisOrdre: 1, tranches: 4 });
     expect(p.nbOrdres).toBe(8);
