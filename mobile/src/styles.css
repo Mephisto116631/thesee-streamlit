@@ -674,4 +674,5 @@ body.avec-rail .screen { padding-right: 28px; }
 /* Présentation d'une entreprise (UX § 35) */
 .presentation { margin: 4px 0 10px; }
 .presentation p { margin: 0 0 4px; }
+.presentation a { color: var(--accent); }
 .presentation .trois-lignes { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

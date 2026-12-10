@@ -24,6 +24,7 @@ PAGES_US = ("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies", "https:
 FICHIER_EU = Path(__file__).resolve().parent / "data" / "zone_euro.csv"
 MAX_CAR = 420
 MIN_CAR = 40
+MIN_TITRES = 300                                          # en dessous, la lecture des listes a échoué : rien n'est écrit
 PAUSE = 0.2
 
 _SECTEUR_SPDR = "ETF SPDR qui réplique les entreprises du secteur {} du S&P 500."
@@ -44,7 +45,18 @@ ETF_FR = {
     "XLU": _SECTEUR_SPDR.format("services aux collectivités (électricité, gaz, eau)"),
     "XLV": _SECTEUR_SPDR.format("santé (laboratoires, équipements médicaux, assurance santé)"),
     "XLY": _SECTEUR_SPDR.format("consommation discrétionnaire (distribution, automobile, loisirs)"),
+    "EXSI.DE": "ETF qui sert ici de repère pour le marché des actions de la zone euro.",
 }
+
+# La page Nasdaq-100 n'a plus de tableau des composants (diagnostic du 10/12/2026) : page anglaise écrite à la main pour les titres
+# du Nasdaq-100 hors S&P 500. Les liens des listes passent avant ; un titre de page inexistant ne donne rien (rien n'est deviné).
+PAGES_EN_ECRITES = {
+    "ARM": "Arm Holdings", "ASML": "ASML Holding", "AZN": "AstraZeneca", "CCEP": "Coca-Cola Europacific Partners",
+    "GFS": "GlobalFoundries", "MELI": "Mercado Libre", "MSTR": "MicroStrategy", "PDD": "PDD Holdings", "SHOP": "Shopify",
+    "TEAM": "Atlassian", "TRI": "Thomson Reuters", "TTD": "The Trade Desk", "ZS": "Zscaler",
+}
+# Phrase qui finit par une initiale ou une abréviation (« A. O. Smith », « J.B. Hunt », « Apple Inc. ») : on ne coupe pas là.
+_ABREV = re.compile(r"(?:\b[A-ZÀ-Þ]|\b(?:Inc|Corp|Co|Ltd|Jr|Sr|St|Dr|Mr|Mrs|Mme|av|apr|env|vol|cf))\.$")
 
 
 # ------------------------------------------------------------------------------
@@ -53,11 +65,17 @@ ETF_FR = {
 def resumer(texte: str, max_car: int = MAX_CAR, n_phrases: int = 2) -> str:
     """Les deux premières phrases, sans parenthèses ni espaces en trop ; coupé proprement au-delà de max_car."""
     t = str(texte or "")
-    for _ in range(3):                                   # parenthèses imbriquées
+    for _ in range(3):                                   # parenthèses imbriquées ; crochets (prononciation)
         t = re.sub(r"\s*\([^()]*\)", "", t)
+        t = re.sub(r"\s*\[[^\[\]]*\]", "", t)
     t = re.sub(r"\s+", " ", t).strip()
     t = re.sub(r"\s+([,.;])", r"\1", t)
-    phrases = re.split(r"(?<=[.!?])\s+(?=[A-ZÀ-ÖØ-Þ«\d])", t)
+    phrases = []
+    for m in re.split(r"(?<=[.!?])\s+(?=[A-ZÀ-ÖØ-Þ«\d])", t):
+        if phrases and _ABREV.search(phrases[-1]):
+            phrases[-1] += " " + m
+        else:
+            phrases.append(m)
     out = ""
     for k, p in enumerate(phrases):
         if out and (len(out) + 1 + len(p) > max_car or k >= n_phrases):
@@ -69,13 +87,14 @@ def resumer(texte: str, max_car: int = MAX_CAR, n_phrases: int = 2) -> str:
 
 
 def titre_lien(cellule) -> str | None:
-    """Cellule lue avec extract_links : (texte, '/wiki/Apple_Inc.') -> 'Apple Inc.' ; None hors article."""
+    """Cellule lue avec extract_links : (texte, '/wiki/Apple_Inc.') -> 'Apple Inc.' ; None hors article de Wikipédia anglais.
+    Le lien peut être relatif ou complet (https://en.wikipedia.org/wiki/…, ce que renvoient les pages lues par le workflow)."""
     if not isinstance(cellule, tuple) or len(cellule) < 2 or not cellule[1]:
         return None
-    lien = str(cellule[1])
-    if not lien.startswith("/wiki/"):
+    m = re.match(r"(?:(?:https?:)?//en\.wikipedia\.org)?/wiki/([^?#]+)", str(cellule[1]))
+    if not m:
         return None
-    t = unquote(lien[6:].split("#")[0]).replace("_", " ").strip()
+    t = unquote(m.group(1)).replace("_", " ").strip()
     if not t or ":" in t:                                # Fichier:, Aide:, Special: …
         return None
     return t
@@ -159,16 +178,20 @@ def url_page(lang: str, titre: str) -> str:
 # Réseau (Wikipédia) : seulement dans le workflow
 # ------------------------------------------------------------------------------
 def _get(url: str, params: dict | None = None) -> requests.Response:
+    dernier = "aucune réponse"
     for essai in range(4):
         try:
             r = requests.get(url, params=params, headers=ENTETES, timeout=30)
             time.sleep(PAUSE)
             if r.status_code == 200:
                 return r
-        except requests.RequestException:
-            pass
+            dernier = f"HTTP {r.status_code}, {len(r.url)} caractères d'adresse : {r.text[:300]!r}"
+            if r.status_code == 429:                     # trop de demandes : on attend ce que le serveur demande
+                time.sleep(min(60, int(r.headers.get("Retry-After") or 0)))
+        except requests.RequestException as e:
+            dernier = f"{type(e).__name__} : {e}"
         time.sleep(2 ** essai)
-    raise RuntimeError(f"Wikipédia injoignable : {url}")
+    raise RuntimeError(f"Wikipédia injoignable : {url} ({dernier})")
 
 
 def _api(lang: str, params: dict) -> dict:
@@ -212,11 +235,25 @@ def extraits(titres: list[str], lang: str) -> dict[str, tuple[str, str]]:
     return out
 
 
+def _diagnostic(url: str, tables: list[pd.DataFrame]) -> None:
+    """Page lue sans aucun lien : ce que pandas a vu, pour corriger sans deviner."""
+    print(f"[PRÉSENTATIONS][DIAGNOSTIC] {url} : {len(tables)} tableaux")
+    for t in sorted(tables, key=len, reverse=True)[:3]:
+        cellules = [repr(x)[:90] for x in t.iloc[0, :4]] if len(t) else []
+        print(f"    {len(t)} lignes ; en-tête sur {t.columns.nlevels} niveau(x) : {[_nom_col(c) for c in t.columns][:8]} ; "
+              f"1re ligne : {cellules}")
+
+
 def liens_symboles() -> dict[str, str]:
     """Symbole (format Yahoo) -> titre de l'article anglais, depuis les listes de l'univers."""
     out = {}
     for url in PAGES_US:
-        for tic, _, titre in liens_tables(_tables_liens(url), n_min=50):
+        tables = _tables_liens(url)
+        lignes = liens_tables(tables, n_min=50)
+        print(f"[PRÉSENTATIONS] {url} : {len(lignes)} lignes avec lien")
+        if not lignes:
+            _diagnostic(url, tables)
+        for tic, _, titre in lignes:
             s = tic.replace(".", "-").upper()
             if re.fullmatch(r"[A-Z][A-Z0-9-]{0,6}", s):
                 out.setdefault(s, titre)
@@ -224,32 +261,40 @@ def liens_symboles() -> dict[str, str]:
     univers = pd.read_csv(FICHIER_EU)
     for _, (url, suffixe, _) in INDICES.items():
         try:
-            out.update({k: v for k, v in associer_eu(liens_tables(_tables_liens(url)), suffixe, univers).items() if k not in out})
+            tables = _tables_liens(url)
+            assoc = associer_eu(liens_tables(tables), suffixe, univers)
+            print(f"[PRÉSENTATIONS] {url} : {len(assoc)} titres associés")
+            if not assoc:
+                _diagnostic(url, tables)
+            out.update({k: v for k, v in assoc.items() if k not in out})
         except Exception as e:                           # une page d'indice en panne ne bloque pas les autres
             print(f"[PRÉSENTATIONS][AVERTISSEMENT] {url} : {type(e).__name__} : {e}")
-    return out
+    return completer(out)
+
+
+def completer(liens: dict[str, str]) -> dict[str, str]:
+    """Ajoute les pages écrites à la main aux symboles que les listes n'ont pas liés."""
+    return {**PAGES_EN_ECRITES, **liens}
 
 
 def construire() -> tuple[list[dict], dict]:
     liens = {s: t for s, t in liens_symboles().items() if s not in ETF_FR}
     fr_de = titres_fr(list(liens.values()))
-    ext_fr = extraits(list(fr_de.values()), "fr")
-    sans_fr = [t for t in set(liens.values()) if fr_de.get(t) not in ext_fr]
-    ext_en = extraits(sans_fr, "en")
+    res_fr = {t: (fin, resumer(x)) for t, (fin, x) in extraits(list(fr_de.values()), "fr").items()}
+    res_fr = {t: v for t, v in res_fr.items() if len(v[1]) >= MIN_CAR}          # trop court : l'anglais prend la place
+    sans_fr = [t for t in set(liens.values()) if fr_de.get(t) not in res_fr]
+    res_en = {t: (fin, resumer(x)) for t, (fin, x) in extraits(sans_fr, "en").items()}
+    res_en = {t: v for t, v in res_en.items() if len(v[1]) >= MIN_CAR}
     lignes = [{"symbol": s, "texte": t, "langue": "fr", "source": "thesee", "titre": None, "url": None} for s, t in ETF_FR.items()]
     compte = {"fr": 0, "en": 0, "sans": 0, "etf": len(ETF_FR)}
     for sym, titre_en in sorted(liens.items()):
-        if fr_de.get(titre_en) in ext_fr:
-            titre, texte = ext_fr[fr_de[titre_en]]
+        if fr_de.get(titre_en) in res_fr:
+            titre, r = res_fr[fr_de[titre_en]]
             lang = "fr"
-        elif titre_en in ext_en:
-            titre, texte = ext_en[titre_en]
+        elif titre_en in res_en:
+            titre, r = res_en[titre_en]
             lang = "en"
         else:
-            compte["sans"] += 1
-            continue
-        r = resumer(texte)
-        if len(r) < MIN_CAR:
             compte["sans"] += 1
             continue
         compte[lang] += 1
@@ -260,6 +305,10 @@ def construire() -> tuple[list[dict], dict]:
 def main() -> int:
     import db
     lignes, compte = construire()
+    if compte["fr"] + compte["en"] < MIN_TITRES:          # pages mal lues : on n'écrit rien et le workflow passe au rouge
+        print(f"[PRÉSENTATIONS][ERREUR] {compte['fr'] + compte['en']} présentations Wikipédia (attendu au moins {MIN_TITRES}) : "
+              f"rien n'est écrit")
+        return 1
     for x in lignes:
         x["maj"] = pd.Timestamp.now("UTC").isoformat()
     db.upsert_rows("presentations", lignes, on_conflict="symbol")

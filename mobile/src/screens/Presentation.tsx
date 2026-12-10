@@ -3,7 +3,13 @@ import { useState } from "preact/hooks";
 import { api } from "../api";
 import { useData } from "../components";
 
+// Une instance par titre (key) : en passant d'une fiche à l'autre, le texte du titre précédent ne reste pas affiché pendant le
+// chargement, et « Lire la suite » repart replié.
 export function Presentation({ symbol }: { symbol: string }) {
+  return <Corps key={symbol} symbol={symbol} />;
+}
+
+function Corps({ symbol }: { symbol: string }) {
   const r = useData(() => api.presentation(symbol), [symbol]);
   const [ouvert, setOuvert] = useState(false);
   const p = r.data;
