@@ -4439,3 +4439,62 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
     ici ;
   - la piste du § 50 reste ouverte : garder 12 lignes, mais n'acheter que les 2 ou 3 lignes les plus en retard à chaque apport. Elle
     réduirait les ordres sans réduire la diversification. Elle n'est pas testée.
+
+## 52. Résultat : apports sur 2 ou 3 lignes, et PEA en actions entières (§ 4.73 ; lot du 10/12/2026 22:05 UTC, run n° 48656462913, PR #123)
+
+### 52.1 États-Unis (compte-titres, fractions)
+
+| 200 € tous les 2 mois, 1 €/ordre, 2006-2026 | Rendement | Volatilité | Perte maximale | Sharpe | Valeur finale (24 800 € versés) | Ordres par an | Frais par an | Écart moyen à la cible |
+|---|---|---|---|---|---|---|---|---|
+| Toutes les lignes en retard (en service) | 12,6 %/an | 28,2 % | −44,6 % | 0,39 | 111 267 € | 71 | 157 € | 5,3 % |
+| **2 lignes par apport** | **13,4 %/an** | 28,3 % | −44,4 % | 0,41 | 114 636 € | **47** | **136 €** | 5,5 % |
+| 3 lignes par apport | 13,0 %/an | 28,2 % | −44,7 % | 0,40 | 113 194 € | 52 | 140 € | 5,7 % |
+
+- **Par moitié**, rendement : référence 15,2 % puis 10,3 % ; 2 lignes 16,9 % puis 10,3 % ; 3 lignes 16,0 % puis 10,3 %. La volatilité
+  et la perte maximale ne bougent pas de plus de 0,2 point sur aucune période.
+- **Règle de décision** : 2 lignes passe toutes les règles, sur 2006-2026 et sur chaque moitié. **2 lignes par apport est retenu** pour
+  « J'ajoute de l'argent » sur le compte-titres.
+- **Lecture** :
+  - 24 ordres de moins par an, et 21 € de frais en moins par an ;
+  - le gain de rendement vient entièrement de 2006-2015 (+1,7 point par an), rien sur 2016-2026. Acheter les lignes les plus en
+    retard revient à acheter celles qui ont fait le moins bien depuis la révision. Un gain sur une seule moitié peut tenir en partie
+    au hasard : ce n'est pas une promesse, la règle demandait seulement de ne pas faire pire ;
+  - le portefeuille s'écarte à peine plus de sa cible entre deux révisions (5,5 % mal placé en moyenne, contre 5,3 %).
+
+### 52.2 Europe (PEA, titres de la zone euro, survivants seulement)
+
+| 200 € tous les 2 mois, 1 €/ordre, 2011-2026 | Rendement | Volatilité | Perte maximale | Sharpe | Valeur finale (18 200 € versés) | Ordres par an | Frais par an | Écart moyen à la cible | Espèces (moyenne) |
+|---|---|---|---|---|---|---|---|---|---|
+| F : fractions (référence théorique) | 22,4 %/an | 21,3 % | −38,7 % | 0,96 | 213 658 € | 79 | 144 € | 5,0 % | 0 % |
+| E : actions entières (en service) | 22,4 %/an | 21,3 % | −38,8 % | 0,96 | 198 606 € | 64 | 126 € | 9,1 % | 2,1 % |
+| **E2 : actions entières, 2 lignes** | **22,8 %/an** | 21,2 % | −38,7 % | 0,98 | 199 292 € | **41** | **102 €** | 10,5 % | 3,9 % |
+| E3 : actions entières, 3 lignes | 22,7 %/an | 21,2 % | −38,8 % | 0,98 | 198 589 € | 47 | 108 € | 9,8 % | 3,2 % |
+
+- **Attention aux niveaux** : 22 % par an, c'est le biais du survivant. On ne garde que les titres d'aujourd'hui, donc les gagnants
+  connus après coup (§ 4.40). Seules les comparaisons entre variantes comptent ici, pas les niveaux.
+- **Par moitié**, rendement (2011-2018 puis 2019-2026) :
+  - F : 9,0 % puis 37,3 % ;
+  - E : 9,6 % puis 36,6 % ;
+  - E2 : 10,1 % puis 36,7 % ;
+  - E3 : 10,1 % puis 36,6 %.
+- **Règle de décision** : E2 n'est pas pire que E sur aucune période. **2 lignes par apport est retenu aussi pour le PEA.**
+- **Coût des actions entières** (E contre F), pour information :
+  - aucun coût sur le rendement annuel pondéré par le temps (22,4 % dans les deux cas), ni sur la volatilité ou la perte maximale ;
+  - 2 % du portefeuille reste en espèces en moyenne, et l'écart à la cible a presque doublé (9,1 % contre 5,0 %) : les actions
+    chères ne s'achètent pas avec 200 € ;
+  - la valeur finale est 7 % plus basse (198 606 € contre 213 658 €) : sur 2019-2026, quand l'essentiel de l'argent est placé, E fait
+    0,8 point de moins par an. Sur 2011-2018, il fait 0,7 point de mieux. Ces écarts de sens opposé tiennent surtout au hasard des
+    titres qu'on peut ou non acheter.
+
+### 52.3 Suite et correction
+
+- **Appli** : les deux règles retenues touchent « J'ajoute de l'argent », dans Portefeuille. On demande d'abord l'accord de
+  l'utilisateur.
+- **Correction du § 51 (reproduction)** :
+  - la référence de cet essai (12,6 %/an, 111 267 €) est **identique** à celle du § 50, mesurée 7 h plus tôt ;
+  - les cours téléchargés à des heures différentes n'expliquent donc pas l'écart avec la référence à 12 lignes du § 51 (12,8 %/an,
+    114 548 €), contrairement à ce que disait le § 51 ;
+  - le code des deux chemins est le même (`frontiere_lambdas` avec `n_max=12` ou par défaut). La cause n'est pas trouvée : sans doute
+    un calcul non reproductible d'un passage à l'autre ;
+  - les décisions restent valables : chaque règle compare des variantes calculées dans **le même passage**, avec la même IA et les
+    mêmes données. Un écart d'environ 0,2 point entre deux passages reste possible ; à vérifier lors d'un prochain lot.
