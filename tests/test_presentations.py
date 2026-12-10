@@ -153,9 +153,11 @@ def test_meme_entreprise():
     assert pr.meme_entreprise(sans_symbole, "MONT.BR", "Montea Comm. VA", "Montea")                    # nom identique
     assert not pr.meme_entreprise(sans_symbole, "MONT.BR", "Montea Comm. VA", "Montea Park")
     assert pr.meme_entreprise(_cote(direct="UPR"), "UPR.IR", "Uniphar plc", "Uniphar")
+    assert pr.raison_refus({}, "KALMAR.HE", "Kalmar Oyj", "Kalmar") == "non coté dans Wikidata"
+    assert pr.raison_refus(_cote("XYZ"), "OMV.VI", "OMV AG", "OMV") == "symboles Wikidata ['XYZ'] ≠ OMV"
 
 
-def test_chercher_fr_garde_la_premiere_page_verifiee(monkeypatch):
+def test_chercher_fr_garde_la_premiere_page_verifiee(monkeypatch, capsys):
     def faux_get(url, params=None, headers=None, timeout=None):
         if "wikidata" in url:
             assert set(params["ids"].split("|")) == {"Q10", "Q11", "Q12"}
@@ -171,6 +173,9 @@ def test_chercher_fr_garde_la_premiere_page_verifiee(monkeypatch):
     monkeypatch.setattr(pr, "PAUSE", 0)
     r = pr.chercher_fr({"KALMAR.HE": ("Kalmar", "Kalmar Oyj"), "OMV.VI": ("OMV", "OMV Aktiengesellschaft"), "VIDE": ("", "")})
     assert r == {"KALMAR.HE": "Kalmar (entreprise)"}           # la ville (non cotée) et l'autre symbole sont écartés
+    sortie = capsys.readouterr().out
+    assert "[PRÉSENTATIONS][ÉCARTÉ] OMV.VI « OMV » : « Autre » (symboles Wikidata ['XYZ'] ≠ OMV)" in sortie
+    assert "KALMAR.HE" not in sortie
 
 
 def test_completer_pages_ecrites_apres_les_listes():

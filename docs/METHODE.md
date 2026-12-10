@@ -2633,6 +2633,27 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 - **Frais de la poche risquée** : écart de 0,1 % sur les montants échangés à chaque remise à 10 %, comme pour la base.
 - **Mise en œuvre** : `backtest_risque.poche_risquee` ; examen `examen_poche_risquee`, lancé à la main.
 
+### 4.67 Nom et secteur des titres du Nasdaq-100 hors S&P 500 (écrit le 10/12/2026, avant le code ; demande de l'utilisateur ; données, aucun essai)
+- **Constat** :
+  - la page Wikipédia du Nasdaq-100 n'a plus de tableau des composants lisible, d'après le diagnostic des présentations (UX § 35) ;
+  - l'univers US prend donc la liste écrite dans le code, avec **le symbole pour nom** et le secteur **« Inconnu »** ;
+  - 13 titres sont touchés, ceux qui ne sont pas aussi dans le S&P 500 : ASML, ARM, AZN, CCEP, GFS, MELI, MSTR, PDD, SHOP, TEAM,
+    TRI, TTD, ZS.
+- **Conséquences** :
+  - la poche Tech automatique (secteur « Information Technology », UX § 30) ne peut pas les choisir ;
+  - la fiche les compare à la médiane d'un secteur « Inconnu » au lieu de leurs pairs ;
+  - le nom affiché est le symbole.
+- **Règle** :
+  - pour chaque titre de l'univers US au secteur « Inconnu », ou dont le nom est le symbole, on lit **le nom et le secteur de Yahoo**,
+    comme pour l'Europe (§ 4.40) ;
+  - le secteur Yahoo est ramené au nom GICS par la même table (« Technology » → « Information Technology », « Healthcare » →
+    « Health Care »…) ;
+  - si Yahoo ne répond pas, le titre reste tel quel (2 essais par titre).
+- **Limite** : le secteur de Yahoo n'est pas exactement le GICS. Il est très proche pour ces grandes entreprises, et c'est la même source
+  que pour l'Europe.
+- **Ce qui ne change pas** : la liste des membres et la méthode de calcul.
+- **Mise en œuvre** : `universe.completer_yahoo`, appelé par `get_univers_complet`, donc à chaque synchronisation.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)

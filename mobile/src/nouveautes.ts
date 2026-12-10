@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 30, date: "2026-12-10", titre: "Humeur du marché : la cause à côté du mot", lien: "#/",
+    texte: "Sur l'Accueil, à côté de « Tendu » ou « Normal », ce qui fait pencher l'humeur : le VIX, le crédit ou la tendance. "
+      + "Le VIX garde sa jauge, et le crédit et la tendance ont maintenant leur ligne, avec leur chiffre." },
   { n: 29, date: "2026-12-10", titre: "Ce que fait chaque entreprise", lien: "#/portefeuille",
     texte: "Sur la fiche d'un titre et dans la carte d'une ligne : deux phrases pour savoir ce que fait l'entreprise, tirées de "
       + "Wikipédia (en anglais quand il n'y a pas de page en français, c'est indiqué). Les ETF ont une ligne écrite par Thésée." },
