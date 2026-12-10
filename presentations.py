@@ -193,15 +193,21 @@ def tickers_wikidata(claims: dict) -> set[str]:
     return {re.sub(r"[^A-Z0-9]", "", v.split(":")[-1].upper()) for v in vus if isinstance(v, str)} - {""}
 
 
-def meme_entreprise(claims: dict, symbole: str, nom: str, titre: str) -> bool:
-    """Page trouvée par la recherche : retenue si l'élément Wikidata est coté (P414) avec le même symbole (P249) ; si Wikidata ne
-    donne aucun symbole, si le titre de la page est exactement le nom de l'entreprise. Jamais une page non cotée."""
+def raison_refus(claims: dict, symbole: str, nom: str, titre: str) -> str | None:
+    """Pourquoi une page trouvée par la recherche n'est pas retenue (None : retenue). Retenue si l'élément Wikidata est coté (P414)
+    avec le même symbole (P249) ; si Wikidata ne donne aucun symbole, si le titre de la page est exactement le nom de l'entreprise."""
     if not claims.get("P414"):
-        return False
+        return "non coté dans Wikidata"
     tickers = tickers_wikidata(claims)
     if tickers:
-        return racine(symbole) in tickers
-    return bool(_normaliser(requete(nom))) and _normaliser(requete(titre)) == _normaliser(requete(nom))
+        return None if racine(symbole) in tickers else f"symboles Wikidata {sorted(tickers)[:4]} ≠ {racine(symbole)}"
+    if _normaliser(requete(nom)) and _normaliser(requete(titre)) == _normaliser(requete(nom)):
+        return None
+    return "coté sans symbole, titre différent du nom"
+
+
+def meme_entreprise(claims: dict, symbole: str, nom: str, titre: str) -> bool:
+    return raison_refus(claims, symbole, nom, titre) is None
 
 
 def _resoudre(q: dict, titre: str) -> str:
@@ -295,10 +301,15 @@ def chercher_fr(cibles: dict[str, tuple[str, str]]) -> dict[str, str]:
         claims.update({qid: e.get("claims", {}) for qid, e in rep.get("entities", {}).items()})
     out = {}
     for sym, liste in candidats.items():
+        refus = []
         for titre, qid in liste:
-            if meme_entreprise(claims.get(qid, {}), sym, cibles[sym][1], titre):
+            r = raison_refus(claims.get(qid, {}), sym, cibles[sym][1], titre)
+            if r is None:
                 out[sym] = titre
                 break
+            refus.append(f"« {titre} » ({r})")
+        else:                                            # diagnostic : ce qui a été trouvé et pourquoi rien n'est retenu
+            print(f"[PRÉSENTATIONS][ÉCARTÉ] {sym} « {cibles[sym][0]} » : " + ("; ".join(refus[:3]) or "aucun résultat"))
     return out
 
 

@@ -194,7 +194,33 @@ def get_univers_complet() -> pd.DataFrame:
     combined = pd.concat([sp500, nasdaq, etfs], ignore_index=True)
     combined = combined.drop_duplicates(subset="symbol", keep="first").reset_index(drop=True)
     combined = combined.sort_values("symbol").reset_index(drop=True)
-    return combined
+    return completer_yahoo(combined)
+
+
+def completer_yahoo(df: pd.DataFrame, infos=None) -> pd.DataFrame:
+    """METHODE § 4.67 : nom et secteur Yahoo (ramené au GICS) pour les titres au secteur « Inconnu » ou dont le nom est le symbole,
+    par exemple les titres du Nasdaq-100 hors S&P 500 quand la liste Wikipédia est illisible. Sans réponse : titre inchangé."""
+    from outils.univers_zone_euro import SECTEURS_GICS, _infos_yahoo
+    infos = infos or (lambda s: _infos_yahoo(s, essais=2))
+    a_faire = df.index[(df["secteur"] == "Inconnu") | (df["nom"] == df["symbol"])]
+    if len(a_faire) == 0:
+        return df
+    df = df.copy()
+    n_nom = n_sect = 0
+    for i in a_faire:
+        s = df.at[i, "symbol"]
+        try:
+            d = infos(s) or {}
+        except Exception:
+            d = {}
+        if d.get("nom") and df.at[i, "nom"] == s:
+            df.at[i, "nom"] = str(d["nom"])
+            n_nom += 1
+        if SECTEURS_GICS.get(d.get("secteur_yahoo")) and df.at[i, "secteur"] == "Inconnu":
+            df.at[i, "secteur"] = SECTEURS_GICS[d["secteur_yahoo"]]
+            n_sect += 1
+    print(f"[UNIVERS] § 4.67 : {len(a_faire)} titres sans nom ou sans secteur ; Yahoo a donné {n_nom} noms et {n_sect} secteurs.")
+    return df
 
 
 def search_tickers(query: str, univers_df: pd.DataFrame, limit: int = 25) -> pd.DataFrame:
