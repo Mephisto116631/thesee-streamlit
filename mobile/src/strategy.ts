@@ -139,6 +139,25 @@ export function datesTranches(n: number, frequence: "semaine" | "mois", depart =
   return out;
 }
 
+/** Actions entières (PEA, ou courtier sans fractions ; UX § 42) : le reliquat achète une action de plus, une par une, pour la ligne
+ *  la plus en retard sur son montant cible dont le prix tient dans le reste ; arrêt quand plus aucune ligne en retard n'est abordable. */
+export function completerEntieres(ordres: { prix: number; quantite: number; montantEur: number; investiEur: number }[],
+                                  budgetEur: number, eurusd: number, fraisChange: number): void {
+  const prixEur = (o: { prix: number }) => (o.prix > 0 ? o.prix / eurusd / (1 - fraisChange) : Infinity);
+  let reste = budgetEur - ordres.reduce((a, o) => a + o.investiEur, 0);
+  for (let garde = 0; garde < 10000; garde++) {
+    let meilleur: (typeof ordres)[number] | null = null;
+    for (const o of ordres) {
+      const retard = o.montantEur - o.investiEur;
+      if (retard > 1e-9 && prixEur(o) <= reste + 1e-9 && (!meilleur || retard > meilleur.montantEur - meilleur.investiEur)) meilleur = o;
+    }
+    if (!meilleur) return;
+    meilleur.quantite += 1;
+    meilleur.investiEur += prixEur(meilleur);
+    reste -= prixEur(meilleur);
+  }
+}
+
 export function planAchat(
   capital: number, lignes: { symbol: string; poids: number }[], prix: Record<string, number | null | undefined>,
   eurusd: number, r: Reglages, depart = new Date(),
@@ -147,9 +166,8 @@ export function planAchat(
   const nbOrdresPrevus = lignes.length * n;
   const fraisOrdres = nbOrdresPrevus * r.fraisOrdre;
   const aInvestir = Math.max(0, capital - fraisOrdres);
-  const tranches: Tranche[] = datesTranches(n, r.frequence, depart).map((date) => ({
-    date,
-    ordres: lignes.map((l) => {
+  const tranches: Tranche[] = datesTranches(n, r.frequence, depart).map((date) => {
+    const ordres = lignes.map((l) => {
       const p = prix[l.symbol] ?? 0;
       const montantEur = (aInvestir / n) * l.poids;
       const montantUsd = montantEur * (1 - r.fraisChange) * eurusd;
@@ -157,8 +175,10 @@ export function planAchat(
       const quantite = r.fractions ? Math.floor(brut * 10000) / 10000 : Math.floor(brut);
       const investiEur = p > 0 ? (quantite * p) / eurusd / (1 - r.fraisChange) : 0;
       return { symbol: l.symbol, montantEur, montantUsd, prix: p, quantite, limite: Math.round(p * (1 + (r.margeLimite ?? MARGE_LIMITE)) * 100) / 100, investiEur };
-    }),
-  }));
+    });
+    if (!r.fractions) completerEntieres(ordres, aInvestir / n, eurusd, r.fraisChange);
+    return { date, ordres };
+  });
   const investi = tranches.reduce((a, t) => a + t.ordres.reduce((b, o) => b + o.investiEur, 0), 0);
   const nonInvesti = Math.max(0, aInvestir - investi);
   const fraisChangeEur = investi * r.fraisChange;

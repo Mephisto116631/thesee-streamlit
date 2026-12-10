@@ -25,9 +25,10 @@ export function PlanAchat({ capital, lignes, prix, eurusd, annees, seuil }: {
     setEtal(n);
     try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* ignore */ }
   };
-  const r: Reglages = { ...etal, fraisOrdre: params.fraisOrdre, fraisChange: params.fraisChange, fractions: params.fractions, margeLimite: params.margeLimite };
-  // Europe (PEA) : titres cotés en euros, aucun change (taux 1, ordres en euros)
+  // Europe (PEA) : titres cotés en euros, aucun change (taux 1, ordres en euros) ; actions entières seulement (UX § 42)
   const europe = lireMarche() === "eu";
+  const r: Reglages = { ...etal, fraisOrdre: params.fraisOrdre, fraisChange: params.fraisChange, fractions: params.fractions && !europe,
+    margeLimite: params.margeLimite };
   const fx = tauxConversion(eurusd);
   const devise = europe ? "EUR" : params.deviseOrdres ?? "EUR";
   const symb = devise === "EUR" ? "€" : "$";
@@ -44,7 +45,7 @@ export function PlanAchat({ capital, lignes, prix, eurusd, annees, seuil }: {
       <Card title="Passer les ordres" class="tint-accent" repliable ouvert={false} id="ordres">
         <p class="hint" style={{ marginTop: 0 }}>
           Frais {num(r.fraisOrdre, 2)} € par ordre · {europe ? "pas de change (cotation en euros)" : <>change {pct(r.fraisChange, 2, false)}</>} ·
-          {" "}{r.fractions ? "fractions d'actions" : "actions entières"} ·
+          {" "}{r.fractions ? "fractions d'actions" : europe ? "actions entières (PEA : pas de fractions)" : "actions entières"} ·
           prix limite + {pct(r.margeLimite ?? 0, 1, false)} — <a href="#/parametres">modifier dans Paramètres</a>
         </p>
         <div class="field" style={{ marginTop: "10px" }}>Achat en

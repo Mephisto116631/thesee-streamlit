@@ -2757,6 +2757,36 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
     jours depuis mai 2007 ;
   - le substitut reste en place si le fichier devient illisible ou plus vieux de 5 jours.
 
+
+### 4.72 Essai : combien de lignes ? 6, 8, 10 ou 12 (protocole écrit le 10/12/2026, AVANT le code et tout résultat ; demande de l'utilisateur)
+- **Question** : avec 1 € par ordre et des apports de 200 €, l'appli conseille-t-elle trop de lignes ? Aujourd'hui, c'est 12 au plus
+  par marché, chacune entre 3 % et 20 %, un choix de lisibilité jamais essayé au labo (§ 2).
+- **Base** : la méthode en service (§§ 4.66 et 4.70) :
+  - « Je limite le risque » à 15 %, variante hybride, membres du S&P 500 de chaque date ;
+  - révision tous les 6 mois, frais réels ;
+  - apports de 200 € tous les 2 mois, sans rien vendre, vers la cible de la révision (règle retenue au § 50).
+- **Variantes** : au plus **6, 8, 10 ou 12 lignes**, chacune entre 3 % et 20 %. 12 est la référence actuelle. Seul le nombre maximal
+  change, avec le même optimiseur et la même frontière.
+- **Mesures**, sur 2006-2026 et sur chaque moitié :
+  - rendement pondéré par le temps ;
+  - volatilité réalisée ;
+  - perte maximale ;
+  - ratio de Sharpe ;
+  - valeur finale ;
+  - ordres et frais par an ;
+  - nombre moyen de lignes.
+  Pour information seulement : les mêmes mesures sans apports, avec 10 000 € placés en une fois.
+- **Règle de décision**, écrite avant tout résultat :
+  - le nouveau maximum par défaut est **le plus petit nombre parmi 6, 8 et 10** qui n'est pas pire que 12 au-delà des tolérances du
+    § 4.52 (volatilité +0,5 point, perte maximale −2 points, rendement net −0,5 point) ;
+  - la règle vaut avec 1 € par ordre et les apports, sur 2006-2026 **et** sur chaque moitié ;
+  - si aucun ne passe, 12 reste ;
+  - le réglage « Nombre de lignes maximum » de Paramètres reste libre.
+- **Mise en œuvre** :
+  - `portefeuille.frontiere_lambdas(…, n_max)` ;
+  - `backtest_risque.backtest(…, n_max_lignes=(6, 8, 10, 12))`, qui entraîne l'IA une seule fois ;
+  - `backtest_risque.apports_reel` ;
+  - examen `examen_lignes`, lancé à la main.
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
