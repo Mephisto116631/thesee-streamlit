@@ -13,6 +13,12 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 40, date: "2026-12-10", titre: "Nombre de lignes : un curseur", lien: "#/portefeuille",
+    texte: "Dans Portefeuille, sous le choix du risque : au plus 6, 8, 10 ou 12 lignes. Dessous, ce que l'essai du labo a mesuré "
+      + "pour ce nombre : rendement, pire baisse, valeur finale et frais. 12 reste le réglage par défaut." },
+  { n: 39, date: "2026-12-10", titre: "PEA : actions entières seulement", marche: "eu", lien: "#/portefeuille",
+    texte: "Sur l'onglet Europe, le plan d'achat et « J'ajoute de l'argent » comptent en actions entières, comme le PEA l'impose. "
+      + "L'argent qui reste achète une action de plus pour la ligne la plus en retard, si son prix tient dedans." },
   { n: 38, date: "2026-12-10", titre: "Le choix du risque est revenu en haut", lien: "#/portefeuille",
     texte: "Dans Portefeuille, sous la jauge du risque : « Historique 3 ans » ou « Prévision 6 mois », pour voir tout de suite ce que "
       + "ça change sur les actions et les montants. Le ⓘ explique les deux en clair." },

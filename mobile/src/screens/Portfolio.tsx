@@ -5,6 +5,7 @@ import { avecHorsIndice, frontiere as calculerFrontiere, horsIndiceNonImposes, r
 import { calculerPoche, candidatsExclus, clePoche, ecrireLignesPoche, usePoche } from "../poche";
 import { CarteApport } from "./Apport";
 import { CartePoche } from "./PocheRisquee";
+import { CurseurLignes } from "./CurseurLignes";
 import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
 import { choisirMarge, seuilRentabilite, choisirPoint, choisirPointRisque, HORIZON_DEFAUT, HORIZONS, melangePoche, planAchat, projection } from "../strategy";
@@ -326,7 +327,7 @@ export function Portfolio() {
               <p class="hint legende-hors"><span class="echantillon-hors" aria-hidden="true" />
                 Sous {pct(volMin / margeInfo.m, 0, false)}, les actions seules ne suffisent plus{params.pocheSansRisque !== false
                   ? " : une poche sans risque les complète." : " : baisser le curseur ne change plus rien."}
-                <Info>Le portefeuille d'actions le plus calme possible (12 titres au plus) a un risque de {pct(volMin, 0, false)}. L'appli vise un peu
+                <Info>Le portefeuille d'actions le plus calme possible ({params.nMaxLignes} titres au plus) a un risque de {pct(volMin, 0, false)}. L'appli vise un peu
                   sous ta limite (marge de prudence), ce qui correspond à une limite de {pct(volMin / margeInfo.m, 0, false)}.
                   {params.pocheSansRisque !== false ? " En dessous, elle garde ces actions et en achète moins : le reste va dans une poche sans risque."
                     : " La poche sans risque est désactivée dans les Paramètres."}</Info></p>
@@ -335,6 +336,8 @@ export function Portfolio() {
               {" "}<button class="link petit" onClick={() => { setPlus(true); setTimeout(() => allerA({ nom: "", haut: posSection("fiabilite"), cle: "fiabilite" }), 50); }}>Fiabilité ›</button></p>}
           </div>
         )}
+        {/* Nombre de lignes sous le choix du risque, avec la conséquence mesurée au labo (UX § 43) */}
+        <CurseurLignes n={params.nMaxLignes} eu={infoMarche().code === "eu"} />
       </Card>
 
       {reco.loading && !reco.data ? <Loading /> : !choix || !melange ? (

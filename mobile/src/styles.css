@@ -689,3 +689,12 @@ body.avec-rail .screen { padding-right: 28px; }
 .curseur-credit .aujourdhui { font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
 .curseur-credit .crans { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-right: 70px; }
 .curseur-credit .crans .on { color: var(--accent); font-weight: 700; }
+
+/* Curseur du nombre de lignes (UX § 43) */
+.curseur-lignes { margin-top: 12px; }
+.curseur-lignes input[type="range"] { width: 100%; margin: 6px 0 2px; accent-color: var(--accent); }
+.curseur-lignes .crans { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); padding: 0 4px; }
+.curseur-lignes .crans .on { color: var(--accent); font-weight: 700; }
+.curseur-lignes .conseq-lignes { margin-top: 6px; }
+.curseur-lignes .conseq-lignes p { margin: 4px 0; font-size: 12.5px; }
+.curseur-lignes .mesure-lignes.muted { color: var(--muted); }

@@ -191,6 +191,16 @@ export const api = {
       .filter((r) => (vus.has(r.nom) ? false : (vus.add(r.nom), true)));
   }, []),
 
+  /** Dernier essai « nombre de lignes » (METHODE §§ 4.72 et 51, UX § 43) : mesuré aux États-Unis, lu aussi depuis l'onglet
+   *  Europe ; seulement les mesures avec apports et la décision, pas tout le diagnostic. */
+  essaiLignes: () => cached<{ avec_apports: Record<string, any> | null; decision: { choix?: number } | null; cree_le: string } | null>(
+    "essai:examen_lignes", async () => {
+      const { data, error } = await sb!.from("derniers_essais").select("avec_apports:diagnostics->avec_apports,decision:diagnostics->decision,cree_le")
+        .eq("nom", "examen_lignes").order("id", { ascending: false }).limit(1).maybeSingle();
+      if (error) throw new Error(error.message);
+      return (data ?? null) as { avec_apports: Record<string, any> | null; decision: { choix?: number } | null; cree_le: string } | null;
+    }, null),
+
   /** Présentation d'une entreprise (docs/UX_2026-12.md § 35) : deux phrases de Wikipédia, ou une ligne écrite pour un ETF. */
   // Groupe « À vérifier » (§ 35) : ligne sous la clé « a_verifier:SYMBOLE », lue seulement s'il n'y a pas de présentation vérifiée.
   presentation: (symbol: string) => cached<{ texte: string; langue: string; source: string; titre: string | null; url: string | null } | null>(
