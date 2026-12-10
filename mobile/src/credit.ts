@@ -3,9 +3,11 @@ import { useEffect, useState } from "preact/hooks";
 import { zoneIndex } from "./ranges";
 
 export type Cran = "6m" | "1a" | "serie" | "5a" | "10a" | "20a";
+// Du plus ancien au plus récent (UX § 38) : le curseur se lit de gauche à droite jusqu'à « aujourd'hui ». « −3 ans » est la série
+// High Yield entière (depuis juil. 2023 aux États-Unis, déc. 2023 pour la zone euro) ; la phrase sous le curseur donne la date exacte.
 export const CRANS: { k: Cran; label: string }[] = [
-  { k: "6m", label: "6 mois" }, { k: "1a", label: "1 an" }, { k: "serie", label: "Série HY" },
-  { k: "5a", label: "5 ans" }, { k: "10a", label: "10 ans" }, { k: "20a", label: "20 ans" },
+  { k: "20a", label: "−20 ans" }, { k: "10a", label: "−10 ans" }, { k: "5a", label: "−5 ans" },
+  { k: "serie", label: "−3 ans" }, { k: "1a", label: "−1 an" }, { k: "6m", label: "−6 mois" },
 ];
 export interface CranCredit { pct: number; bp: number; depuis: string; serie: "hy" | "baa" }
 export interface MesureCredit extends CranCredit { cran: Cran; repli: boolean }

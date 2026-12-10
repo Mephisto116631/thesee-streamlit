@@ -684,6 +684,8 @@ body.avec-rail .screen { padding-right: 28px; }
 .presentation.a-verifier { border-left: 3px solid var(--border); padding-left: 10px; }
 
 /* Curseur de période du crédit (UX § 38) */
-.curseur-credit input[type="range"] { width: 100%; margin: 8px 0 2px; accent-color: var(--accent); }
-.curseur-credit .crans { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.curseur-credit .ligne-curseur { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; }
+.curseur-credit input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }
+.curseur-credit .aujourdhui { font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.curseur-credit .crans { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-right: 70px; }
 .curseur-credit .crans .on { color: var(--accent); font-weight: 700; }

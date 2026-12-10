@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 36, date: "2026-12-10", titre: "Curseur du crédit : du passé à aujourd'hui", lien: "#/",
+    texte: "Le curseur du crédit se lit maintenant de gauche à droite, du plus ancien au plus récent : −20 ans, −10 ans, −5 ans, "
+      + "−3 ans, −1 an, −6 mois, jusqu'à aujourd'hui." },
   { n: 35, date: "2026-12-10", titre: "J'ajoute de l'argent", lien: "#/portefeuille",
     texte: "Dans Portefeuille, sous le plan d'achat : tape un montant, l'appli lit tes positions et dit quoi acheter sans rien vendre. "
       + "La cible est recalculée avec les données du jour si l'essai du labo l'a adoptée, sinon c'est celle de la révision." },
