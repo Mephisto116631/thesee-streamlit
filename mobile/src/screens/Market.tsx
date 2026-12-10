@@ -27,6 +27,8 @@ export function Market({ go }: { go: (h: string) => void }) {
   const [favOnly, setFavOnly] = useState(false);
   // Groupe « À vérifier » (UX § 35) : titres sans présentation vérifiée
   const aVerifier = useData(api.presentationsAVerifier);
+  const verdicts = useData(api.mesVerdicts);   // titres que tu as validés : plus dans le groupe (UX § 35)
+  const valides = new Set((verdicts.data ?? []).filter((v) => v.verdict === "juste").map((v) => v.symbol));
   const [avOnly, setAvOnly] = useState(false);
   const favoris = getFavoris();
   const fiab = useFiabiliteVol();
@@ -48,16 +50,16 @@ export function Market({ go }: { go: (h: string) => void }) {
       (secteur === "Tous" || r.secteur === secteur) &&
       (indice === "Tous" || indicesDe(r.indice).includes(indice)) &&
       (!favOnly || favoris.includes(r.symbol)) &&
-      (!avOnly || (aVerifier.data ?? []).includes(r.symbol)));
+      (!avOnly || ((aVerifier.data ?? []).includes(r.symbol) && !valides.has(r.symbol))));
     const val = (r: Snapshot) => (triEff === "vol_ia_calme" ? -(r.vol_ia ?? Infinity)
       : triEff === "per" ? -(per(r) ?? Infinity) : ((r as any)[triEff] as number | null) ?? -Infinity);
     out = [...out].sort((a, b) => triEff === "symbol" ? a.symbol.localeCompare(b.symbol) : val(b) - val(a));
     // PER : les entreprises en perte ou sans comptes SEC (banques, ETF…) sont retirées du classement
     if (triEff === "per") out = out.filter((r) => per(r) != null);
     return out;
-  }, [rows, q, secteur, indice, triEff, favOnly, avOnly, aVerifier.data]);
+  }, [rows, q, secteur, indice, triEff, favOnly, avOnly, aVerifier.data, verdicts.data]);
 
-  const nAv = rows.filter((r) => (aVerifier.data ?? []).includes(r.symbol)).length;
+  const nAv = rows.filter((r) => (aVerifier.data ?? []).includes(r.symbol) && !valides.has(r.symbol)).length;
   const [limit, setLimit] = useState(60);
 
   return (

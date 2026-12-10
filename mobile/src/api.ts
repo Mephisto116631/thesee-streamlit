@@ -200,6 +200,14 @@ export const api = {
       return lignes.find((x) => x.symbol === symbol) ?? lignes[0] ?? null;
     }, null),
 
+  /** Mes verdicts sur les pages « à vérifier » (UX § 35, table verdicts_presentations ; vide sans connexion). */
+  mesVerdicts: () => cached<import("./verdicts").LigneVerdict[]>("verdicts", async () => {
+    if (!(await utilisateurCourant())) return [];
+    const { data, error } = await sb!.from("verdicts_presentations").select("symbol,titre,verdict");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as any;
+  }, []),
+
   /** Titres dont la présentation est « à vérifier » (UX § 35) : le groupe du même nom dans « Quels titres bougent ? ». */
   presentationsAVerifier: () => cached<string[]>("presentations:a_verifier", async () => {
     const { data, error } = await sb!.from("presentations").select("symbol").eq("source", "a_verifier");
@@ -385,6 +393,14 @@ export async function ajouterPositions(lignes: Omit<Position, "id">[]): Promise<
 
 export async function modifierPosition(id: string, champs: Partial<Omit<Position, "id">>): Promise<string | null> {
   const { error } = await sb!.from("positions").update(champs).eq("id", id);
+  return error ? error.message : null;
+}
+
+/** Verdict « juste » ou « faux » sur une page à vérifier (UX § 35) ; null efface le verdict. Renvoie le message d'erreur, sinon null. */
+export async function ecrireVerdict(symbol: string, titre: string, verdict: "juste" | "faux" | null): Promise<string | null> {
+  const { error } = verdict
+    ? await sb!.from("verdicts_presentations").upsert({ symbol, titre, verdict }, { onConflict: "user_id,symbol,titre" })
+    : await sb!.from("verdicts_presentations").delete().eq("symbol", symbol).eq("titre", titre);
   return error ? error.message : null;
 }
 
