@@ -155,6 +155,8 @@ EXPERIENCES_EXAMEN = {
                           "2 semaines, et exemples vérifiables ; remplit les tables de l'appli, aucun essai",
     "examen_poche_risquee": "Poche risquée (§ 4.66) : base « risque 15 % » + 10 % de Nasdaq-100, de petites capitalisations ou des "
                             "10 actions les plus volatiles, avec et sans risque total constant, depuis 2006 ; constat",
+    "examen_apports": "Apports réguliers (§ 4.70) : 200 € tous les 2 mois depuis 2006, sans rien vendre, vers la cible de la "
+                      "révision (A) ou une cible recalculée à chaque apport (B) ; B adopté s'il n'est pas pire que A",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
     "examen_ia_informee": "IA plus informée (+ volatilités 1 jour, 1 semaine, 1 mois, part baissière) contre l'IA actuelle sur l'ordre des titres, placebo (§ 4.24)",
     "examen_har_protege": "HAR relatif protégé en crise (le plus élevé du relatif et de HAR quand v22 > 2 × risque habituel) contre HAR (§ 4.25)",
@@ -1077,6 +1079,43 @@ def _examen_poche_risquee(ctx: Contexte, nom: str):
     _inserer(ctx.cli, ctx.lot, nom, verdict, out, n_essais=0)
 
 
+def decision_apports(a: dict, b: dict, tol: dict | None = None) -> dict:
+    """§ 4.70, règle fixée avant le résultat : B (cible recalculée) adopté s'il n'est pas pire que A (cible figée) au-delà des
+    tolérances du § 4.52, sur 2006-2026 et sur chaque moitié, avec 1 € par ordre."""
+    tol = tol or TOLERANCES_DETRESSE
+    cas = {p: {"A": a.get(cle) or {}, "B": b.get(cle) or {}}
+           for p, cle in (("2006-2026", "total"), ("2006-2015", "moitie_1"), ("2016-2026", "moitie_2"))}
+    regles = regles_non_inferiorite(cas, "A", "B", tol)
+    adopte = bool(regles) and all(regles.values())
+    return {"regles": regles, "adopte": adopte,
+            "texte": "cible recalculée adoptée pour les apports" if adopte else "cible figée gardée pour les apports"}
+
+
+def _examen_apports(ctx: Contexte, nom: str):
+    """METHODE § 4.70 : apports de 200 € tous les 2 mois vers la cible figée (A) ou recalculée (B), sans rien vendre."""
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut="2006-01-01", base="sp500", variantes=["hybride"],
+                      secteurs=ctx.secteurs, portefeuilles={"risque_15": 0.15}, garder_poids=True)
+    px = mh.cours_ajustes(ctx.raw)
+    rc, source_rf = _rf_quotidien_us()
+    out = {}
+    for frais in (bt.FRAIS_ORDRE, 0.0):
+        for mode in ("figee", "recalculee"):
+            r = bt.apports_reel(res, px, "risque_15", "hybride", mode=mode, frais_ordre=frais, rf_jour=rc)
+            r.pop("_indice", None)
+            out[f"{mode}_{frais:g}"] = r
+    d = decision_apports(out[f"figee_{bt.FRAIS_ORDRE:g}"], out[f"recalculee_{bt.FRAIS_ORDRE:g}"])
+    a, b = out[f"figee_{bt.FRAIS_ORDRE:g}"].get("total", {}), out[f"recalculee_{bt.FRAIS_ORDRE:g}"].get("total", {})
+    def pt(x):
+        return f"{x * 100:+.1f} pt" if x is not None else "n.d."
+    ecarts = {k: (b.get(k) - a.get(k)) if a.get(k) is not None and b.get(k) is not None else None
+              for k in ("rendement_net", "volatilite", "perte_max")}
+    verdict = (f"{d['texte']} (B − A sur 2006-2026 : rendement {pt(ecarts['rendement_net'])}, volatilité "
+               f"{pt(ecarts['volatilite'])}, perte maximale {pt(ecarts['perte_max'])})")
+    out.update({"decision": d, "taux_liquidites": source_rf, "apport": bt.APPORT, "mois_apports": list(bt.MOIS_APPORTS),
+                "tolerances": TOLERANCES_DETRESSE})
+    _inserer(ctx.cli, ctx.lot, nom, verdict, out, n_essais=0)
+
+
 DEBUT_DETRESSE = "2012-01-01"     # comptes XBRL de toutes les grandes entreprises (§ 4.52)
 TOLERANCES_DETRESSE = {"volatilite": 0.005, "perte_max": 0.02, "rendement_net": 0.005}
 
@@ -1380,6 +1419,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_patterns_figures": (_examen_patterns_figures, False),
     "examen_explorateur": (_examen_explorateur, False),
     "examen_poche_risquee": (_examen_poche_risquee, False),
+    "examen_apports": (_examen_apports, False),
     "examen_detresse": (_examen_detresse, False),
     "examen_plafond_secteur": (_examen_plafond_secteur, False),
     "examen_audit_biais": (_examen_audit_biais, True),
