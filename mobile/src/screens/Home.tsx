@@ -232,8 +232,12 @@ function Humeur({ o, go }: { o: any; go: (h: string) => void }) {
       )}
       <Details summary="Définitions et détail">
         {eu
-          ? <p class="hint">VIX (États-Unis) : volatilité attendue du S&P 500, repère mondial de la peur (la volatilité attendue européenne,
-            le VSTOXX, n'est pas disponible gratuitement). MM200 : moyenne des 200 derniers jours, ici sur les titres de la zone euro.
+          ? <p class="hint">{vz?.source === "vstoxx"
+              ? <>VSTOXX : volatilité que le marché des options anticipe pour l'Euro Stoxx 50 sur le prochain mois (source : STOXX).</>
+              : vz ? <>Volatilité européenne : volatilité réelle de l'Euro Stoxx 50 sur le dernier mois (substitut du VSTOXX, indisponible
+                gratuitement aujourd'hui).</>
+                : <>VIX (États-Unis) : volatilité attendue du S&P 500, repère mondial de la peur.</>}{" "}
+            MM200 : moyenne des 200 derniers jours, ici sur les titres de la zone euro.
             High Yield : surcoût d'emprunt des entreprises fragiles de la zone euro par rapport aux emprunts d'État, par an.</p>
           : <p class="hint">VIX : volatilité attendue du S&P 500 (indice de la peur). MM200 : moyenne des 200 derniers jours.
             High Yield : surcoût d'emprunt des entreprises les plus fragiles par rapport à l'État américain, par an.</p>}

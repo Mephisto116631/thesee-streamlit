@@ -76,8 +76,9 @@ function Credit({ go }: { go: (h: string) => void }) {
     <>
       <OfflineNote res={ov.res} />
       {eu && <p class="note">{o && o.hy_spread_bp == null ? <>Crédit de la zone euro indisponible pour l'instant (FRED n'a rien servi). </> : null}
-        Le VIX est <b>américain</b> (la volatilité attendue européenne, le VSTOXX, n'est pas disponible gratuitement). Le Z-Score n'est
-        calculé que pour les titres américains : il n'apparaît pas en Europe.</p>}
+        {o?.vol_zone ? <>La nervosité du marché européen est {o.vol_zone.source === "vstoxx" ? <>le <b>VSTOXX</b> (STOXX)</>
+          : <>la volatilité réelle de l'Euro Stoxx 50 (substitut du VSTOXX)</>} ; le VIX américain reste un repère mondial. </>
+          : <>Le VIX est <b>américain</b>. </>}Le Z-Score n'est calculé que pour les titres américains : il n'apparaît pas en Europe.</p>}
       {o && (<>
         {o.hy_spread_bp != null && <Card title={eu ? "Combien coûte d'emprunter pour les entreprises de la zone euro ?" : "Combien coûte d'emprunter pour les entreprises ?"}>
           <div class="stats">
