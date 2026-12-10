@@ -2,7 +2,7 @@
 // Sur chaque marché : base (1 − p) et poche risquée p, à poids égaux, avec la même covariance que la base.
 // Risque total constant : la part en actions de la base est abaissée pour que le risque du marché reste celui de la base seule.
 import { useEffect, useState } from "preact/hooks";
-import { covariance, type Univers } from "./optim";
+import { covariance, secondairesNonImposees, type Univers } from "./optim";
 import { cleMarche } from "./marche";
 
 export interface EtatPoche {
@@ -10,12 +10,29 @@ export interface EtatPoche {
   mode: "auto" | "manuel";   // auto : lignes choisies par l'appli dans le secteur (METHODE § 4.65, amendement) ; manuel : poids égaux
   secteur: string;           // secteur de la poche automatique
   symbols: string[];         // titres ajoutés à la main (imposés en automatique)
+  // § 4.68 : lignes automatiques figées jusqu'à la prochaine révision (recalculées seulement si la clé change)
+  figee?: { cle: string; lignes: { symbol: string; poids: number }[] } | null;
 }
 /** Au-delà, la poche risquée prend trop de risque (choix de l'utilisateur, UX § 30). */
 export const ALERTE_PART_RISQUE = 0.25;
 export const alertePoche = (partRisque: number | null | undefined) => partRisque != null && partRisque > ALERTE_PART_RISQUE;
 export const POCHE_DEFAUT: EtatPoche = { actif: false, part: 0.1, symbols: [], risqueConstant: true, mode: "auto", secteur: "Information Technology" };
 export const NOM_SECTEUR_POCHE: Record<string, string> = { "Information Technology": "Tech" };
+
+/** § 4.68 : clé des lignes automatiques figées. Elle change avec la révision, le secteur, les titres ajoutés ou une hypothèse du
+ *  calcul ; sinon les lignes restent celles déjà calculées (l'univers du jour bouge chaque jour, la poche non). */
+export function clePoche(revision: string | null | undefined, secteur: string, ajoutes: string[],
+                         h: { tauxSansRisque?: number; primeRisque?: number; poidsHistorique?: number; sourceVol?: string; poidsMin?: number }): string {
+  return JSON.stringify([revision ?? "", secteur, [...ajoutes].sort(), h.tauxSansRisque ?? null, h.primeRisque ?? null,
+    h.poidsHistorique ?? null, h.sourceVol ?? null, h.poidsMin ?? null]);
+}
+
+/** § 4.68 : titres retirés du calcul de la poche automatique. Ceux hors du secteur (sauf ajoutés à la main) et la catégorie
+ *  secondaire d'une même société (§ 4.56). Les titres hors S&P 500 du secteur (Nasdaq-100) restent candidats. */
+export function candidatsExclus(u: Univers, secteurDe: Map<string, string | null | undefined>, secteur: string, ajoutes: string[]): string[] {
+  const horsSecteur = u.symbols.filter((s) => secteurDe.get(s) !== secteur && !ajoutes.includes(s));
+  return [...horsSecteur, ...secondairesNonImposees(u, ajoutes, [])];
+}
 
 /** Lignes effectives de la poche (auto ou manuelle), gardées pour l'onglet Positions (étiquette « risqué »). */
 const cleLignes = () => cleMarche("thesee:poche:lignes:v1");

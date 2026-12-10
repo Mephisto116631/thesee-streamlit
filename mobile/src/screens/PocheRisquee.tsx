@@ -5,9 +5,9 @@ import { num, pct } from "../format";
 import { alertePoche, NOM_SECTEUR_POCHE, type EtatPoche, type ResultatPoche } from "../poche";
 import { chercherTitres, type TitreListe } from "../titres";
 
-export function CartePoche({ etat, maj, res, capitalTotal, liste, nomMarche }: {
+export function CartePoche({ etat, maj, res, capitalTotal, liste, nomMarche, horsSp = new Set<string>() }: {
   etat: EtatPoche; maj: (p: Partial<EtatPoche>) => void; res: ResultatPoche | null; capitalTotal: number;
-  liste: TitreListe[]; nomMarche: string;
+  liste: TitreListe[]; nomMarche: string; horsSp?: Set<string>;   // titres hors S&P 500 (Nasdaq-100), METHODE § 4.68
 }) {
   const [q, setQ] = useState("");
   const trouves = useMemo(() => chercherTitres(q, liste, 8).filter((t) => !etat.symbols.includes(t.symbol)), [q, liste, etat.symbols]);
@@ -38,8 +38,10 @@ export function CartePoche({ etat, maj, res, capitalTotal, liste, nomMarche }: {
             <button class={`chip ${etat.mode === "manuel" ? "on" : ""}`} onClick={() => maj({ mode: "manuel" })}>Mes titres</button>
           </div>
           <p class="hint">{etat.mode === "auto"
-            ? <>Même calcul que ta base, sur les actions {NOM_SECTEUR_POCHE[etat.secteur] ?? etat.secteur} du S&P 500 : le meilleur rapport
-              rendement / risque, révisé tous les 6 mois. Ce n'est pas une prévision des gagnantes.</>
+            ? <>Même calcul que ta base, sur les actions {NOM_SECTEUR_POCHE[etat.secteur] ?? etat.secteur}{" "}
+              {nomMarche === "Europe" ? "des grandes valeurs de la zone euro" : `du S&P 500${horsSp.size ? " et du Nasdaq-100" : ""}`} : le
+              meilleur rapport rendement / risque. Les lignes restent les mêmes jusqu'à la prochaine révision. Ce n'est pas une
+              prévision des gagnantes.</>
             : <>Tes titres, à parts égales. L'appli ne prévoit pas les gagnants (aucun signal fiable trouvé) : elle mesure leur risque et
               leur lien avec ta base.</>}</p>
           {lignes.length > 0 && (
@@ -50,7 +52,7 @@ export function CartePoche({ etat, maj, res, capitalTotal, liste, nomMarche }: {
                 const aLaMain = etat.symbols.includes(s);
                 return (
                   <li>
-                    <b>{s}</b>
+                    <b>{s}</b>{horsSp.has(s) && <small class="accent"> Nasdaq-100</small>}
                     <span class="muted ellipsis">{t ? `${etat.mode === "auto" ? `${pct(poids, 0, false)} · ` : ""}risque ${pct(t.vol, 0, false)} · corr. ${num(t.correlation, 2)}` : "hors calcul"}
                       {aLaMain && etat.mode === "auto" ? " · ajouté" : ""}</span>
                     <span class="nowrap"><b>{num(montant * poids, 0)} €</b>{aLaMain && <>{" "}
