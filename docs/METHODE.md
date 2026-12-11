@@ -4542,3 +4542,41 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
     un calcul non reproductible d'un passage à l'autre ;
   - les décisions restent valables : chaque règle compare des variantes calculées dans **le même passage**, avec la même IA et les
     mêmes données. Un écart d'environ 0,2 point entre deux passages reste possible ; à vérifier lors d'un prochain lot.
+
+## 53. Résultat du contrôle de reproduction (§ 4.74 ; lot du 11/12/2026 10:31 UTC, run n° 48763933346)
+
+- **Dans un même passage, tout est identique** : A, A bis et le chemin `n_max_lignes=(12,)` donnent les mêmes répartitions aux 258
+  dates, le même ordre de l'IA (98 753 lignes, écart 0) et les mêmes apports (12,5 %/an, 112 907 €, 71 ordres par an).
+- **Lecture** (règle écrite avant) : le labo est reproductible dans un passage, et le chemin `n_max_lignes` ne change rien. L'essai
+  du § 51 reste donc valable tel quel.
+- **D'un passage à l'autre, le résultat bouge** : la même méthode a donné 12,6 %/an (§§ 50 et 52, le 10/12), 12,8 %/an (§ 51, le
+  10/12 au soir) et 12,5 %/an (ici, le 11/12).
+  - Le 11/12, les cours ont un jour de plus : l'IA est réentraînée sur des données un peu différentes, ce qui suffit à changer
+    quelques choix de titres sur 20 ans.
+  - L'écart du § 51 n'est pas expliqué. Le passage peut avoir reçu des cours légèrement différents, par exemple un dividende
+    corrigé entre-temps chez Yahoo.
+  - **Conséquence pour la méthode** : environ ±0,2 point par an d'un passage à l'autre. Les règles de décision ne comparent que des
+    variantes d'un même passage ; aucune décision prise n'est remise en cause. Ne jamais comparer deux nombres de passages différents.
+
+## 54. Résultat : regrouper les apports dans le PEA (§ 4.75 ; même lot, run n° 48763933346)
+
+| PEA, actions entières, 2 lignes par apport, 2011-2026 | Rendement | Volatilité | Perte maximale | Sharpe | Valeur finale (versé) | Ordres par an | Frais par an | Espèces (moyenne) |
+|---|---|---|---|---|---|---|---|---|
+| G2 : 200 € tous les 2 mois (en service) | 22,8 %/an | 21,2 % | −38,7 % | 0,98 | 199 292 € (18 200 €) | 41 | 102 € | 3,9 % |
+| G4 : 400 € tous les 4 mois | 23,3 %/an | 21,4 % | −38,7 % | 0,99 | 201 634 € (18 400 €) | 38 | 100 € | 3,6 % |
+| **G6 : 600 € tous les 6 mois, aux révisions** | **23,9 %/an** | 21,1 % | −38,7 % | 1,03 | 226 092 € (18 600 €) | **37** | 107 € | 3,1 % |
+
+- **Rappel** : niveaux gonflés par le biais du survivant (§ 52.2) ; seules les comparaisons comptent. G2 reproduit exactement E2 du
+  § 52.
+- **Par moitié** (2011-2018 puis 2019-2026) : G2 10,1 % puis 36,7 % ; G4 11,3 % puis 36,2 % ; G6 11,9 % puis 36,9 %.
+- **Règle de décision** :
+  - G4 échoue : sa volatilité de 2011-2018 dépasse celle de G2 de 0,54 point (tolérance 0,5) ;
+  - G6 passe toutes les règles ; **G6 est retenu**.
+- **Lecture** :
+  - G6 verse tout aux révisions : l'apport suit alors la remise à la cible, sans la règle des 2 lignes. C'est plus simple, avec 2 fois
+    par an au lieu de 6 ;
+  - le gain sur les ordres est faible (37 par an contre 41), car les révisions en passent l'essentiel ;
+  - l'écart de valeur finale (+27 000 €) dépasse de loin l'écart de rendement. Il tient pour beaucoup au chemin pris par quelques
+    titres très gagnants de l'univers des survivants. Ce n'est pas une promesse : la règle demandait seulement de ne pas faire pire.
+- **Appli** : la règle prévoit une phrase de conseil dans « J'ajoute de l'argent » (onglet Europe). On demande d'abord l'accord de
+  l'utilisateur.
