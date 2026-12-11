@@ -360,7 +360,9 @@ def _examen_references(ctx: Contexte, nom: str):
     cli, lot, t = ctx.cli, ctx.lot, ctx.t
     c = ex.comparer_references(t)
     b = c["meilleure_reference"]
-    v = "l'IA reste" if c["ia_reste"] else f"bascule sur {b.upper()}"
+    # Le verdict ne commande rien : le niveau publié vient de HAR par la règle de l'hybride (§ 4.9) ; GARCH et HAR ne se
+    # distinguent pas (MCS, METHODE § 58.3). Ancien libellé « bascule sur … » (UX § 55).
+    v = "l'IA reste" if c["ia_reste"] else f"l'IA ne bat pas {b.upper()} (meilleure référence en moyenne)"
     c["debut_test"] = str(pd.Timestamp(t["date"].min()).date())
     c["garch_ab"] = sorted(t["garch_ab"].unique().tolist())
     _inserer(cli, lot, nom, v, c, ic=c["ic"]["ia"], t=-c["dm"][b]["t"], seuil=c["seuil"], n_essais=3)

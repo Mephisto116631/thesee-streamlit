@@ -240,6 +240,10 @@ function FiabiliteRisque() {
 }
 
 /** Examen approfondi : épreuves plus dures que le test habituel (règles fixées avant les tests). */
+/** UX § 55 : l'ancien libellé « bascule sur … » ne commandait rien (le niveau publié vient de HAR) ; même texte que le laboratoire. */
+export const libelleReferences = (v: string) =>
+  v.startsWith("bascule sur ") ? `l'IA ne bat pas ${v.slice("bascule sur ".length)} (meilleure référence en moyenne)` : v;
+
 function ExamenApprofondi() {
   const r = useData(api.examen);
   const eu = lireMarche() === "eu";
@@ -265,10 +269,12 @@ function ExamenApprofondi() {
         avant de lancer les essais (journal : docs/METHODE.md).{eu && <> Europe : épreuves européennes, sur les grandes valeurs
         d'aujourd'hui seulement (survivants).</>}</p>
       <ul class="liste-labo">
-        {ligne("examen_references", "Contre les méthodes reconnues", (v) => (v.startsWith("l'IA") ? "good" : "bad"), (d) => <>
+        {ligne("examen_references", "Contre les méthodes reconnues", (v) => (v === "l'IA reste" ? "good" : "neutral"), (d) => <>
           Perte QLIKE (plus bas = mieux) : IA {q(d.qlike?.ia)} · EWMA {q(d.qlike?.ewma)} · GARCH {q(d.qlike?.garch)} · HAR {q(d.qlike?.har)} ·
           volatilité 3 mois {q(d.qlike?.vol_3m)}. Contre la meilleure ({String(d.meilleure_reference ?? "").toUpperCase()}) :
-          force de la preuve <b>{pct(d.dm?.[d.meilleure_reference]?.force, 0, false)}</b> du seuil.</>)}
+          force de la preuve <b>{pct(d.dm?.[d.meilleure_reference]?.force, 0, false)}</b> du seuil.
+          {d.meilleure_reference && d.meilleure_reference !== "har" && <> Le niveau publié vient de HAR (hybride) : l'écart entre HAR et la
+            meilleure référence n'est pas distinguable du hasard (MCS, plus bas).</>}</>, libelleReferences)}
         {ligne("examen_hybride", "Hybride : ordre par l'IA, niveau par HAR", (v) => (v === "publié" ? "good" : "neutral"), (d) => <>
           QLIKE : hybride {q(d.qlike?.hybride)} · HAR {q(d.qlike?.har)} · IA {q(d.qlike?.ia)}. IC : hybride {pct(d.ic?.hybride, 1, false)} contre
           {" "}{pct(d.ic?.vol_3m, 1, false)} pour la volatilité 3 mois (force de la preuve {pct(d.force_ic, 0, false)} du seuil).
