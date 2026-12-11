@@ -4787,6 +4787,6 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
   - sur des bêtas estimés sur 3 ans de cours quotidiens, le retour vers 1 de Blume (calibré sur des bêtas mensuels des années 1930-60)
     corrige trop ; un rétrécissement pondéré par la précision (Vasicek) serait le seul candidat restant, et le protocole ne le prévoyait
     que si B échouait **de peu** : ce n'est pas le cas ;
-  - les deux variantes coûtent de toute façon 2,1 à 2,5 points par an au portefeuille `sharpe_max` : la condition 2 aurait aussi
+  - les deux variantes coûtent de toute façon 2,0 à 2,5 points par an au portefeuille `sharpe_max` : la condition 2 aurait aussi
     échoué ;
   - les rentabilités de S reproduisent celles du § 55 à 0,2 point près (bruit mesuré au § 53).
