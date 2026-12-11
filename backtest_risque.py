@@ -1432,11 +1432,13 @@ HORIZONS_SUIVI = (21, 63, 126)       # 1, 3 et 6 mois de bourse
 PORTEFEUILLES_SUIVI = ("sharpe_max", "risque_12", "risque_15")
 
 
-def ecart_suivi(px: pd.DataFrame, poids: dict, d, h: int, indice: str = mh.INDICE,
+def ecart_suivi(px: pd.DataFrame, poids: dict, d, h: int, indice: str | None = None,
                 jours: int = pf.JOURS_ESTIMATION) -> dict | None:
     """Portefeuille acheté à la clôture de d et gardé tel quel h séances : rentabilité réelle contre l'attendu vu l'indice.
     attendu = β_p r_indice (taux sans risque pris à 0 au laboratoire) ; zone ± Z σ_propre √t ; β_p, σ_p et σ_indice sur les
-    3 ans précédant d (rentabilités quotidiennes du portefeuille de la date). Comme l'appli (§ 4.44)."""
+    3 ans précédant d (rentabilités quotidiennes du portefeuille de la date). Comme l'appli (§ 4.44).
+    `indice` : par défaut l'indice du passage, lu à l'appel (et non figé à l'import : revue § D2)."""
+    indice = indice or mh.INDICE
     d = pd.Timestamp(d)
     if indice not in px or d not in px.index:
         return None
@@ -1468,9 +1470,10 @@ def ecart_suivi(px: pd.DataFrame, poids: dict, d, h: int, indice: str = mh.INDIC
 
 
 def couverture_suivi(res: pd.DataFrame, px: pd.DataFrame, variante: str = "hybride", base: str = "sp500",
-                     portefeuilles=PORTEFEUILLES_SUIVI, horizons=HORIZONS_SUIVI, indice: str = mh.INDICE) -> dict:
+                     portefeuilles=PORTEFEUILLES_SUIVI, horizons=HORIZONS_SUIVI, indice: str | None = None) -> dict:
     """Part des dates où l'écart réel tombe dans la zone habituelle (attendu : 90 %), par portefeuille et par horizon,
     au-dessus et en dessous, demi-largeur médiane de la zone ; moyennes des portefeuilles par horizon (§ 4.44)."""
+    indice = indice or mh.INDICE
     g = res[(res["variante"] == variante) & (res["base"] == base) & res["portefeuille"].isin(portefeuilles)]
     g = g.dropna(subset=["poids"]) if "poids" in g else g.iloc[0:0]
     parts, dessus, dessous, n, demi = {}, {}, {}, {}, {}
