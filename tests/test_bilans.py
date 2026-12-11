@@ -34,5 +34,34 @@ def test_valeurs_manquantes():
     assert dp.ratios_depuis_bilans({"totalAssets": "0"}, INC, 10.0) is None
 
 
+def test_donnee_manquante_jamais_zero():
+    """§ 4.83 : une composante absente rend le ratio inconnu, jamais calculé avec 0."""
+    r = dp.ratios_depuis_bilans(dict(BS, cashAndCashEquivalentsAtCarryingValue="None"), INC, prix=30.0)
+    assert r["ev_ebitda"] is None                      # trésorerie inconnue : la valeur d'entreprise l'est aussi
+    r = dp.ratios_depuis_bilans(dict(BS, shortLongTermDebtTotal="None", longTermDebt="150"), INC, prix=30.0)
+    assert r["debt_eq"] is None                        # dette à court terme inconnue : pas de dette totale
+    r = dp.ratios_depuis_bilans(dict(BS, shortLongTermDebtTotal="None", longTermDebt="150", shortTermDebt="50"), INC, prix=30.0)
+    assert r["debt_eq"] == 0.5
+    r = dp.ratios_depuis_bilans(dict(BS, retainedEarnings="None"), INC, prix=30.0)
+    assert r["z_score"] is None and r["roe"] == 0.2    # Z-Score incomplet : non calculé ; le reste l'est
+    assert dp.ratios_depuis_bilans(BS, dict(INC, ebit="-"), prix=30.0)["z_score"] is None
+    assert dp.ratios_depuis_bilans(BS, INC, prix=0.0)["z_score"] is None   # pas de capitalisation
+
+
+def test_vrai_zero_garde():
+    r = dp.ratios_depuis_bilans(dict(BS, shortLongTermDebtTotal="0"), INC, prix=30.0)
+    assert r["debt_eq"] == 0.0                         # société sans dette : un vrai 0
+
+
+def test_zeros_anciens_seulement():
+    import pandas as pd
+    import publish
+    f = pd.DataFrame({"symbol": ["A", "B"], "roe": [0.0, 0.0], "margin": [0.1, 0.0], "ev_ebitda": [5.0, 5.0], "debt_eq": [0.0, 0.0]})
+    g = publish.zeros_anciens_inconnus(f, pd.Series(["2026-12-01", "2026-12-20"]))
+    assert g.loc[0, ["roe", "debt_eq"]].isna().all()           # ligne ancienne : 0 peut être une donnée manquante
+    assert (g.loc[1, ["roe", "margin", "debt_eq"]] == 0).all()  # ligne récente : vrai 0
+    assert publish.zeros_anciens_inconnus(f, None)["roe"].isna().all()
+
+
 def test_message_alpha_vantage():
     assert "premium" in dp._av_message({"Information": "This is a premium endpoint."})

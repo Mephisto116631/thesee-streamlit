@@ -305,6 +305,21 @@ def ligne_overview(macro_raw: pd.DataFrame, snapshot: pd.DataFrame, spreads: dic
 # ------------------------------------------------------------------------------
 # 3. Instantané par titre et point d'entrée
 # ------------------------------------------------------------------------------
+# § 4.83 : depuis ce jour, une ligne de bilan absente donne un ratio inconnu (None), jamais 0. Avant, un 0 pouvait être une
+# donnée manquante : ces lignes anciennes gardent le remplacement de 0 par « non disponible » jusqu'à leur rafraîchissement.
+DATE_COMPTES_SANS_ZERO = "2026-12-12"
+
+
+def zeros_anciens_inconnus(f: pd.DataFrame, maj: pd.Series | None) -> pd.DataFrame:
+    """Ratios d'Alpha Vantage : 0 -> NaN seulement pour les lignes calculées avant le § 4.83 (un vrai 0 reste un 0 ensuite)."""
+    cols = ["roe", "margin", "ev_ebitda", "debt_eq"]
+    ancien = (pd.Series(True, index=f.index) if maj is None
+              else ~(pd.to_datetime(maj, errors="coerce") >= pd.Timestamp(DATE_COMPTES_SANS_ZERO)))
+    f = f.copy()
+    f.loc[ancien, cols] = f.loc[ancien, cols].replace(0.0, np.nan)
+    return f
+
+
 def construire_snapshot(data: dict, univers_df: pd.DataFrame) -> pd.DataFrame:
     ind = indicateurs_derniere_seance(data["market_data_raw"])
     if ind.empty:
@@ -315,8 +330,7 @@ def construire_snapshot(data: dict, univers_df: pd.DataFrame) -> pd.DataFrame:
     fonda = data["fonda_data_clean"]
     if not fonda.empty:
         f = fonda[["symbol", "roe", "margin", "ev_ebitda", "debt_eq"]].copy()
-        # Alpha Vantage renvoie 0.0 quand la donnée manque : on ne l'affiche pas comme un vrai 0
-        f[["roe", "margin", "ev_ebitda", "debt_eq"]] = f[["roe", "margin", "ev_ebitda", "debt_eq"]].replace(0.0, np.nan)
+        f = zeros_anciens_inconnus(f, fonda.get("last_updated"))
         snap = snap.merge(f, on="symbol", how="left")
     # Z-Score : plus celui d'Alpha Vantage (12 titres) ; calculé chaque semaine depuis les comptes SEC et écrit à part
     # (publier_valorisation_sec, METHODE § 4.52). L'instantané du jour n'y touche pas.
