@@ -1973,6 +1973,9 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 |---|---|---|---|---|
 | Risque à 6 mois, États-Unis (§ 4.4) | ordre des risques (IC) : prévision publiée contre volatilité des 3 derniers mois | 18/11/2026 | 13/05/2027 | **20/03/2031** |
 | Risque à 6 mois, Europe (§ 4.49) | idem | 04/12/2026 | 31/05/2027 | **07/04/2031** |
+
+*Dates de conclusion révisées le 11/12/2026 par le § 4.82 (inférence EWC) : **09/02/2034** (États-Unis) et **27/02/2034** (Europe) ;
+aucune période n'avait encore été jugée.*
 | Risque du mois, États-Unis (§ 4.18) | HAR-X contre HAR seul (QLIKE) ; couverture du mauvais cas | 20/11/2026 | 22/12/2026 | **22/06/2027** (26 dates jugées) |
 | Portefeuille depuis la révision (§ 4.44) | rentabilité contre la zone attendue vu le marché | chaque révision | dès une séance | jamais : constat seulement |
 
@@ -3046,13 +3049,30 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
     « au moins 8 périodes indépendantes ») s'appliquent à ν degrés de liberté sans autre changement ;
   - intervalles de confiance (faisceau) : moyenne ± quantile de Student à ν degrés × erreur-type EWC.
   - Diebold-Mariano garde son nom et ses sorties, mais son t vient de la même fonction.
-- **Effet attendu** : des t plus petits et des seuils plus hauts dans la plupart des cas (ν est plafonné à T/(2h), plus prudent que
-  N/h). Des verdicts « probant » peuvent tomber, y compris celui qui autorise la publication de la volatilité prévue par l'IA. Si c'est
-  le cas, l'appli revient d'elle-même à la volatilité historique (garde-fou existant, § 4.9) : c'est voulu.
+- **Pourquoi, vérifié par simulation** (11/12/2026, `tests/test_inference.py`, T = 900 dates, chevauchement de 25 dates, nulle
+  vraie, 5 % nominal, 400 tirages) : quand le chevauchement est le **seul** défaut, l'ancienne règle N/h est juste, et même un peu
+  prudente (4,0 % de rejets à tort, contre 6,3 % pour l'EWC). Mais dès que la série est persistante au-delà du chevauchement, ce qui
+  est le cas des écarts d'IC et de perte de volatilité (régimes de marché), elle rejette à tort de plus en plus souvent :
+
+  | Persistance de la série (AR(1), φ) | EWC | Ancienne règle N/h |
+  |---|---|---|
+  | 0 | 6,3 % | 4,0 % |
+  | 0,5 | 5,3 % | 6,3 % |
+  | 0,9 | 6,3 % | 10,8 % |
+  | 0,97 | 12,5 % | 27,8 % |
+
+  L'EWC est donc retenue pour sa **robustesse**, pas parce qu'elle serait toujours plus sévère.
+- **Effet attendu** : selon la persistance des séries, des t plus petits ou un peu plus grands, et des seuils un peu plus hauts (ν est
+  plafonné à T/(2h)). Des verdicts « probant » peuvent tomber, y compris celui qui autorise la publication de la volatilité prévue par
+  l'IA. Si c'est le cas, l'appli revient d'elle-même à la volatilité historique (garde-fou existant, § 4.9) : c'est voulu.
 - **Ce qui est publié** : un passage complet du laboratoire (re-tests mensuels et examens) est lancé juste après le code ; chaque
   verdict qui change est écrit au **§ 58**, avec l'ancien et le nouveau t. Les anciens résultats restent dans la table `experiences`,
   datés.
-- **Mise en œuvre** : `inference.t_moyenne` ; appels remplacés dans les modules cités ; tests.
+- **Suivi réel (§ 4.54)** : ses règles étaient déclarées figées pour les prévisions déjà enregistrées. Aucune période n'a encore été
+  jugée (premier bilan en mai 2027) : le changement s'applique à toutes les prévisions, sur décision du propriétaire. Conséquence
+  écrite d'avance : il faut ν ≥ 7, donc T/(2h) ≥ 7, soit **353 semaines jugées au lieu de 202**. La première conclusion possible
+  recule de mars 2031 à **février 2034**. C'est le prix d'un test qui ne rejette pas à tort.
+- **Mise en œuvre** : `inference.t_moyenne` ; appels remplacés dans les modules cités ; `modele_risque.SEMAINES_CONCLUSION` ; tests.
 
 ---
 
