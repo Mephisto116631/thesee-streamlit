@@ -43,7 +43,7 @@ describe("scénarios bull / flat / bear (METHODE § 4.35)", () => {
   });
 });
 
-import { HORIZONS_GAIN, probaGain } from "./scenarios";
+import { HORIZONS_GAIN, probaGain, probaGainReel } from "./scenarios";
 describe("probabilité d'être en gain selon la durée (METHODE § 4.37)", () => {
   it("monte avec la durée quand la tendance est positive", () => {
     const p = HORIZONS_GAIN.map((t) => probaGain(0.08, 0.18, t));
@@ -86,5 +86,17 @@ describe("titres hors S&P 500 (docs/UX_2026-12.md § 11)", () => {
     expect(base.symbols).toEqual(["A", "B"]);                              // entrée intacte
     const ancien = { ...base, hors_sp500: undefined };
     expect(avecHorsIndice(ancien as any)).toBe(ancien);
+  });
+});
+
+describe("probabilité d'être en gain après inflation (UX § 51)", () => {
+  it("est plus basse que la probabilité nominale, et égale sans inflation", () => {
+    for (const t of HORIZONS_GAIN) {
+      expect(probaGainReel(0.08, 0.18, t)).toBeLessThan(probaGain(0.08, 0.18, t));
+      expect(probaGainReel(0.08, 0.18, t, 0)).toBeCloseTo(probaGain(0.08, 0.18, t), 10);
+    }
+  });
+  it("vaut environ 50 % quand la rentabilité égale l'inflation, à volatilité presque nulle près", () => {
+    expect(probaGainReel(0.02, 0.0001, 10)).toBeCloseTo(0.5, 1);
   });
 });

@@ -81,3 +81,10 @@ export const HORIZONS_GAIN = [0.5, 1, 3, 5, 10];
 /** Probabilité de finir au-dessus de la mise après `annees` (loi de Student à 5 degrés, comme la projection de l'appli). */
 export const probaGain = (rendement: number, volatilite: number, annees: number) =>
   1 - projection(1, rendement, volatilite, annees, rendement).probPerte;
+
+/** Inflation supposée pour la probabilité « après inflation » (UX § 51) : cible de la BCE et de la Fed, pas une prévision. */
+export const INFLATION_SUPPOSEE = 0.02;
+
+/** Probabilité de finir au-dessus de la mise augmentée de l'inflation (même loi que `probaGain`). */
+export const probaGainReel = (rendement: number, volatilite: number, annees: number, inflation = INFLATION_SUPPOSEE) =>
+  projection(1, rendement, volatilite, annees, inflation).probObjectif;

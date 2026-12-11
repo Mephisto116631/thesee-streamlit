@@ -4,7 +4,7 @@
 import { api } from "../api";
 import { Card, Info, useData } from "../components";
 import { pct } from "../format";
-import { HORIZONS_GAIN, probaGain } from "../scenarios";
+import { HORIZONS_GAIN, INFLATION_SUPPOSEE, probaGain, probaGainReel } from "../scenarios";
 import { infoMarche } from "../marche";
 
 const libelleDuree = (t: number) => (t < 1 ? "6 mois" : t === 1 ? "1 an" : `${t} ans`);
@@ -35,6 +35,10 @@ export function ProbaGainBarres({ rendement, volatilite, choisi, compact = false
       <p class="hint">Barres : écart au pile ou face (50 % en bas, 100 % en haut). Plus on garde longtemps, plus le sens devient probable :
         la tendance s'accumule avec le temps, le hasard moins vite.
         <InfoDuree /></p>
+      <p class="hint">Après inflation ({pct(INFLATION_SUPPOSEE, 0, false)}/an) : {HORIZONS_GAIN.map((t, k) => <>{k ? " · " : ""}{libelleDuree(t)}
+        {" "}<b>{pct(probaGainReel(rendement, volatilite, t), 0, false)}</b></>)}
+        <Info>Probabilité de finir au-dessus de la mise augmentée de {pct(INFLATION_SUPPOSEE, 0, false)} par an, c'est-à-dire d'avoir gagné
+          du pouvoir d'achat. {pct(INFLATION_SUPPOSEE, 0, false)} est la cible d'inflation de la BCE et de la Fed, pas une prévision.</Info></p>
     </div>
   );
 }

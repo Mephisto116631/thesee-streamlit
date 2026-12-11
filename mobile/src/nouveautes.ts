@@ -13,6 +13,8 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 46, date: "2026-12-11", titre: "Gagner du pouvoir d'achat", lien: "#/portefeuille",
+    texte: "Sous les probabilités d'être en gain, une ligne dit aussi la probabilité de faire mieux que l'inflation (2 % par an)." },
   { n: 45, date: "2026-12-11", titre: "Et un simple ETF ?", marche: "us", lien: "#/portefeuille",
     texte: "Dans Portefeuille, groupe « Le risque » : le portefeuille conseillé tenu sur un compte-titres, comparé au backtest à un "
       + "ETF S&P 500 dans un PEA, impôts et frais comptés. La carte s'affiche dès que le labo a fait l'essai." },
