@@ -4765,3 +4765,28 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
 - **Ce que cela change** : rien dans le calcul du conseil ; l'appli dit, en tête de la carte, qu'un ETF S&P 500 dans un PEA a fait au
   moins aussi bien, plus simplement. La question de fond (garder un conseil titre par titre sur un compte-titres) revient à
   l'utilisateur.
+
+## 57. Résultat : bêtas de Blume et covariance à corrélation constante (§ 4.81 ; lot du 11/12/2026 20:10 UTC, run n° 48865949139, PR #132)
+
+| États-Unis, 2006-2026 (20,5 ans), source hybride, révision 6 mois, frais | Rendement net | Volatilité | Perte maximale | Ordres par an |
+|---|---|---|---|---|
+| `sharpe_max`, **S** (en service) | 14,6 %/an | 34,3 % | −65,3 % | 38 |
+| `sharpe_max`, B (bêtas de Blume) | 12,1 %/an | 33,6 % | −64,1 % | 37 |
+| `sharpe_max`, C (corrélation constante) | 12,5 %/an | 35,2 % | −71,3 % | 39 |
+| `risque_15`, **S** (en service) | 13,5 %/an | 27,0 % | −43,4 % | 34 |
+| `risque_15`, B | 13,5 %/an | 26,8 % | −42,1 % | 34 |
+| `risque_15`, C | 13,2 %/an | 26,3 % | −44,0 % | 35 |
+
+- **Précision du bêta** (158 599 couples titre × date, 258 dates de rééquilibrage du backtest) : erreur quadratique moyenne face au
+  bêta réalisé sur les 126 séances suivantes **0,209** pour le bêta brut, **0,219** pour Blume. Blume fait **4,4 % moins bien** :
+  condition 1 non remplie.
+- **Précision du risque** : écart moyen entre volatilité prévue et réalisée du portefeuille, `sharpe_max` 12,0 points (S) contre
+  12,3 (C) ; `risque_15` 8,7 contre 8,8. La corrélation constante ne prévoit pas mieux : condition 1 non remplie.
+- **Décision** (règle du § 4.81) : **rien ne change** ; bêtas bruts et cible identité gardés.
+- **Lecture** :
+  - sur des bêtas estimés sur 3 ans de cours quotidiens, le retour vers 1 de Blume (calibré sur des bêtas mensuels des années 1930-60)
+    corrige trop ; un rétrécissement pondéré par la précision (Vasicek) serait le seul candidat restant, et le protocole ne le prévoyait
+    que si B échouait **de peu** : ce n'est pas le cas ;
+  - les deux variantes coûtent de toute façon 2,1 à 2,5 points par an au portefeuille `sharpe_max` : la condition 2 aurait aussi
+    échoué ;
+  - les rentabilités de S reproduisent celles du § 55 à 0,2 point près (bruit mesuré au § 53).
