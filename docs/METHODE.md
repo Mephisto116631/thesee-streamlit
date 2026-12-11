@@ -2867,6 +2867,30 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - **A ≠ B** : le calcul n'est pas reproductible dans un même passage. On cherche l'étape : IA ou frontière ;
   - **A = B mais A ≠ C** : le chemin `n_max_lignes` change le résultat. C'est un défaut à corriger, et l'essai du § 51 serait à refaire.
 - Rien ne change dans l'appli. **Mise en œuvre** : examen `examen_reproduction`, lancé à la main.
+
+### 4.75 Essai : regrouper les apports dans le PEA (protocole écrit le 11/12/2026, AVANT le code et tout résultat ; demande de l'utilisateur)
+- **Question** : en actions entières, 200 € tous les 2 mois laissent en moyenne 4 % du portefeuille en espèces (§ 52.2, E2). Verser
+  autant, mais en moins de fois, fait-il mieux ?
+- **Base** : la règle en service dans le PEA (§ 52) :
+  - titres de la zone euro (survivants seulement), « Je limite le risque » à 15 %, hybride, 2011-2026 ;
+  - actions entières, 2 lignes par apport ;
+  - révision en janvier et en juillet ;
+  - 1 € par ordre, 0,1 % d'écart de prix ;
+  - moitiés 2011-2018 et 2019-2026.
+- **Variantes**, avec le même total versé par an (1 200 €) :
+  - **G2** : 200 € tous les 2 mois (janvier, mars, mai, juillet, septembre, novembre). C'est la règle en service ;
+  - **G4** : 400 € tous les 4 mois (janvier, mai, septembre) ;
+  - **G6** : 600 € tous les 6 mois, aux révisions seulement (janvier, juillet).
+- **Mesures** : celles du § 4.73 (rendement pondéré par le temps, volatilité, perte maximale, Sharpe, valeur finale et sommes versées,
+  ordres et frais par an, écart moyen à la cible, part moyenne en espèces).
+  - Verser plus tard laisse l'argent moins longtemps placé. La valeur finale le reflète ; le rendement pondéré par le temps, non.
+- **Règle de décision**, écrite avant tout résultat :
+  - tolérances du § 4.52, sur toute la période **et** sur chaque moitié, contre G2 ;
+  - on retient, parmi G4 et G6, celle qui passe avec le moins d'ordres par an. L'appli conseille alors ce rythme dans « J'ajoute de
+    l'argent » sur l'onglet Europe, en une phrase ;
+  - si aucune ne passe, rien ne change.
+- **Mise en œuvre** : `backtest_risque.apports_reel(…, apport, mois_apports)` déjà en place ; examen `examen_pea_rythme_eu`, lancé à
+  la main.
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)

@@ -197,3 +197,24 @@ def test_comparer_backtests_et_ia():
     pa = pd.DataFrame({"date": d, "symbol": "A", "rang_ia": [0.2, 0.8]})
     assert e.comparer_ia(pa, pa)["dates_differentes"] == 0
     assert e.comparer_ia(pa, pa.assign(rang_ia=[0.2, 0.7]))["premiere"] == "2020-02-01"
+
+
+def test_decision_rythme_le_moins_d_ordres_qui_passe():
+    import experiences as e
+    base = {"total": {"volatilite": 0.21, "perte_max": -0.38, "rendement_net": 0.22},
+            "moitie_1": {"volatilite": 0.20, "perte_max": -0.27, "rendement_net": 0.10},
+            "moitie_2": {"volatilite": 0.22, "perte_max": -0.38, "rendement_net": 0.36}}
+    per = (("2011-2026", "total"), ("2011-2018", "moitie_1"), ("2019-2026", "moitie_2"))
+    pire = {**base, "moitie_1": {**base["moitie_1"], "rendement_net": 0.08}}
+    m = {"G2": {**base, "ordres_par_an": 40}, "G4": {**base, "ordres_par_an": 30}, "G6": {**base, "ordres_par_an": 25}}
+    assert e.decision_rythme(m, per)["choix"] == "G6"
+    assert e.decision_rythme({**m, "G6": {**pire, "ordres_par_an": 25}}, per)["choix"] == "G4"
+    assert e.decision_rythme({**m, "G4": pire, "G6": pire}, per)["choix"] is None
+
+
+def test_apports_groupes_meme_total():
+    res, px = _donnees_6()
+    a = bt.apports_reel(res, px, "risque_15", frais_ordre=1.0, seuil_ligne=0.99, prix_entiers=px, n_lignes=2)
+    b = bt.apports_reel(res, px, "risque_15", frais_ordre=1.0, seuil_ligne=0.99, prix_entiers=px, n_lignes=2,
+                        apport=400.0, mois_apports=(1, 5, 9))
+    assert abs(a["verse"] - b["verse"]) <= 400 and b["ordres_par_an"] < a["ordres_par_an"]

@@ -187,6 +187,8 @@ EXPERIENCES_EUROPE = {
     "examen_faisceau_eu": "Europe : faisceau des 3 signaux de cours (momentum, tendance, calme), constat affiché, jamais utilisé pour choisir",
     "examen_plafond_secteur_eu": "Europe : plafond de 30 % par secteur, mêmes règles que les États-Unis, décision propre à "
                                  "l'Europe (depuis 2011, survivants seulement)",
+    "examen_pea_rythme_eu": "Europe, PEA (§ 4.75) : 200 € tous les 2 mois, 400 € tous les 4 mois ou 600 € tous les 6 mois, en "
+                            "actions entières sur 2 lignes ; depuis 2011, survivants seulement",
     "examen_pea_entieres_eu": "Europe, PEA (§ 4.73) : apports de 200 € en actions entières (règle de l'appli) contre fractions, et "
                            "sur 2 ou 3 lignes seulement ; depuis 2011, survivants seulement",
     **{k: v[1] for k, v in EXPERIENCES_RISQUE_EU.items()},
@@ -1331,6 +1333,48 @@ def _examen_reproduction(ctx: Contexte, nom: str):
     _inserer(ctx.cli, ctx.lot, nom, v, out, n_essais=0)
 
 
+
+RYTHMES_PEA = {"G2": (200.0, (1, 3, 5, 7, 9, 11)), "G4": (400.0, (1, 5, 9)), "G6": (600.0, (1, 7))}
+
+
+def decision_rythme(mesures: dict, periodes, tol: dict | None = None) -> dict:
+    """§ 4.75, règle fixée avant le résultat : parmi G4 et G6, celle qui n'est pas pire que G2 (toute la période et chaque moitié)
+    avec le moins d'ordres par an ; aucune : choix None."""
+    tol = tol or TOLERANCES_DETRESSE
+    r = mesures.get("G2") or {}
+    detail = {}
+    for k in ("G4", "G6"):
+        cas = {p: {"ref": r.get(cle) or {}, "essai": (mesures.get(k) or {}).get(cle) or {}} for p, cle in periodes}
+        regles = regles_non_inferiorite(cas, "ref", "essai", tol)
+        detail[k] = {"regles": regles, "passe": bool(regles) and all(regles.values())}
+    retenus = sorted((k for k in detail if detail[k]["passe"]), key=lambda k: (mesures[k].get("ordres_par_an") or 1e9, k))
+    choix = retenus[0] if retenus else None
+    libelle = {"G4": "400 € tous les 4 mois", "G6": "600 € tous les 6 mois"}
+    return {"detail": detail, "choix": choix,
+            "texte": f"rythme conseillé dans le PEA : {libelle[choix]}" if choix else "200 € tous les 2 mois gardé (aucun rythme ne passe)"}
+
+
+def _examen_pea_rythme_eu(ctx: Contexte, nom: str):
+    """METHODE § 4.75 : apports regroupés dans le PEA, actions entières, 2 lignes par apport, même total versé par an."""
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut=ctx.debut_backtest, base="sp500", variantes=["hybride"],
+                      secteurs=ctx.secteurs, portefeuilles={"risque_15": 0.15}, garder_poids=True, rf=ctx.rf)
+    px = mh.cours_ajustes(ctx.raw)
+    pn = bt.prix_nominaux(ctx.raw, ctx.splits)
+    rc = pd.Series((1 + (ctx.rf or 0.0)) ** (1 / 252) - 1, index=px.index)
+    mesures = {}
+    for k, (montant, mois) in RYTHMES_PEA.items():
+        r = bt.apports_reel(res, px, "risque_15", "hybride", mode="figee", apport=montant, mois_apports=mois,
+                            frais_ordre=bt.FRAIS_ORDRE, rf_jour=rc, coupure=COUPURE_EUROPE, prix_entiers=pn, n_lignes=2)
+        r.pop("_indice", None)
+        mesures[k] = r
+    periodes = (("2011-2026", "total"), ("2011-2018", "moitie_1"), ("2019-2026", "moitie_2"))
+    d = decision_rythme(mesures, periodes)
+    verdict = f"{d['texte']} ({_ecarts_resume(mesures, 'G2', ('G4', 'G6'))})"
+    _inserer(ctx.cli, ctx.lot, nom, verdict,
+             {"mesures": mesures, "decision": d, "rythmes": {k: [v[0], list(v[1])] for k, v in RYTHMES_PEA.items()},
+              "coupure": COUPURE_EUROPE, "rf": ctx.rf, "tolerances": TOLERANCES_DETRESSE}, n_essais=0)
+
+
 DEBUT_DETRESSE = "2012-01-01"     # comptes XBRL de toutes les grandes entreprises (§ 4.52)
 TOLERANCES_DETRESSE = {"volatilite": 0.005, "perte_max": 0.02, "rendement_net": 0.005}
 
@@ -1657,6 +1701,7 @@ EXAMENS_EUROPE = {
     "examen_faisceau_eu": (_examen_faisceau, False),
     "examen_plafond_secteur_eu": (_examen_plafond_secteur, False),
     "examen_pea_entieres_eu": (_examen_pea_entieres_eu, False),
+    "examen_pea_rythme_eu": (_examen_pea_rythme_eu, False),
 }
 
 
