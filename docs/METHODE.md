@@ -27,6 +27,9 @@ Règle d'or : un chiffre ne sert à décider dans l'appli que s'il est **prouvé
 | **Biais du survivant** | **Partiellement** évité : à chaque date, seuls les membres du S&P 500 **de cette date** (`data/sp500_historique.csv`). Mais jusqu'au § 4.22, le laboratoire ne téléchargeait que les titres de l'univers **actuel** : 48 % des membres de 2008 seulement (§ 18). |
 
 Familles d'essais (chacune a son propre seuil corrigé) : rendement, risque, portefeuille, régime de marché.
+
+**Budget d'essais** (§ 4.76) : au plus 12 essais comptés par année civile, toutes familles confondues, à partir de 2027. Décompte 2027 :
+0 sur 12. Un écart de rentabilité de moins de 0,6 point par an ne départage pas deux variantes sans test (§ 4.76, règle 2).
 Tous les essais sont enregistrés dans la table Supabase `experiences` (onglet Analyse › Modèles IA › Laboratoire).
 
 ---
@@ -2891,6 +2894,102 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - si aucune ne passe, rien ne change.
 - **Mise en œuvre** : `backtest_risque.apports_reel(…, apport, mois_apports)` déjà en place ; examen `examen_pea_rythme_eu`, lancé à
   la main.
+
+### 4.76 Règles de conduite du laboratoire (écrit le 11/12/2026, AVANT le code ; revue de décembre, docs/REVUE_2026-12.md § M1 ; changement de règles, aucun essai)
+- **Constat** : chaque essai est écrit d'avance, mais 75 protocoles en 3 semaines, sur le même échantillon 2008-2026, choisis souvent
+  au vu des résultats précédents, finissent par trouver des écarts par hasard. Le pré-enregistrement protège un test, pas une suite de
+  tests. Et le § 53 mesure un bruit de ±0,2 point par an d'un passage à l'autre, du même ordre que certaines tolérances.
+- **Règles, à partir de cette date** :
+  1. **Budget d'essais** : au plus **12 essais comptés par année civile**, toutes familles confondues, à partir de 2027. Le décompte est
+     tenu au § 1. Un « constat » (aucun essai compté) ne change l'appli que par une règle de non-infériorité écrite d'avance, ou par la
+     règle 2.
+  2. **Seuil d'effet minimal** : quand une règle **choisit la meilleure** de plusieurs variantes (et non « pas pire que »), un écart de
+     rentabilité de moins de **0,6 point par an** (3 fois le bruit du § 53) ne départage rien sans test statistique. À égalité, on garde
+     la plus simple ou celle en service. Les décisions déjà prises ne sont pas rouvertes.
+  3. **Échantillon de validation** : les cours postérieurs au **31/12/2026** ne servent qu'à confirmer. Un nouveau protocole ne se
+     conçoit pas sur eux ; chaque résultat qui couvre 2027 ou plus donne aussi, à part, sa mesure sur cette période, dès qu'elle compte
+     au moins 2 ans.
+  4. **Empreinte des données** : chaque essai enregistre dans `diagnostics.donnees` le nombre de titres et de lignes de cours, la
+     première et la dernière date, et une **empreinte** (SHA-256 tronqué) des cours utilisés. Deux résultats de passages différents ne
+     se comparent que si leurs empreintes sont égales, sinon l'écart est attribué aux données (règle du § 53, désormais vérifiable).
+  5. **Avant tout nouvel essai**, le protocole dit en une ligne **quelle décision changerait** selon le résultat. Si aucune, c'est une
+     note du journal, sans code.
+- **Mise en œuvre** : `experiences.empreinte_donnees(raw)`, ajoutée par `_ecrire` à chaque essai d'un lot (le `raw` du lot est retenu
+  au chargement) ; décompte du budget au § 1.
+
+### 4.77 Contrôle des cours avant Markowitz, en production (écrit le 11/12/2026, AVANT le code ; revue de décembre § F10 ; règle de construction, aucun essai)
+- **Constat** : le laboratoire nettoie ses données pour HAR-X (§ 4.17), mais le portefeuille conseillé passe directement des cours Yahoo à
+  Ledoit-Wolf et à Markowitz. Un cours aberrant (×100 un jour, division d'actions mal ajustée, cours nul) fausse la covariance, le bêta et
+  le rendement historique du titre, donc le conseil.
+- **Règle** (`portefeuille.controler_rendements`), sur les 3 ans de rentabilités quotidiennes de chaque candidat, avant toute estimation :
+  un titre est **écarté du conseil** s'il présente
+  1. un cours nul ou négatif ;
+  2. une rentabilité quotidienne de plus de **50 %** en valeur absolue alors que l'indice du marché a bougé de moins de **10 %** ce
+     jour-là (un krach de marché ne fait pas écarter tout l'univers) ;
+  3. une volatilité annuelle sur la période hors de **5 % à 150 %**.
+- Un vrai saut de 50 % en un jour (rachat annoncé, faillite) fait aussi écarter le titre : ce n'est pas un titre à acheter ce jour-là,
+  la prudence suffit.
+- **Publication** : la liste des titres écartés et la raison sont publiées dans `stats.titres_ecartes`. Si plus de **2 %** des candidats
+  sont écartés (au moins 5 titres), c'est le signe d'une panne de données : avertissement, et le passage est noté « partiel ».
+- **Laboratoire** : inchangé (ses verdicts restent comparables entre eux) ; les titres hors indice (Nasdaq-100, ETF) passent par le même
+  contrôle avant d'être publiés pour l'appli.
+
+### 4.78 Bêta : jours sans cours de l'indice retirés, et non comptés à 0 (écrit le 11/12/2026, AVANT le code ; revue de décembre § F3 ; correction, aucun essai)
+- **Constat** : `estimations`, `ingredients` et `projeter_hors_indice` mettaient à 0 la rentabilité de l'indice les jours où elle manque
+  (`fillna(0.0)`), ce qui tire les bêtas vers 0. Cela arrive surtout en Europe : l'indice (EXSI.DE, Francfort) ne cote pas tous les
+  jours où cotent les titres de Paris, Milan ou Madrid.
+- **Correction** : le bêta de chaque titre se calcule sur les seuls jours où le titre **et** l'indice ont une rentabilité. Sans indice
+  publié, le repli (moyenne des titres) ne change pas.
+- **Effet attendu** : nul aux États-Unis (SPY cote tous les jours où cotent les titres du S&P 500), faible en Europe. Laboratoire et
+  production changent ensemble (fidélité du § 4.20).
+- **Ce qui n'est pas fait ici** : rétrécir les bêtas vers 1 (Blume, Vasicek) changerait les rendements attendus : ce serait un essai.
+
+### 4.79 Essai : rendement attendu sans la part historique (protocole écrit le 11/12/2026, AVANT le code et tout résultat ; revue de décembre § F2 ; règle de non-infériorité, aucun essai compté)
+- **Question** : en théorie, maximiser le ratio de Sharpe avec des rendements CAPM redonne le portefeuille de marché. Ce qui écarte le
+  conseil de l'indice vient donc surtout des contraintes, du bruit d'estimation et des **10 % de rendement historique sur 3 ans**
+  (`POIDS_HISTORIQUE`). Cette part est un pari de tendance non prouvé, du même genre que la présélection retirée au § 4.6.
+- **Décision qui changerait** : la valeur par défaut de la part d'historique (serveur et appli), 10 % ou 0 %.
+- **Banc d'essai** : celui du § 4.53 (États-Unis, anciens membres compris, 2006-2026, source hybride, révision tous les 6 mois, frais
+  d'ordres), portefeuilles `sharpe_max` et `risque_15`.
+- **Variantes** : **H10**, en service (90 % CAPM + 10 % historique) ; **H0**, CAPM seul (base `sp500_capm_seul`).
+- **Mesures** : rentabilité nette, volatilité, perte maximale, ordres par an ; **erreur de suivi** face à l'indice (écart-type annualisé
+  des écarts quotidiens) et **corrélation** quotidienne avec l'indice ; constat, à chaque révision : écart-type entre titres de la part
+  CAPM et de la part historique du rendement attendu.
+- **Règle de décision**, écrite avant tout résultat : **H0 est adopté** s'il n'est pas pire que H10 au-delà des tolérances du § 4.52
+  (volatilité +0,5 point, perte maximale −2 points, rentabilité nette −0,5 point), pour les deux portefeuilles : on retire un pari non
+  prouvé s'il ne coûte rien de net (même principe qu'au § 4.6). La décision vaut pour les deux marchés (méthode identique, § 4.40 ; le
+  laboratoire européen ne voit que des survivants). Sinon, rien ne change.
+- **Mise en œuvre** : paramètre `poids_historique` de `portefeuille.estimations` ; base `sp500_capm_seul` de `backtest_risque.backtest` ;
+  examen `examen_capm_seul`.
+
+### 4.80 Essai : la méthode contre un ETF S&P 500 (protocole écrit le 11/12/2026, AVANT le code et tout résultat ; revue de décembre § F1 ; constat avec règle d'affichage, aucun essai compté)
+- **Question** : pour un épargnant français, l'alternative réelle au portefeuille conseillé est un **ETF S&P 500 éligible au PEA**. Les
+  comparaisons existantes à l'indice (§§ 5 et 7.6) ne sont pas à armes égales : pas d'impôt, pas la même période, pas les mêmes frais.
+- **Décision qui changerait** : ce que l'appli dit en tête de la carte « Et un simple ETF ? » (docs/UX_2026-12.md § 49).
+- **Banc d'essai** : backtest des États-Unis (anciens membres compris), 2006-2026, 5 000 € au départ, pas d'apport, source « Historique
+  3 ans » (réglage par défaut de l'appli), révision tous les 6 mois, 1 € par ordre et 0,1 % d'écart de prix ; portefeuilles
+  `sharpe_max` et `risque_15`.
+- **Trois placements** :
+  - **A — le portefeuille conseillé sur un compte-titres** : impôt des plus-values à 31,4 % (§ 4.45, PMP, report des moins-values, tout
+    vendu à la fin) ; **dividendes** : retenue américaine de 15 % et prélèvements sociaux de 18,6 %, soit **33,6 %** de chaque dividende
+    (le crédit d'impôt de 15 % efface l'impôt sur le revenu de 12,8 %, sans remboursement de l'excédent). Le dividende net est réinvesti
+    dans la ligne et augmente son prix de revient. Le dividende d'un jour est l'écart entre la rentabilité du cours ajusté et celle du
+    cours de clôture ;
+  - **B — un ETF S&P 500 dans un PEA** : rentabilité de SPY dividendes compris, **moins 15 % des dividendes** (ces ETF suivent l'indice
+    « net »), **moins 0,15 % par an** de frais de gestion (prudent : SPY a déjà retiré ses propres frais) ; un ordre au départ ; à la
+    fin, **18,6 %** de prélèvements sociaux sur le gain (PEA de plus de 5 ans) ;
+  - **C — le même ETF sur un compte-titres** : mêmes rentabilités que B ; à la fin, **31,4 %** du gain.
+- **Mesures** : rentabilité annuelle après tout impôt (tout vendu à la fin), volatilité, perte maximale, ordres par an ; écart A − B.
+- **Biais connu** : il manque au laboratoire 39 % des membres de 2008 (faillis, rachetés : § 19.1). Ce biais **flatte A**, jamais B
+  ni C. La règle est donc **asymétrique**.
+- **Règle d'affichage**, écrite avant tout résultat, pour le portefeuille `sharpe_max` :
+  - si A ne dépasse pas B de plus de **0,6 point par an** (seuil d'effet minimal du § 4.76) : verdict « **l'ETF a fait au moins aussi
+    bien** ». La carte le dit en tête, avec les deux rentabilités : à risque et frais comptés, un ETF dans un PEA est plus simple ;
+  - sinon : verdict « **avantage non prouvé** ». La carte donne les chiffres et rappelle que le biais du survivant flatte le
+    portefeuille conseillé : l'écart n'est pas une preuve.
+  - Ce n'est pas un test statistique : un seul chemin historique, et le biais dans un seul sens.
+- **Mise en œuvre** : `backtest_risque.backtest_reel(…, impot_dividendes, px_prix)` ; `backtest_risque.etf_reel` ; examen `examen_etf`.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
