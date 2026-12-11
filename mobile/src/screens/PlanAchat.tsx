@@ -124,24 +124,30 @@ export function PlanAchat({ capital, lignes, prix, eurusd, annees, seuil }: {
       </Card>
 
       <Card>
-        <Details summary="Comment passer les ordres (type d'ordre, horaires, fractions, change)">
+        <Details summary="Passer les ordres sur Trade Republic, pas à pas">
         <ol class="etapes">
-          <li><b>Type d'ordre : « à cours limité »</b>, au prix limite indiqué (dernier cours + {num((r.margeLimite ?? 0) * 100, 1)} %).
-            Tu ne paieras jamais plus que ce prix. S'il n'est pas exécuté dans la journée, relève-le légèrement le lendemain.</li>
+          <li><b>Choisis le compte</b> : {europe ? <>ton <b>PEA</b>. Trade Republic confirme si le titre y est éligible : c'est lui qui fait foi
+            (l'appli retient les sociétés dont le siège est dans l'Union européenne ou l'EEE).</>
+            : <>le <b>compte-titres</b> (les actions américaines ne vont pas dans un PEA).</>}</li>
+          <li><b>Cherche le titre</b> : loupe, puis le symbole ou le nom. Vérifie que c'est la bonne société et la bonne catégorie d'action.</li>
+          <li><b>Appuie sur « Acheter »</b>.</li>
+          <li><b>Type d'ordre : « Limite »</b>, au prix limite indiqué (dernier cours + {num((r.margeLimite ?? 0) * 100, 1)} %) : tu ne
+            paieras jamais plus. Quantité : celle du plan. Validité courte (la journée) ; s'il n'est pas exécuté, relève un peu le prix le
+            lendemain. {europe ? <>Dans le PEA, <b>actions entières seulement</b>.</>
+              : <>Pour un montant en euros (fractions), l'ordre passe en général « au marché » : fais-le dans le créneau calme.</>}</li>
           {europe
             ? <li><b>Quand : entre 9h30 et 17h00, heure de Paris.</b> Évite la première demi-heure après l'ouverture des bourses européennes
               (9h00) et les dernières minutes avant la clôture (17h30) : les prix sautent et l'écart entre prix d'achat et de vente est plus large.</li>
             : <li><b>Quand : entre 16h00 et 21h30, heure de Paris.</b> Évite la première demi-heure après l'ouverture de Wall Street (15h30)
               et les dernières minutes avant la clôture (22h00) : les prix sautent et l'écart entre prix d'achat et de vente est plus large.
               De mi-mars à fin mars et de fin octobre à début novembre (changements d'heure décalés), Wall Street ouvre à 14h30 : décale d'une heure.</li>}
-          <li><b>Fractions</b> : beaucoup de courtiers n'acceptent que des ordres « au marché » pour les fractions.
-            Dans ce cas, passe-les dans le même créneau calme, jamais à l'ouverture.</li>
-          {europe
-            ? <li><b>PEA</b> : passe les ordres depuis ton PEA. Vérifie dans Trade Republic que le titre y est éligible : c'est le courtier qui le
-              confirme (l'appli retient les sociétés dont le siège est dans l'Union européenne ou l'EEE).</li>
-            : <li><b>Change</b> : les actions US se paient en dollars. Les frais de change s'appliquent à l'achat et de nouveau à la revente.</li>}
-            <li><b>Ensuite</b> : ne touche plus au portefeuille. Une fois par an, rééquilibre si une ligne dépasse {pct(params.seuilReequilibrage, 0, false)}.</li>
+          <li><b>Vérifie le récapitulatif</b> : prix, quantité, frais ({num(r.fraisOrdre, 2)} € par ordre), total. Glisse pour confirmer.</li>
+          <li><b>Suis l'ordre</b> dans ton activité : exécuté, ou en attente.</li>
+          <li><b>Dans Thésée</b>, touche « J'ai passé ces ordres » : tes positions sont enregistrées, et « J'ajoute de l'argent » en tient compte.</li>
+          {!europe && <li><b>Change</b> : les actions américaines se paient en dollars. Les frais de change s'appliquent à l'achat et de nouveau à la revente.</li>}
+          <li><b>Ensuite</b> : ne touche plus au portefeuille. Une fois par an, rééquilibre si une ligne dépasse {pct(params.seuilReequilibrage, 0, false)}.</li>
         </ol>
+        <p class="hint">Les noms des boutons peuvent varier selon la version de l'appli Trade Republic.</p>
         </Details>
       </Card>
 
