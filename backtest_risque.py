@@ -96,6 +96,7 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
     rééquilibrage, on prend la dernière date de `exclus` qui ne la dépasse pas (aucune information future).
     Base « sp500_plafond_secteur » : mêmes titres que « sp500 », au plus pf.PLAFOND_SECTEUR par secteur (`secteurs`, § 4.53).
     Base « sp500_capm_seul » : mêmes titres que « sp500 », rendement attendu sans la part historique (§ 4.79).
+    Bases « sp500_blume » et « sp500_lw_cc » : mêmes titres, bêtas de Blume, ou Ledoit-Wolf vers la corrélation constante (§ 4.81).
     Chaque ligne porte aussi `disp_capm` et `disp_hist` : écart-type entre titres de la part CAPM et de la part historique du
     rendement attendu (constat du § 4.79).
     `n_max_lignes` (§ 4.72) : une frontière par nombre maximal de lignes ; les portefeuilles s'appellent alors « {nom}_n{n} »
@@ -151,7 +152,9 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
                 continue
             R = passe[cand]
             p_hist = 0.0 if base == "sp500_capm_seul" else pf.POIDS_HISTORIQUE
-            mu, cov_hist = pf.estimations(R, marche.reindex(R.index), rf=rf, poids_historique=p_hist)
+            mu, cov_hist = pf.estimations(R, marche.reindex(R.index), rf=rf, poids_historique=p_hist,
+                                          beta_blume=base == "sp500_blume",
+                                          cible_cov="correlation_constante" if base == "sp500_lw_cc" else "identite")
             b = pf.betas(R, pf.rendements_marche(R, marche.reindex(R.index)))
             disp = {"disp_capm": float((1 - p_hist) * pf.PRIME_RISQUE * np.std(b)),
                     "disp_hist": float(p_hist * np.std(R.mean().values * pf.JOURS))}

@@ -139,6 +139,8 @@ EXPERIENCES_EXAMEN = {
                         "frais, révision 6 mois, erreur de suivi face à l'indice ; non-infériorité",
     "examen_etf": "La méthode contre un ETF S&P 500 (§ 4.80) : portefeuille conseillé sur compte-titres (impôts, dividendes) contre "
                   "un ETF dans un PEA et sur un compte-titres, depuis 2006 ; règle d'affichage asymétrique",
+    "examen_estimateurs": "Bêtas de Blume et Ledoit-Wolf vers la corrélation constante (§ 4.81) : chacun doit mieux estimer ce qu'il "
+                          "remplace (bêta futur, risque réalisé) sans coûter au portefeuille ; non-infériorité",
     "examen_fiscal": "Compte-titres : rentabilité après flat tax (31,4 %) des révisions tous les mois, 6 mois et 12 mois ; "
                      "la révision annuelle fait-elle 0,25 point par an de mieux dans les 4 cas ?",
     "examen_stop_loss": "Stop-loss (§ 4.58) : 6 règles (titre −20/−30 %, 1 et 1,5 σ, portefeuille −15/−20 %) contre le mélange "
@@ -953,6 +955,105 @@ def _examen_etf(ctx: Contexte, nom: str):
     for nom_pf, v in cas.items():
         print(f"[LABO] {nom} {nom_pf} : {v}")
     _inserer(ctx.cli, ctx.lot, nom, d["texte"], out, ic=d.get("ecart"), n_essais=0)
+
+
+# ------------------------------------------------------------------------------
+# § 4.81 : bêtas de Blume et covariance à corrélation constante
+# ------------------------------------------------------------------------------
+GAIN_BETA_MIN = 0.05           # B : erreur quadratique du bêta réduite d'au moins 5 %
+GAIN_RISQUE_MIN = 0.005        # C : écart moyen entre risque prévu et réalisé réduit d'au moins 0,5 point
+HORIZON_BETA = 126             # bêta réalisé sur les 126 séances qui suivent la révision
+
+
+def precision_betas(ret: pd.DataFrame, marche: pd.Series, dates, fenetre: int = pf.JOURS_ESTIMATION,
+                    h: int = HORIZON_BETA) -> dict:
+    """Bêta prévu (brut, ou de Blume) contre bêta réalisé sur les `h` séances suivantes, à chaque date de `dates`, pour chaque titre
+    coté au moins 95 % des jours dans les deux fenêtres. Erreurs quadratiques moyennes, et réduction due à Blume."""
+    e_brut, e_blume, n_dates = [], [], 0
+    for d in sorted(pd.DatetimeIndex(dates).unique()):
+        i = int(ret.index.searchsorted(d, side="right")) - 1
+        if i < fenetre or i + h >= len(ret):
+            continue
+        passe, futur = ret.iloc[i - fenetre + 1:i + 1], ret.iloc[i + 1:i + h + 1]
+        cols = [c for c in passe.columns if c != marche.name and passe[c].notna().mean() >= 0.95 and futur[c].notna().mean() >= 0.95]
+        if len(cols) < 10:
+            continue
+        rp, rf_ = passe[cols].fillna(0.0), futur[cols].fillna(0.0)
+        b = pf.betas(rp, pf.rendements_marche(rp, marche))
+        bf = pf.betas(rf_, pf.rendements_marche(rf_, marche))
+        e_brut.append((b - bf) ** 2)
+        e_blume.append((pf.retrecir_beta(b) - bf) ** 2)
+        n_dates += 1
+    if not e_brut:
+        return {"eqm_brut": None, "eqm_blume": None, "reduction": None, "n": 0, "n_dates": 0}
+    eb, el = float(np.mean(np.concatenate(e_brut))), float(np.mean(np.concatenate(e_blume)))
+    return {"eqm_brut": eb, "eqm_blume": el, "reduction": float(1 - el / eb) if eb > 0 else None,
+            "n": int(sum(len(x) for x in e_brut)), "n_dates": n_dates}
+
+
+def erreur_risque(res: pd.DataFrame, bases: dict, portefeuilles, variante: str = "hybride") -> dict:
+    """Écart absolu moyen entre volatilité prévue et réalisée du portefeuille, par portefeuille et par variante.
+    bases = {nom de base du backtest: clé de la variante}."""
+    out = {}
+    for nom_pf in portefeuilles:
+        out[nom_pf] = {}
+        for base, cle in bases.items():
+            g = res[(res["base"] == base) & (res["portefeuille"] == nom_pf) & (res["variante"] == variante)]
+            g = g.dropna(subset=["vol_prevue", "vol_reelle"])
+            out[nom_pf][cle] = float((g["vol_reelle"] - g["vol_prevue"]).abs().mean()) if len(g) else None
+    return out
+
+
+def decision_estimateurs(cas: dict, precision_beta: dict, ecarts_risque: dict, tol: dict | None = None) -> dict:
+    """Règle du § 4.81, fixée avant le résultat. Une variante est adoptée si elle estime mieux ce qu'elle remplace (B : erreur
+    quadratique du bêta −5 % ; C : écart risque prévu / réalisé −0,5 point pour chaque portefeuille) ET n'est pas pire que S au-delà
+    des tolérances du § 4.52. cas = {portefeuille: {"S": {...}, "B": {...}, "C": {...}}}."""
+    tol = tol or TOLERANCES_PLAFOND
+    red = precision_beta.get("reduction")
+    mieux_b = red is not None and red >= GAIN_BETA_MIN
+    mieux_c = bool(ecarts_risque) and all(
+        v.get("S") is not None and v.get("C") is not None and v["S"] - v["C"] >= GAIN_RISQUE_MIN for v in ecarts_risque.values())
+    rb, rc = regles_non_inferiorite(cas, "S", "B", tol), regles_non_inferiorite(cas, "S", "C", tol)
+    adopte_b = mieux_b and bool(rb) and all(rb.values())
+    adopte_c = mieux_c and bool(rc) and all(rc.values())
+    choix = [k for k, ok in (("B", adopte_b), ("C", adopte_c)) if ok] or ["S"]
+    def motif(mieux, regles, quoi):
+        if not mieux:
+            return f"{quoi} n'estime pas mieux"
+        return ", ".join(k for k, v in regles.items() if not v)
+    morceaux = [("bêtas de Blume adoptés" if adopte_b else f"bêtas bruts gardés ({motif(mieux_b, rb, 'Blume')})"),
+                ("corrélation constante adoptée" if adopte_c else f"cible identité gardée ({motif(mieux_c, rc, 'la corrélation constante')})")]
+    return {"adopte_blume": adopte_b, "adopte_correlation_constante": adopte_c, "choix": choix,
+            "estime_mieux": {"B": mieux_b, "C": mieux_c}, "regles": {"B": rb, "C": rc}, "texte": " ; ".join(morceaux)}
+
+
+def _examen_estimateurs(ctx: Contexte, nom: str):
+    """METHODE § 4.81 : S (en service) contre B (bêtas de Blume) et C (Ledoit-Wolf vers la corrélation constante), banc d'essai
+    du § 4.79. Aucun essai compté."""
+    pfs = {"sharpe_max": None, "risque_15": 0.15}
+    bases = {"sp500": "S", "sp500_blume": "B", "sp500_lw_cc": "C"}
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut=ctx.debut_backtest, base=list(bases),
+                      variantes=["hybride"], secteurs=ctx.secteurs, portefeuilles=pfs, garder_poids=True, rf=ctx.rf)
+    px = mh.cours_ajustes(ctx.raw)
+    cas = {}
+    for nom_pf in pfs:
+        cas[nom_pf] = {}
+        for base, cle in bases.items():
+            r = bt.backtest_reel(res, px, nom_pf, "hybride", base=base, revision_mois=6)
+            cas[nom_pf][cle] = {k: r.get(k) for k in ("rendement_net", "volatilite", "perte_max", "ordres_par_an", "annees",
+                                                      "debut", "fin")}
+    ret = px.pct_change()
+    marche = ret[mh.INDICE] if mh.INDICE in ret else ret.mean(axis=1).rename(mh.INDICE)
+    prec = precision_betas(ret.drop(columns=[mh.INDICE], errors="ignore"), marche, res["date"].unique())
+    ecarts = erreur_risque(res, {"sp500": "S", "sp500_lw_cc": "C"}, pfs)
+    d = decision_estimateurs(cas, prec, ecarts)
+    c = {"decision": d, "cas": cas, "precision_beta": prec, "erreur_risque": ecarts, "tolerances": TOLERANCES_PLAFOND,
+         "seuils": {"gain_beta_min": GAIN_BETA_MIN, "gain_risque_min": GAIN_RISQUE_MIN, "horizon_beta": HORIZON_BETA},
+         "blume": list(pf.BLUME), "debut": str(pd.Timestamp(res["date"].min()).date()) if len(res) else None}
+    for nom_pf, v in cas.items():
+        print(f"[LABO] {nom} {nom_pf} : {v}")
+    print(f"[LABO] {nom} : bêta {prec} ; risque {ecarts} ; {d['texte']}")
+    _inserer(ctx.cli, ctx.lot, nom, d["texte"], c, ic=prec.get("reduction"), n_essais=0)
 
 
 def _rf_quotidien_us() -> tuple[pd.Series | None, str]:
@@ -1807,6 +1908,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_fiscal": (_examen_fiscal, False),
     "examen_capm_seul": (_examen_capm_seul, False),
     "examen_etf": (_examen_etf, False),
+    "examen_estimateurs": (_examen_estimateurs, False),
     "examen_stop_loss": (_examen_stop_loss, False),
     "examen_seuils_horizon": (_examen_seuils_horizon, False),
     "examen_patterns_court_terme": (_examen_patterns_court_terme, False),

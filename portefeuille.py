@@ -41,6 +41,8 @@ INDICE_MARCHE = "SPY"
 JOURS = 252
 JOURS_ESTIMATION = 3 * 252  # 3 ans pour estimer rendements et covariance (plus stable qu'1 an)
 N_FRONTIERE = 12
+BLUME = (0.67, 0.33)    # β' = 0,67 β + 0,33 (Blume, 1971) : à l'essai au laboratoire (METHODE § 4.81), pas appliqué au conseil
+CIBLES_COVARIANCE = ("identite", "correlation_constante")   # cible de Ledoit-Wolf ; « identite » en service (§ 4.81)
 
 
 def _matrice_rendements(market_raw: pd.DataFrame, symboles: list[str], jours: int = JOURS) -> pd.DataFrame:
@@ -66,8 +68,45 @@ def betas(R: pd.DataFrame, m: pd.Series) -> np.ndarray:
     return np.array([float(Rm[c].cov(m)) / var_m if var_m > 0 else 1.0 for c in R.columns])
 
 
+def retrecir_beta(b) -> np.ndarray:
+    """Bêta de Blume (METHODE § 4.81) : les bêtas reviennent vers 1, β' = 0,67 β + 0,33."""
+    return BLUME[0] * np.asarray(b, float) + BLUME[1]
+
+
+def covariance_ledoit_wolf(X, cible: str = "identite") -> np.ndarray:
+    """Covariance (quotidienne) rétrécie de Ledoit et Wolf, vers la cible demandée (METHODE § 4.81).
+    « identite » : variance moyenne × identité (Ledoit et Wolf, 2004, JMVA ; scikit-learn, en service).
+    « correlation_constante » : mêmes variances que l'échantillon, corrélation moyenne partout ailleurs (Ledoit et Wolf, 2004,
+    « Honey, I shrunk the sample covariance matrix », JPM) ; intensité optimale estimée comme dans leur code de référence."""
+    X = np.asarray(X, float)
+    if cible == "identite":
+        from sklearn.covariance import LedoitWolf
+        return LedoitWolf().fit(X).covariance_
+    if cible != "correlation_constante":
+        raise ValueError(f"cible de covariance inconnue : {cible}")
+    t, n = X.shape
+    X = X - X.mean(axis=0)
+    S = X.T @ X / t
+    var = np.diag(S).copy()
+    sd = np.sqrt(var)
+    r_bar = (np.sum(S / np.outer(sd, sd)) - n) / (n * (n - 1))
+    F = r_bar * np.outer(sd, sd)
+    np.fill_diagonal(F, var)
+    Y = X ** 2
+    phi_mat = Y.T @ Y / t - 2 * (X.T @ X) * S / t + S ** 2
+    phi = phi_mat.sum()
+    aide = X.T @ X / t
+    theta = (X ** 3).T @ X / t - np.diag(aide)[:, None] * S - aide * var[:, None] + var[:, None] * S
+    np.fill_diagonal(theta, 0.0)
+    rho = np.trace(phi_mat) + r_bar * np.sum(np.outer(1 / sd, sd) * theta)
+    gamma = np.linalg.norm(S - F, "fro") ** 2
+    delta = max(0.0, min(1.0, (phi - rho) / gamma / t)) if gamma > 0 else 1.0
+    return delta * F + (1 - delta) * S
+
+
 def estimations(R: pd.DataFrame, marche: pd.Series | None = None, rf: float = RF,
-                poids_historique: float = POIDS_HISTORIQUE) -> tuple[np.ndarray, np.ndarray]:
+                poids_historique: float = POIDS_HISTORIQUE, beta_blume: bool = False,
+                cible_cov: str = "identite") -> tuple[np.ndarray, np.ndarray]:
     """(rendements attendus annuels, covariance annuelle Ledoit-Wolf).
 
     Rendement attendu = 90 % modèle CAPM (taux sans risque + bêta x prime de risque
@@ -75,11 +114,12 @@ def estimations(R: pd.DataFrame, marche: pd.Series | None = None, rf: float = RF
     monté : leur rendement historique surestime fortement le futur (biais de
     sélection). Le CAPM ne récompense que le risque de marché (bêta).
     poids_historique : part du rendement historique (essai du § 4.79 : 0 = CAPM seul).
+    beta_blume, cible_cov : estimateurs à l'essai au § 4.81 (par défaut : ceux en service).
     """
-    from sklearn.covariance import LedoitWolf
-    cov = LedoitWolf().fit(R.values).covariance_ * JOURS
+    cov = covariance_ledoit_wolf(R.values, cible_cov) * JOURS
     mu_hist = R.mean().values * JOURS
-    mu_capm = rf + betas(R, rendements_marche(R, marche)) * PRIME_RISQUE
+    b = betas(R, rendements_marche(R, marche))
+    mu_capm = rf + (retrecir_beta(b) if beta_blume else b) * PRIME_RISQUE
     mu = (1 - poids_historique) * mu_capm + poids_historique * mu_hist
     return mu, cov
 
