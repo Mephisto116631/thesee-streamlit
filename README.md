@@ -16,10 +16,12 @@ Elle reste dans l'historique git : `git checkout b4ce74f -- app.py pages theme.p
 | `publish.py` | Tables pour l'appli : `titres_snapshot`, `sector_medians`, `model_runs`, `market_overview`, `portefeuille_recommande`, `suivi_volatilite` |
 | `portefeuille.py` | Portefeuille conseillé : Markowitz sur tout le S&P 500, covariance factorielle, même optimiseur que l'appli |
 | `docs/METHODE.md` | **Journal de la méthode** : chaque choix, ses hypothèses, ses tests et leurs résultats |
+| `docs/ETAT_ACTUEL.md` | **État actuel** : ce qui est publié et sur quelle preuve, règles du laboratoire, essais en attente, limites, index du journal |
 | `docs/REVUE_2026-11.md` | **Revue de code de novembre 2026** : points relevés, corrections, ce qui reste à décider |
 | `docs/REVUE_2026-12.md` | **Revue de décembre 2026** : méthode, code et spécificités de la finance (constats, suites proposées et suite donnée) |
 | `requirements-lock.txt` | Versions figées de toutes les dépendances Python (contrainte des workflows) |
 | `modele_risque.py` | **IA de volatilité à 6 mois** (seul modèle probant), bilan en conditions réelles |
+| `har.py` | Modèle HAR (et HAR-X), préparation et nettoyage des données : code de production, réimporté par le laboratoire |
 | `modele_horizon.py` | Modèles de rendement 1 mois / 6 mois / 1 an (en test, non probants) |
 | `fondamentaux_sec.py` | Comptes officiels SEC (EDGAR) : facteurs du laboratoire et valorisation de l'appli (PER, ROE…) |
 | `experiences.py`, `backtest_risque.py`, `modele_regime.py`, `modele_cnn.py` | **Laboratoire** : essais de variantes, jugés avec un seuil corrigé du nombre d'essais |
@@ -140,6 +142,7 @@ Arrêter la tâche : `select cron.unschedule('calcul-programme');`
 
 | PR | Apport |
 |---|---|
+| (revue de décembre, suite) | HAR sorti du laboratoire (`har.py`), frontière production / laboratoire vérifiée par un test ; tests sans réseau, couverture en CI ; bug de programme nommé dans les avertissements ; fixture commune des apports (Python / appli) ; essai « bêtas de Blume et corrélation constante » prêt (METHODE § 4.81) ; appli : règles du PEA rappelées, probabilité de gain après inflation (UX §§ 50, 51) ; page [`docs/ETAT_ACTUEL.md`](docs/ETAT_ACTUEL.md) |
 | (revue de décembre) | Revue ([`docs/REVUE_2026-12.md`](docs/REVUE_2026-12.md)) et suites : « Relancer le calcul » fermé si `RELANCE_EMAILS` est vide ; cours aberrants écartés avant Markowitz (METHODE § 4.77) ; bêta sans jours d'indice comptés à 0 (§ 4.78) ; règles du laboratoire : budget de 12 essais par an, effet minimal, empreinte des données (§ 4.76) ; examens « sans part historique » et « méthode contre ETF » prêts à lancer (§§ 4.79, 4.80) ; appli : autre source de risque signalée, avertissement à l'accueil, carte « Et un simple ETF ? » (UX §§ 47 à 49) |
 | (IA) | Prévision de volatilité : mêmes entrées en production qu'au laboratoire (rangs parmi les membres du jour, dernier jour de cours, ETF hors IA, METHODE § 4.20) ; audit mensuel des biais par secteur, taille, bêta, volatilité et année (§ 4.21) |
 | (revue, suite) | Streamlit et ancien modèle « hausse demain » retirés (cron sans Streamlit, 33 dépendances de moins) ; taux sans risque du jour (FRED, METHODE § 2.1), suivi par défaut dans l'appli ; examens du laboratoire en registre ; `publier()` découpé en étapes |

@@ -1,0 +1,76 @@
+# Thésée — état actuel de la méthode
+
+Page de **référence**, courte : ce qui est en service aujourd'hui, sur quelle preuve, et où le lire. Le
+[journal de la méthode](METHODE.md) reste la source : il dit *pourquoi*, dans l'ordre où les choses ont été décidées. Cette page en
+est un index ; elle est mise à jour avec chaque décision qui change ce qui est publié (revue de décembre 2026, § D7).
+
+Dernière mise à jour : 11/12/2026.
+
+---
+
+## 1. Ce que l'appli publie, et sur quelle preuve
+
+| Ce qui est publié | Statut | Preuve et garde-fou | Où le lire |
+|---|---|---|---|
+| **Risque de chaque titre à 6 mois** (États-Unis) | Prévision prouvée | Ordre des titres par l'IA, niveau par HAR. Publiée seulement si le **dernier** re-test mensuel est probant | METHODE §§ 4.9, 7, 13 |
+| Risque de chaque titre à 6 mois (Europe) | Prévision prouvée | Mêmes conditions, re-testées sur les données européennes | §§ 4.47, 4.49, 42, 43 |
+| **Risque du mois à venir** | Prévision prouvée | HAR-X (HAR + VIX), confirmé sur données nettoyées ; suivi en conditions réelles chaque semaine | §§ 4.16 à 4.18, 15, 16 |
+| **Rendement attendu** | **Hypothèse**, pas une prévision | 90 % CAPM (taux du jour + bêta × 5 %) et 10 % de rendement historique. Aucun modèle de rendement n'est probant ; la recherche est close | §§ 2, 3, 29 |
+| **Portefeuille conseillé** | Construction, pas une prévision | Markowitz (Sharpe max ou risque limité) sur tout le S&P 500, hors détresse financière ; cours aberrants écartés avant le calcul | §§ 4.6, 4.42, 4.77, 5 |
+| Face aux chocs | Constat historique | Crises passées rejouées sur les titres d'aujourd'hui (survivants : la chute est sous-estimée) | § 14 |
+| Fourchette de projection | Hypothèse | Loi de Student à 5 degrés, fourchette de 90 % | §§ 7.5, 28 |
+
+Les hypothèses chiffrées (taux sans risque, prime de risque, contraintes, révision tous les 6 mois…) sont dans le tableau du
+**§ 2** du journal.
+
+---
+
+## 2. Règles du laboratoire
+
+- **Un essai** : protocole et règle de décision écrits et commités **avant** le code ; chaque protocole dit en une ligne quelle
+  décision changerait selon le résultat (§ 4.76, règle 5).
+- **Seuils** : corrigés du nombre d'essais de la famille (Bonferroni, puis Holm, § 4.32) ; prévisions qui se chevauchent : Newey-West.
+- **Budget** : 12 essais comptés par année civile à partir de 2027, toutes familles confondues (§ 4.76). Décompte tenu au § 1.
+- **Effet minimal** : pas de décision sur un écart de rentabilité de moins de 0,6 point par an sans test (3 fois le bruit mesuré au
+  § 53).
+- **Validation** : les données postérieures au 31/12/2026 servent à confirmer, jamais à concevoir (§ 4.76).
+- **Reproductibilité** : versions des bibliothèques et empreinte des données enregistrées avec chaque essai (`diagnostics.donnees`).
+- **Production et laboratoire** : la production n'importe jamais le laboratoire (test `tests/test_frontiere_labo.py`) ; le
+  laboratoire appelle le code de production pour tester ce qui est publié (§ 4.20).
+
+---
+
+## 3. Essais en attente de résultat
+
+| Essai | Protocole | Ce qui changerait |
+|---|---|---|
+| Rendement attendu sans la part historique | § 4.79 | Si le CAPM seul est non inférieur, la part historique passe à 0 sur les deux marchés |
+| La méthode contre un ETF S&P 500 | § 4.80 | Si l'ETF dans un PEA fait au moins aussi bien, l'appli le dit en tête du portefeuille (UX § 49) |
+| Bêtas de Blume ; Ledoit-Wolf vers la corrélation constante | § 4.81 | Chacun remplace l'estimateur en service s'il estime mieux (bêta futur, risque réalisé) sans rien coûter au portefeuille |
+
+---
+
+## 4. Limites connues
+
+- **Biais du survivant** : le laboratoire ne retrouve qu'une partie des membres passés du S&P 500 (§ 19) et seulement les titres
+  encore cotés en Europe (§ 42). Il flatte la méthode, jamais l'indice : les niveaux absolus des backtests sont optimistes.
+- **Rendement** : 17 essais, aucun probant (§ 29). Le conseil repose sur le risque, qui se prévoit, et sur une hypothèse de rendement.
+- **Bruit d'un passage à l'autre** : ±0,2 point par an sur un même backtest (§ 53).
+- **Données** : Yahoo Finance est une source non officielle ; les comptes viennent de la SEC (États-Unis seulement).
+- **Un seul chemin historique** : un backtest n'est pas un test statistique, sauf mention contraire.
+
+---
+
+## 5. Index du journal par thème
+
+| Thème | Protocoles (§ 4.x) | Résultats (§ N) |
+|---|---|---|
+| Rendement (recherche close) | 4.1, 4.2, 4.31, 4.32 | 3, 26, 27, 29 |
+| Risque à 6 mois : IA, HAR, hybride | 4.3, 4.8 à 4.15, 4.19 à 4.26, 4.28 à 4.30, 4.57 | 6 à 13, 17 à 21, 24, 25 |
+| Risque du mois à venir | 4.16 à 4.18 | 15, 16 |
+| Projections et Monte Carlo | 4.33, 4.35, 4.37 | 28, 33, 35, 37 |
+| Portefeuille et backtests | 4.6, 4.34, 4.36, 4.39, 4.41, 4.42, 4.44, 4.51 à 4.56, 4.65, 4.66, 4.68, 4.70 à 4.73, 4.75, 4.77 à 4.81 | 5, 34, 36, 38, 49 à 52, 54 |
+| Fiscalité et change | 4.43, 4.45 | 39, 41 |
+| Europe | 4.40, 4.47 à 4.49, 4.71 | 42, 43 |
+| Patterns et timing (non probants) | 4.38, 4.58 à 4.64 | 45 à 48 |
+| Reproductibilité et règles du laboratoire | 4.4, 4.20, 4.74, 4.76 | 53 |
