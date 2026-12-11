@@ -13,6 +13,12 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 45, date: "2026-12-11", titre: "Et un simple ETF ?", marche: "us", lien: "#/portefeuille",
+    texte: "Dans Portefeuille, groupe « Le risque » : le portefeuille conseillé tenu sur un compte-titres, comparé au backtest à un "
+      + "ETF S&P 500 dans un PEA, impôts et frais comptés. La carte s'affiche dès que le labo a fait l'essai." },
+  { n: 44, date: "2026-12-11", titre: "Quelle source tient le mieux ta limite", lien: "#/portefeuille",
+    texte: "Dans « Fiabilité du risque », en mode « Je limite le risque » : si l'autre façon de mesurer le risque a tenu ta limite "
+      + "nettement plus souvent par le passé, l'appli le dit et propose de l'utiliser." },
   { n: 43, date: "2026-12-11", titre: "PEA : verser 2 fois par an", marche: "eu", lien: "#/portefeuille",
     texte: "Dans « J'ajoute de l'argent », sur l'onglet Europe : le labo conseille de verser dans le PEA 2 fois par an, au moment "
       + "des révisions (janvier et juillet), plutôt que tous les 2 mois. Pas moins bien, et moins d'ordres." },

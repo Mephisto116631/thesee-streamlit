@@ -6,9 +6,10 @@ import { calculerPoche, candidatsExclus, clePoche, ecrireLignesPoche, usePoche }
 import { CarteApport } from "./Apport";
 import { CartePoche } from "./PocheRisquee";
 import { CurseurLignes } from "./CurseurLignes";
+import { CarteEtf } from "./CarteEtf";
 import { ecrireParametres, nbModifies, useParametres } from "../settings";
 import { dateFr, ilYA, num, pct, ratioPct } from "../format";
-import { choisirMarge, seuilRentabilite, choisirPoint, choisirPointRisque, HORIZON_DEFAUT, HORIZONS, melangePoche, planAchat, projection } from "../strategy";
+import { autreSourceTientMieux, choisirMarge, seuilRentabilite, choisirPoint, choisirPointRisque, HORIZON_DEFAUT, HORIZONS, melangePoche, planAchat, projection } from "../strategy";
 import { libelleSource, mentionSurvivants, univers as universFiable, useFiabiliteVol, type FiabiliteVol } from "../fiabilite";
 import { choisirRevision, prochaineRevision, revisionSautee } from "../revision";
 import { MonteCarlo } from "./MonteCarlo";
@@ -183,7 +184,10 @@ export function usePortefeuilleCible() {
     resPoche?.volTotal, resPoche?.partRisque, poche.part]);
   const revisionInfo = { date: revision?.date ?? null, prochaine: prochaineRevision(params.rythmeRevision ?? 6, new Date(), revision?.date),
     sautee: revisionSautee(revision?.date) };   // § 4.51
-  const margeInfo = { ...infoMarge, source: sourceMarge, depuis: margeRun?.diagnostics?.depuis as string | undefined, connue: Boolean(margeRun),
+  // UX § 47 : l'autre source a-t-elle tenu cette limite nettement plus souvent ? (prévision proposée seulement si elle est publiée)
+  const autreMieux = autreSourceTientMieux(margeRun?.diagnostics, sourceMarge, e.volMax);
+  const autreSource = autreMieux && (autreMieux.source === "hist_3a" || Boolean(u?.vol_ia?.length)) ? autreMieux : null;
+  const margeInfo = { ...infoMarge, source: sourceMarge, autreSource, depuis: margeRun?.diagnostics?.depuis as string | undefined, connue: Boolean(margeRun),
     // Europe (§ 4.47) : quel laboratoire a donné la marge retenue (la plus prudente des deux)
     labo: lireMarche() === "eu" ? (margeEU && margeRun === margeEU ? "eu" : "us") : null };
   return { e, maj, reco, ov, snap, h, params, u, frontiere, modifies, choix, volIA, volHistDe, volIADe, lignes, fiab, maxAuRisque,
@@ -455,6 +459,10 @@ export function Portfolio() {
                     tenue <b class={margeInfo.part < 0.7 ? "down" : "up"}>{pct(margeInfo.part, 0, false)}</b> des semestres.
                     {margeInfo.part < 0.7 && <> Une limite basse est souvent dépassée : garde une poche sans risque ou choisis une limite un peu plus haute.</>}</>
                   : <> Cette limite n'a pas encore été testée au backtest pour cette source.</>}
+                {margeInfo.autreSource && <> Avec le risque mesuré sur {margeInfo.autreSource.source === "hybride" ? "la prévision IA + HAR" : "l'historique 3 ans"},
+                  {" "}cette limite a été tenue <b class="up">{pct(margeInfo.autreSource.part, 0, false)}</b> des semestres.{" "}
+                  <button class="more" onClick={() => ecrireParametres({ sourceVol: margeInfo.autreSource!.source === "hybride" ? "ia" : "historique" })}>
+                    Utiliser {margeInfo.autreSource.source === "hybride" ? "la prévision 6 mois" : "l'historique 3 ans"} ›</button></>}
                 {margeInfo.labo && <> Europe : l'appli prend la marge la plus prudente des deux laboratoires, ici celle du
                   {margeInfo.labo === "eu" ? " laboratoire européen (titres d'aujourd'hui seulement, ce qui flatte un peu le passé)" : " laboratoire américain"}.</>}
                 <Info>Le risque réel varie plus que prévu. L'appli vise donc un peu en dessous de ta limite (marge apprise sur le passé
@@ -464,6 +472,7 @@ export function Portfolio() {
             <CourbePassee c={courbesPassees} />
             {fiab.probant && lireMarche() === "us" && <BacktestVol />}
           </Card>
+          <CarteEtf />
           <FaceAuxChocs u={uJour} lignes={lignes} capital={capitalActions} />
           <EncartFaisceau symbols={lignes.map((l) => l.symbol)} />
               <h2 class="groupe-plus">Simulation</h2>
