@@ -2847,6 +2847,26 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - `backtest_risque.prix_nominaux` ;
   - `backtest_risque.apports_reel(…, n_lignes, prix_entiers, coupure)` ;
   - examens `examen_apports_lignes` (États-Unis) et `examen_pea_entieres_eu` (Europe), lancés à la main.
+
+### 4.74 Contrôle : le labo donne-t-il deux fois le même résultat ? (protocole écrit le 11/12/2026, AVANT le code ; suite du § 52.3)
+- **Constat** : la même méthode, à 12 lignes au plus, a donné 12,8 %/an au § 51 et 12,6 %/an aux §§ 50 et 52. Les cours ne sont
+  pas en cause (§ 52.3), et le code des deux chemins est le même.
+- **Contrôle**, dans un seul passage, avec les mêmes données :
+  - **A** : le backtest en service (« Je limite le risque » à 15 %, hybride, depuis 2006) ;
+  - **B** : exactement le même appel, une seconde fois ;
+  - **C** : le même appel, avec `n_max_lignes=(12,)`, le chemin du § 51.
+- **Mesures** : pour chaque paire (A-B, A-C) :
+  - nombre de dates où la répartition conseillée diffère ;
+  - première date qui diffère ;
+  - plus grand écart de poids ;
+  - nombre de dates où l'ordre de l'IA diffère.
+  Et, pour chacun, les apports de 200 € tous les 2 mois (rendement, valeur finale), comme au § 52.
+- **Lecture**, écrite avant :
+  - **A = B et A = C** : le labo est reproductible dans un passage ; l'écart venait d'un passage à l'autre (machine ou bibliothèques).
+    On ne compare alors que des variantes d'un même passage, ce que font déjà toutes les règles ;
+  - **A ≠ B** : le calcul n'est pas reproductible dans un même passage. On cherche l'étape : IA ou frontière ;
+  - **A = B mais A ≠ C** : le chemin `n_max_lignes` change le résultat. C'est un défaut à corriger, et l'essai du § 51 serait à refaire.
+- Rien ne change dans l'appli. **Mise en œuvre** : examen `examen_reproduction`, lancé à la main.
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)

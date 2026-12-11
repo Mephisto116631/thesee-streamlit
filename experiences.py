@@ -159,6 +159,8 @@ EXPERIENCES_EXAMEN = {
                       "révision (A) ou une cible recalculée à chaque apport (B) ; B adopté s'il n'est pas pire que A",
     "examen_lignes": "Nombre de lignes (§ 4.72) : au plus 6, 8, 10 ou 12 lignes, 1 € par ordre, apports de 200 € tous les 2 mois "
                      "depuis 2006 ; le plus petit nombre pas pire que 12 devient le réglage par défaut",
+    "examen_reproduction": "Contrôle (§ 4.74) : le même backtest lancé deux fois, puis par le chemin n_max_lignes=(12,), dans un "
+                           "seul passage ; répartitions, ordre de l'IA et apports comparés",
     "examen_apports_lignes": "Apports sur 2 ou 3 lignes (§ 4.73) : chaque apport de 200 € ne va qu'aux lignes les plus en retard, "
                              "contre toutes les lignes en retard, 1 € par ordre, depuis 2006 ; le plus petit k pas pire est retenu",
     "examen_har_relatif": "HAR relatif au titre (variance rapportée au risque habituel du titre) contre HAR : QLIKE, crises, stabilité, biais, placebo (§ 4.23)",
@@ -1263,6 +1265,72 @@ def _examen_pea_entieres_eu(ctx: Contexte, nom: str):
               "apport": bt.APPORT, "divisions": int(len(ctx.splits)) if ctx.splits is not None else 0}, n_essais=0)
 
 
+
+def comparer_backtests(ra: pd.DataFrame, rb: pd.DataFrame, pf_a: str, pf_b: str, variante: str = "hybride") -> dict:
+    """§ 4.74 : dates où la répartition conseillée diffère entre deux backtests (écart de poids > 1e-9)."""
+    def poids(res, nom):
+        g = res[(res["portefeuille"] == nom) & (res["variante"] == variante)].dropna(subset=["poids"])
+        return {pd.Timestamp(d): dict(p) for d, p in zip(g["date"], g["poids"])}
+    a, b = poids(ra, pf_a), poids(rb, pf_b)
+    dates = sorted(set(a) | set(b))
+    ecarts = {}
+    for d in dates:
+        pa, pb = a.get(d, {}), b.get(d, {})
+        e = max((abs(pa.get(k, 0.0) - pb.get(k, 0.0)) for k in set(pa) | set(pb)), default=0.0)
+        if d not in a or d not in b or e > 1e-9:
+            ecarts[d] = e if d in a and d in b else 1.0
+    return {"dates": len(dates), "dates_differentes": len(ecarts),
+            "premiere": str(min(ecarts).date()) if ecarts else None,
+            "ecart_max": float(max(ecarts.values())) if ecarts else 0.0}
+
+
+def comparer_ia(pa: pd.DataFrame, pb: pd.DataFrame) -> dict:
+    """§ 4.74 : dates où l'ordre prédit par l'IA diffère (rang > 1e-12)."""
+    m = pa.merge(pb, on=["date", "symbol"], how="outer", suffixes=("_a", "_b"))
+    diff = m[(m["rang_ia_a"] - m["rang_ia_b"]).abs().fillna(1.0) > 1e-12]
+    return {"lignes": int(len(m)), "dates_differentes": int(diff["date"].nunique()),
+            "premiere": str(pd.Timestamp(diff["date"].min()).date()) if len(diff) else None,
+            "ecart_max": float((m["rang_ia_a"] - m["rang_ia_b"]).abs().max()) if len(m) else 0.0}
+
+
+def _examen_reproduction(ctx: Contexte, nom: str):
+    """METHODE § 4.74 : A, A bis (même appel) et C (n_max_lignes=(12,)), dans le même passage."""
+    vus = []
+    originale = bt._predictions_ia
+    def espion(*args, **kw):
+        out = originale(*args, **kw)
+        vus.append(out.copy())
+        return out
+    bt._predictions_ia = espion
+    try:
+        appel = dict(debut="2006-01-01", base="sp500", variantes=["hybride"], secteurs=ctx.secteurs,
+                     portefeuilles={"risque_15": 0.15}, garder_poids=True)
+        ra = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, **appel)
+        rb = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, **appel)
+        rc_ = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, n_max_lignes=(12,), **appel)
+    finally:
+        bt._predictions_ia = originale
+    px = mh.cours_ajustes(ctx.raw)
+    rf, source_rf = _rf_quotidien_us()
+    apports = {}
+    for cle, res, nom_pf in (("A", ra, "risque_15"), ("B", rb, "risque_15"), ("C", rc_, "risque_15_n12")):
+        r = bt.apports_reel(res, px, nom_pf, "hybride", mode="figee", frais_ordre=bt.FRAIS_ORDRE, rf_jour=rf)
+        apports[cle] = {"rendement_net": (r.get("total") or {}).get("rendement_net"), "valeur_finale": r.get("valeur_finale"),
+                        "ordres_par_an": r.get("ordres_par_an")}
+    out = {"repartition": {"A_B": comparer_backtests(ra, rb, "risque_15", "risque_15"),
+                           "A_C": comparer_backtests(ra, rc_, "risque_15", "risque_15_n12")},
+           "ia": ({"A_B": comparer_ia(vus[0], vus[1]), "A_C": comparer_ia(vus[0], vus[2])} if len(vus) == 3 else None),
+           "apports": apports, "taux_liquidites": source_rf}
+    ab, ac = out["repartition"]["A_B"]["dates_differentes"], out["repartition"]["A_C"]["dates_differentes"]
+    if ab == 0 and ac == 0:
+        v = "reproductible dans un passage : A = A bis = chemin n_max_lignes"
+    elif ab > 0:
+        v = f"non reproductible dans un passage : A et A bis diffèrent sur {ab} dates"
+    else:
+        v = f"le chemin n_max_lignes change le résultat sur {ac} dates (A = A bis)"
+    _inserer(ctx.cli, ctx.lot, nom, v, out, n_essais=0)
+
+
 DEBUT_DETRESSE = "2012-01-01"     # comptes XBRL de toutes les grandes entreprises (§ 4.52)
 TOLERANCES_DETRESSE = {"volatilite": 0.005, "perte_max": 0.02, "rendement_net": 0.005}
 
@@ -1569,6 +1637,7 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_apports": (_examen_apports, False),
     "examen_lignes": (_examen_lignes, False),
     "examen_apports_lignes": (_examen_apports_lignes, False),
+    "examen_reproduction": (_examen_reproduction, False),
     "examen_detresse": (_examen_detresse, False),
     "examen_plafond_secteur": (_examen_plafond_secteur, False),
     "examen_audit_biais": (_examen_audit_biais, True),
