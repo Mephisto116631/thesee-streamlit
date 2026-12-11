@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 42, date: "2026-12-11", titre: "Trade Republic, pas à pas", lien: "#/portefeuille",
+    texte: "Dans le plan d'achat, « Passer les ordres sur Trade Republic, pas à pas » : le compte, la recherche du titre, l'ordre à "
+      + "cours limité, l'heure, la confirmation, puis « J'ai passé ces ordres »." },
   { n: 41, date: "2026-12-10", titre: "J'ajoute de l'argent : 2 lignes par apport", lien: "#/portefeuille",
     texte: "Quand tu ajoutes de l'argent, l'appli ne propose plus que les 2 lignes les plus en retard sur leur part prévue : 2 ordres "
       + "au lieu d'une dizaine. Le labo a vérifié que cela ne fait pas moins bien, aux États-Unis comme dans le PEA." },
