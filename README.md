@@ -1,5 +1,16 @@
 # Thésée — Terminal quantamental
 
+> **Avertissement.** Thésée est un projet personnel, publié en code ouvert. Ce n'est **ni un conseil en investissement
+> personnalisé, ni une recommandation d'investissement** : l'outil ne connaît ni la situation, ni les objectifs, ni la tolérance au
+> risque de qui le lit, et son auteur n'est pas conseiller en investissements financiers (CIF). Le « portefeuille conseillé » est le
+> résultat d'une méthode décrite et testée dans [`docs/METHODE.md`](docs/METHODE.md), pas une invitation à acheter.
+> - Les performances passées ne préjugent pas des performances futures. Les backtests portent sur un seul historique et sont
+>   **flattés par le biais du survivant** : il manque au laboratoire une partie des sociétés faillies ou rachetées (§ 19.1).
+> - Sur 2006-2026, **un simple ETF S&P 500 dans un PEA a fait au moins aussi bien** que le portefeuille conseillé tenu sur un
+>   compte-titres, impôts et frais comptés (§ 56).
+> - Les données viennent de sources gratuites, dont Yahoo Finance (non officielle) : elles peuvent être fausses ou incomplètes.
+> - Investir en actions expose à une perte en capital. Toute décision reste celle de la personne qui la prend.
+
 ```
 GitHub Actions (cron)  ──écrit──▶  Supabase  ◀──lit──  Appli Android (APK) / PWA
   calculs : prix, comptes SEC,        tables prêtes        lecture seule,
