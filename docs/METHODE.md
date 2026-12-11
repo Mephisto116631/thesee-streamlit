@@ -4715,3 +4715,53 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
     titres très gagnants de l'univers des survivants. Ce n'est pas une promesse : la règle demandait seulement de ne pas faire pire.
 - **Appli** : la règle prévoit une phrase de conseil dans « J'ajoute de l'argent » (onglet Europe). On demande d'abord l'accord de
   l'utilisateur.
+
+## 55. Résultat : rendement attendu sans la part historique (§ 4.79 ; lot du 11/12/2026 19:27 UTC, run n° 48858364916, PR #132)
+
+| États-Unis, 2006-2026 (20,5 ans), source hybride, révision 6 mois, frais | Rendement net | Volatilité | Perte maximale | Ordres par an | Erreur de suivi | Corrélation avec l'indice |
+|---|---|---|---|---|---|---|
+| `sharpe_max`, **H10** (en service) | **14,6 %/an** | 34,3 % | −65,3 % | 38 | 27,5 % | 0,60 |
+| `sharpe_max`, H0 (CAPM seul) | 8,4 %/an | 28,5 % | −72,8 % | 36 | 15,1 % | 0,87 |
+| `risque_15`, **H10** (en service) | **13,3 %/an** | 27,0 % | −43,4 % | 34 | 23,3 % | 0,54 |
+| `risque_15`, H0 (CAPM seul) | 10,4 %/an | 23,6 % | −55,3 % | 34 | 18,6 % | 0,64 |
+
+- **Règle de décision** : H0 passe la volatilité (R1) dans les deux portefeuilles, mais échoue sur la perte maximale (R2 : −7,5 et
+  −11,9 points, tolérance −2) et sur la rentabilité (R3 : −6,1 et −2,9 points, tolérance −0,5). **La part historique est gardée** ;
+  rien ne change.
+- **Constat prévu par le protocole** : écart-type entre titres de la part CAPM du rendement attendu **1,6 point**, de la part
+  historique **1,6 point**. Les deux pèsent autant, comme l'estimait la revue (§ F2).
+- **Lecture** :
+  - sans la part historique, le conseil se rapproche bien de l'indice (corrélation 0,87 au lieu de 0,60, erreur de suivi divisée
+    par près de 2), comme la théorie le prévoit ;
+  - mais il fait nettement moins bien. La part historique fonctionne ici comme un **pari de tendance sur 3 ans**, et ce pari a payé
+    sur 2006-2026 ;
+  - ce n'est **pas une preuve** que ce pari paiera : un seul chemin historique, et le biais du survivant le flatte (il manque au
+    laboratoire des faillis, que la tendance passée aurait pu faire retenir avant leur chute, § 19.1). La règle ne demandait pas de
+    preuve pour garder ce qui est en service, seulement de ne pas retirer ce qui coûte.
+
+## 56. Résultat : la méthode contre un ETF S&P 500 (§ 4.80 ; même lot, run n° 48858364916)
+
+| 2006-2026 (20,5 ans), 5 000 € au départ, source « Historique 3 ans », révision 6 mois | Rendement net | Après tout impôt | Volatilité | Perte maximale | Ordres par an |
+|---|---|---|---|---|---|
+| **A** — portefeuille conseillé `sharpe_max`, compte-titres | 7,5 %/an | **7,2 %/an** | 22,5 % | −59,4 % | 36 |
+| **A** — portefeuille conseillé `risque_15`, compte-titres | 7,6 %/an | 7,3 %/an | 17,7 % | −54,3 % | 34 |
+| **B** — ETF S&P 500 dans un PEA | 10,6 %/an | **9,7 %/an** | 19,3 % | −55,5 % | 1 ordre en 20 ans |
+| **C** — ETF S&P 500 sur un compte-titres | 10,6 %/an | 8,9 %/an | 19,3 % | −55,5 % | 1 ordre en 20 ans |
+
+- « Rendement net » : après frais, et pour A après l'impôt payé en route (plus-values des révisions et dividendes) ; « après tout
+  impôt » : tout vendu à la fin.
+- **Règle d'affichage** (`sharpe_max`) : A − B = **−2,5 points par an**, sous le seuil de +0,6 point. Verdict : **« l'ETF a fait au
+  moins aussi bien »**. La carte « Et un simple ETF ? » s'ouvre et le dit en tête (UX § 49).
+- **Lecture** :
+  - l'écart tient d'abord à l'impôt : sur le compte-titres, chaque révision réalise des plus-values (impôt payé en route : 4,9 % du
+    capital de départ par an pour `sharpe_max`), et 33,6 % de chaque dividende part en retenue et prélèvements sociaux. L'ETF, lui,
+    ne paie rien avant la sortie ;
+  - même à impôt égal (C, ETF sur un compte-titres), l'ETF fait mieux que A, de 1,7 point par an ;
+  - le biais du survivant flatte A : l'écart réel est probablement **plus grand** ;
+  - avec la source « IA + HAR » au lieu de l'historique, le § 41 donnait 10,5 %/an après la flat tax pour `sharpe_max`, mais sans
+    l'impôt des dividendes, qui retire encore environ 0,3 point (écart entre le § 41 et A ci-dessus, mêmes réglages avec la source
+    historique) : on retrouverait à peu près le niveau de B. Ce n'est pas le protocole
+    (qui suit le réglage par défaut de l'appli) et ce n'est pas un test.
+- **Ce que cela change** : rien dans le calcul du conseil ; l'appli dit, en tête de la carte, qu'un ETF S&P 500 dans un PEA a fait au
+  moins aussi bien, plus simplement. La question de fond (garder un conseil titre par titre sur un compte-titres) revient à
+  l'utilisateur.
