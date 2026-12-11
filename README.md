@@ -119,7 +119,8 @@ Le bouton « Relancer le calcul » (Analyse › Modèles IA, Paramètres) appell
 1. GitHub → Settings → Developer settings → Fine-grained tokens → *Generate new token* :
    accès au seul dépôt `thesee-streamlit`, permission **Actions : Read and write**.
 2. Supabase → projet Thésée → Edge Functions → Secrets : ajouter `GH_DISPATCH_TOKEN` = ce jeton.
-3. Conseillé : secret `RELANCE_EMAILS` = votre adresse (seuls ces comptes peuvent relancer).
+3. **Obligatoire** : secret `RELANCE_EMAILS` = votre adresse (seuls ces comptes peuvent relancer ; sans ce secret, la relance
+   est refusée à tous, car l'inscription est ouverte à tout compte Google).
 
 Garde-fous : il faut être connecté (onglet Positions) ; refus si un calcul tourne déjà ou a démarré il y a moins de 10 minutes.
 

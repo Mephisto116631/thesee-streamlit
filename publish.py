@@ -913,6 +913,19 @@ def taux_du_jour(serie: str = fred.SERIE_TAUX_3M, repli: float = portefeuille.RF
     return lu
 
 
+def signaler_ecartes(reco: dict, marche: str = "États-Unis") -> None:
+    """§ 4.77 : titres écartés pour cours aberrants, notés dans le journal ; avertissement (passage « partiel ») si tant de titres
+    sont écartés que les données sont sans doute en panne."""
+    st = reco.get("stats") or {}
+    ecartes = st.get("titres_ecartes") or {}
+    if ecartes:
+        print(f"[PUBLISH] {marche} : {len(ecartes)} titre(s) écarté(s) pour cours aberrants (§ 4.77) : "
+              + ", ".join(f"{k} ({v})" for k, v in list(ecartes.items())[:10]))
+    if portefeuille.alerte_ecartes(len(ecartes), int(st.get("n_candidats_controles") or 0)):
+        avertir(f"{marche} : {len(ecartes)} titres écartés pour cours aberrants sur {st.get('n_candidats_controles')} candidats "
+                "(§ 4.77) : données de cours à vérifier")
+
+
 def publier_portefeuille(raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.DataFrame, composition,
                          vol_publiee: pd.Series | None) -> int:
     """Portefeuille recommandé, avec ses compléments (volatilité prévue, stress test, risque du mois).
@@ -923,6 +936,7 @@ def publier_portefeuille(raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.
         reco = portefeuille.portefeuille_recommande(raw, snap, rf=rf, date_rf=date_rf)
         if not reco:
             return 0
+        signaler_ecartes(reco)
         ajouter_vol_publiee(reco, vol_publiee)
         ajouter_stress_test(reco, raw_horizon)
         eurusd = change_ou_rien()

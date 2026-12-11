@@ -165,6 +165,7 @@ def calculer_portefeuille(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: pd.Da
                                                 plafond_secteur=plafond)
     if not reco:
         return None
+    publish.signaler_ecartes(reco, "Europe")                       # § 4.77
     u = reco.get("univers_facteurs") or {}
     ajouter_plafond_secteur(u, snap, EU.plafond_secteur)
     print(f"[EUROPE] Plafond par secteur : {EU.plafond_secteur:.0%} pour les listes à venir ; "

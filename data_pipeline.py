@@ -11,6 +11,7 @@ import db
 import utils
 
 CLE_ALPHA_VANTAGE = db._get_secret("ALPHA_VANTAGE_KEY")
+URL_ALPHA_VANTAGE = "https://www.alphavantage.co/query"
 
 
 def _info(msg: str) -> None:
@@ -221,12 +222,13 @@ def sync_bilans(tickers: list[str], prix_actuels: dict) -> tuple[pd.DataFrame, p
     for i, t in enumerate(a_rafraichir):
         _info(f"Bilans : {i}/{total} — {t}...")
         try:
-            url_bs = f"https://www.alphavantage.co/query?function=BALANCE_SHEET&symbol={t}&apikey={CLE_ALPHA_VANTAGE}"
-            bs = requests.get(url_bs, timeout=10).json()
+            # Clé passée en paramètre, jamais écrite dans une URL qu'une erreur pourrait afficher (revue de décembre, § D6)
+            bs = requests.get(URL_ALPHA_VANTAGE, params={"function": "BALANCE_SHEET", "symbol": t, "apikey": CLE_ALPHA_VANTAGE},
+                              timeout=10).json()
             time.sleep(13)  # Rate limit Alpha Vantage (plan gratuit : 5 req/min)
 
-            url_is = f"https://www.alphavantage.co/query?function=INCOME_STATEMENT&symbol={t}&apikey={CLE_ALPHA_VANTAGE}"
-            inc = requests.get(url_is, timeout=10).json()
+            inc = requests.get(URL_ALPHA_VANTAGE, params={"function": "INCOME_STATEMENT", "symbol": t, "apikey": CLE_ALPHA_VANTAGE},
+                               timeout=10).json()
             time.sleep(13)
 
             if not bs.get("annualReports") or not inc.get("annualReports"):

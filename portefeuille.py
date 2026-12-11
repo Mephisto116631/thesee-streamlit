@@ -50,22 +50,37 @@ def _matrice_rendements(market_raw: pd.DataFrame, symboles: list[str], jours: in
     return px.pct_change().dropna()
 
 
-def estimations(R: pd.DataFrame, marche: pd.Series | None = None, rf: float = RF) -> tuple[np.ndarray, np.ndarray]:
+def rendements_marche(R: pd.DataFrame, marche: pd.Series | None) -> pd.Series:
+    """Rentabilités de l'indice aux jours de R où elles existent (METHODE § 4.78 : un jour sans cours de l'indice est retiré, jamais
+    compté à 0). Sans indice : moyenne des titres, chaque jour."""
+    if marche is None:
+        return R.mean(axis=1)
+    return marche.reindex(R.index).dropna()
+
+
+def betas(R: pd.DataFrame, m: pd.Series) -> np.ndarray:
+    """Bêta de chaque titre face à `m` (rendements_marche), sur les seuls jours communs. 1 si l'indice ne bouge pas."""
+    Rm = R.loc[R.index.intersection(m.index)]
+    m = m.reindex(Rm.index)
+    var_m = float(m.var())
+    return np.array([float(Rm[c].cov(m)) / var_m if var_m > 0 else 1.0 for c in R.columns])
+
+
+def estimations(R: pd.DataFrame, marche: pd.Series | None = None, rf: float = RF,
+                poids_historique: float = POIDS_HISTORIQUE) -> tuple[np.ndarray, np.ndarray]:
     """(rendements attendus annuels, covariance annuelle Ledoit-Wolf).
 
     Rendement attendu = 90 % modèle CAPM (taux sans risque + bêta x prime de risque
     de 5 %) + 10 % historique. Les titres sont présélectionnés parce qu'ils ont
     monté : leur rendement historique surestime fortement le futur (biais de
     sélection). Le CAPM ne récompense que le risque de marché (bêta).
+    poids_historique : part du rendement historique (essai du § 4.79 : 0 = CAPM seul).
     """
     from sklearn.covariance import LedoitWolf
     cov = LedoitWolf().fit(R.values).covariance_ * JOURS
     mu_hist = R.mean().values * JOURS
-    m = marche.reindex(R.index).fillna(0.0) if marche is not None else R.mean(axis=1)
-    var_m = float(m.var())
-    betas = np.array([float(R[c].cov(m)) / var_m if var_m > 0 else 1.0 for c in R.columns])
-    mu_capm = rf + betas * PRIME_RISQUE
-    mu = (1 - POIDS_HISTORIQUE) * mu_capm + POIDS_HISTORIQUE * mu_hist
+    mu_capm = rf + betas(R, rendements_marche(R, marche)) * PRIME_RISQUE
+    mu = (1 - poids_historique) * mu_capm + poids_historique * mu_hist
     return mu, cov
 
 
@@ -79,12 +94,11 @@ def ingredients(R: pd.DataFrame, marche: pd.Series | None = None, hors: pd.DataF
     from sklearn.covariance import LedoitWolf
     cov = LedoitWolf().fit(R.values).covariance_ * JOURS
     B, D = facteurs(cov)
-    m = marche.reindex(R.index).fillna(0.0) if marche is not None else R.mean(axis=1)
-    var_m = float(m.var())
+    m = rendements_marche(R, marche)
     return {
         "symbols": list(R.columns),
         "mu_hist": [float(x) for x in R.mean().values * JOURS],
-        "beta": [float(R[c].cov(m)) / var_m if var_m > 0 else 1.0 for c in R.columns],
+        "beta": [float(b) for b in betas(R, m)],
         "facteurs": [[float(f"{x:.6g}") for x in row] for row in B],
         "idio": [float(f"{x:.6g}") for x in D],
         "jours": int(len(R)),
@@ -107,11 +121,10 @@ def projeter_hors_indice(R: pd.DataFrame, B: np.ndarray, m: pd.Series, hors: pd.
     Bh = JOURS * (Y.T @ F) / max(len(R) - 1, 1) / lam
     var = JOURS * Y.var(axis=0, ddof=1)
     Dh = np.clip(var - (Bh ** 2).sum(axis=1), 1e-10, None)
-    var_m = float(m.var())
     return {
         "symbols": list(H.columns),
         "mu_hist": [float(x) for x in H.mean().values * JOURS],
-        "beta": [float(H[c].cov(m)) / var_m if var_m > 0 else 1.0 for c in H.columns],
+        "beta": [float(b) for b in betas(H, m)],
         "facteurs": [[float(f"{x:.6g}") for x in row] for row in Bh],
         "idio": [float(f"{x:.6g}") for x in Dh],
     }
@@ -484,6 +497,43 @@ def stats_portefeuille(R: pd.DataFrame, w: pd.Series, rf: float = RF) -> dict:
     }
 
 
+# ------------------------------------------------------------------------------
+# Contrôle des cours avant Markowitz, en production (docs/METHODE.md § 4.77)
+# ------------------------------------------------------------------------------
+SAUT_MAX = 0.50                 # rentabilité quotidienne au-delà de laquelle un titre est écarté…
+SAUT_MARCHE_MAX = 0.10          # … si l'indice a bougé de moins de 10 % ce jour-là
+VOL_PLAUSIBLE = (0.05, 1.50)    # volatilité annuelle plausible sur 3 ans
+PART_ECARTES_ALERTE = 0.02      # au-delà de 2 % des candidats écartés (et au moins 5) : panne de données probable
+N_ECARTES_ALERTE = 5
+
+
+def controler_rendements(px: pd.DataFrame, marche: pd.Series | None = None) -> dict[str, str]:
+    """Titres à écarter du conseil (§ 4.77) et la raison : cours nul ou négatif, saut quotidien de plus de 50 % quand l'indice a
+    bougé de moins de 10 %, volatilité annuelle hors de 5 % à 150 %. `px` : cours (dates × titres) de la période d'estimation ;
+    `marche` : rentabilités quotidiennes de l'indice (jour sans indice : compté comme un marché calme)."""
+    ecartes: dict[str, str] = {}
+    if px is None or px.empty:
+        return ecartes
+    r = px.pct_change(fill_method=None).replace([np.inf, -np.inf], np.nan)
+    m = (marche.reindex(r.index) if marche is not None else pd.Series(np.nan, index=r.index)).abs().fillna(0.0)
+    sauts = (r.abs() > SAUT_MAX) & (m < SAUT_MARCHE_MAX).values[:, None]
+    vol = r.std() * np.sqrt(JOURS)
+    for s in px.columns:
+        if (px[s] <= 0).any():
+            ecartes[s] = "cours nul ou négatif"
+        elif sauts[s].any():
+            j = sauts[s].idxmax()
+            ecartes[s] = f"saut de {100 * float(r.at[j, s]):+.0f} % le {pd.Timestamp(j).date().isoformat()}"
+        elif pd.notna(vol[s]) and not VOL_PLAUSIBLE[0] <= vol[s] <= VOL_PLAUSIBLE[1]:
+            ecartes[s] = f"volatilité de {100 * float(vol[s]):.0f} % sur 3 ans"
+    return ecartes
+
+
+def alerte_ecartes(n_ecartes: int, n_candidats: int) -> bool:
+    """Vrai si tant de titres sont écartés que les données sont sans doute en panne (§ 4.77 : plus de 2 %, au moins 5)."""
+    return n_ecartes >= N_ECARTES_ALERTE and n_ecartes > PART_ECARTES_ALERTE * max(n_candidats, 1)
+
+
 def portefeuille_recommande(market_raw: pd.DataFrame, snapshot: pd.DataFrame, rf: float = RF,
                             date_rf: str | None = None, indice: str = INDICE_MARCHE,
                             filtre_indice: str | None = "S&P 500", libelle: str = "S&P 500",
@@ -497,11 +547,17 @@ def portefeuille_recommande(market_raw: pd.DataFrame, snapshot: pd.DataFrame, rf
     cands = candidats(market_raw, snapshot, filtre_indice=filtre_indice)
     if len(cands) < 5:
         return None
-    R = _matrice_rendements(market_raw, cands, JOURS_ESTIMATION)
-    marche = None
+    marche_tout = None
     if indice in set(market_raw["symbol"]):
-        px_m = mh.cours_ajustes(market_raw, [indice])[indice]
-        marche = px_m.pct_change().reindex(R.index)
+        marche_tout = mh.cours_ajustes(market_raw, [indice])[indice].pct_change()
+    # § 4.77 : cours aberrants écartés avant toute estimation
+    ecartes = controler_rendements(mh.cours_ajustes(market_raw, cands).iloc[-(JOURS_ESTIMATION + 1):], marche_tout)
+    n_candidats = len(cands)
+    cands = [c for c in cands if c not in ecartes]
+    if len(cands) < 5:
+        return None
+    R = _matrice_rendements(market_raw, cands, JOURS_ESTIMATION)
+    marche = marche_tout.reindex(R.index) if marche_tout is not None else None
     if R.shape[1] < 5 or len(R) < JOURS // 2:
         return None
 
@@ -518,7 +574,11 @@ def portefeuille_recommande(market_raw: pd.DataFrame, snapshot: pd.DataFrame, rf
     # Autres titres suivis (Nasdaq-100, ETF) : publiés à part, sur les facteurs du S&P 500, pour que l'utilisateur
     # puisse en imposer un dans l'appli ; l'univers du S&P 500 et le conseil du serveur ne changent pas (§ 4.39)
     # (Europe : tout l'univers est déjà candidat, pas de bloc à part)
-    autres = sorted(set(candidats(market_raw, snapshot, tous=True)) - set(cands)) if filtre_indice is not None else []
+    autres = sorted(set(candidats(market_raw, snapshot, tous=True)) - set(cands) - set(ecartes)) if filtre_indice is not None else []
+    if autres:                                   # § 4.77 : même contrôle pour les titres que l'utilisateur peut imposer
+        ecartes_hors = controler_rendements(mh.cours_ajustes(market_raw, autres).iloc[-(JOURS_ESTIMATION + 1):], marche_tout)
+        ecartes.update(ecartes_hors)
+        autres = [a for a in autres if a not in ecartes_hors]
     R_hors = _matrice_rendements(market_raw, autres, JOURS_ESTIMATION) if autres else None
     lignes = []
     for sym, poids in w.items():
@@ -553,6 +613,8 @@ def portefeuille_recommande(market_raw: pd.DataFrame, snapshot: pd.DataFrame, rf
             "secteur_principal": str(secteurs.idxmax()),
             "rendement_attendu": float(wv @ mu),
             "volatilite_attendue": float(np.sqrt(variance(B, D, wv))),
+            "titres_ecartes": ecartes,                       # § 4.77
+            "n_candidats_controles": n_candidats,
         },
         "frontiere": frontiere_efficiente(R, marche=marche, rf=rf, **plafond),
         "titres": titres,
