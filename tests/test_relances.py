@@ -12,7 +12,8 @@ def sans_attente(monkeypatch):
     return attentes
 
 
-def _panne(n, ok="ok", erreur=httpx.ConnectTimeout("_ssl.c:1001: The handshake operation timed out")):
+def _panne(n, ok="ok", erreur=None):
+    erreur = erreur or httpx.ConnectTimeout("_ssl.c:1001: The handshake operation timed out")
     appels = []
 
     def f():

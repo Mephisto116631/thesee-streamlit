@@ -98,7 +98,8 @@ def test_centiles_credit_par_cran():
     assert publish.centiles_credit(None, None) == {}
 
 
-def test_vues_avec_les_crans_du_credit():
+def test_vues_avec_les_crans_du_credit(monkeypatch):
+    monkeypatch.setattr(publish, "taux_eurusd", lambda: None)               # pas de réseau dans les tests
     snap = pd.DataFrame({"date": ["2026-12-04"], "is_etf": [False], "pct_vs_ma50": [1.0], "pct_vs_ma200": [1.0], "chg_1d": [0.5]})
     ov = publish.ligne_overview(pd.DataFrame(), snap, {"hy": _serie(), "ig": _serie(seed=1), "baa": _serie("2005-01-03", seed=2)})
     assert set(ov["credit_horizons"]) == {"6m", "1a", "serie", "5a", "10a", "20a"}
