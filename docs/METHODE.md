@@ -2991,6 +2991,41 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - Ce n'est pas un test statistique : un seul chemin historique, et le biais dans un seul sens.
 - **Mise en œuvre** : `backtest_risque.backtest_reel(…, impot_dividendes, px_prix)` ; `backtest_risque.etf_reel` ; examen `examen_etf`.
 
+### 4.81 Essai : bêtas rétrécis vers 1 et covariance à corrélation constante (protocole écrit le 11/12/2026, AVANT le code et tout résultat ; revue de décembre §§ F3, F4 ; aucun essai compté)
+- **Question** : deux estimateurs du portefeuille sont bruts alors que la littérature en propose de meilleurs.
+  - **Bêtas** : calculés par moindres carrés sur 3 ans, sans rétrécissement. Le rendement attendu CAPM est linéaire en β : l'erreur
+    sur β passe telle quelle dans le rendement attendu, puis l'optimiseur la surexploite. Blume (1971, 1975) : les bêtas reviennent
+    vers 1 ; β' = 0,67 β + 0,33 prévoit mieux le bêta futur (forme utilisée par les terminaux financiers).
+  - **Covariance** : `sklearn.covariance.LedoitWolf` rétrécit vers une identité multipliée par la variance moyenne, donc toutes les
+    corrélations vers 0. Pour des actions, dont les corrélations moyennes sont proches de 0,3, la cible d'usage est la **corrélation
+    constante** (Ledoit et Wolf, 2004, « Honey, I shrunk the sample covariance matrix »). La forme à 20 facteurs et la source du risque
+    gardent les variances de chaque titre : seul l'effet sur les corrélations compte.
+- **Décision qui changerait** : l'estimateur du bêta et la cible de Ledoit-Wolf, en production (serveur, `ingredients` publiés pour
+  l'appli) et au laboratoire, pour les deux marchés (méthode identique, § 4.40).
+- **Banc d'essai** : celui du § 4.79 (États-Unis, anciens membres compris, 2006-2026, source hybride, révision tous les 6 mois, frais
+  d'ordres), portefeuilles `sharpe_max` et `risque_15`.
+- **Variantes** : **S**, en service ; **B**, bêtas de Blume (base `sp500_blume`) ; **C**, Ledoit-Wolf vers la corrélation constante
+  (base `sp500_lw_cc`). Chacune ne change qu'une chose.
+- **Mesures** :
+  - pour chaque variante et chaque portefeuille : rentabilité nette, volatilité, perte maximale, ordres par an ;
+  - **précision du bêta** (pour B) : à chaque révision, pour chaque titre de l'univers avec 3 ans de cours, bêta prévu (brut ou de
+    Blume) contre bêta réalisé sur les 126 séances suivantes ; erreur quadratique moyenne ;
+  - **précision du risque** (pour C) : à chaque révision, écart absolu entre la volatilité prévue du portefeuille et sa volatilité
+    réalisée sur la période de détention ; moyenne.
+- **Règle de décision**, écrite avant tout résultat. Une variante est **adoptée** si les deux conditions sont remplies :
+  1. **elle estime mieux** ce qu'elle remplace : B réduit l'erreur quadratique du bêta d'au moins **5 %** ; C réduit l'écart moyen
+     entre risque prévu et réalisé d'au moins **0,5 point**, pour les deux portefeuilles ;
+  2. **elle ne coûte rien** : pas pire que S au-delà des tolérances du § 4.52 (volatilité +0,5 point, perte maximale −2 points,
+     rentabilité nette −0,5 point), pour les deux portefeuilles.
+
+  Si B et C sont adoptées toutes les deux, elles sont mises en service ensemble, et un passage de contrôle du laboratoire vérifie
+  ensuite que leur combinaison reste non inférieure à S (constat publié ; s'il échoue, seule celle qui réduit le plus son erreur est
+  gardée). Sinon, rien ne change.
+- **Ce qui n'est pas testé** : le rétrécissement non linéaire (Ledoit et Wolf, 2017, 2020) et le rétrécissement de Vasicek (pondéré par
+  la précision de chaque bêta) ; ils ne seraient essayés que si C ou B échouent de peu.
+- **Mise en œuvre** : `portefeuille.estimations(…, beta_blume, cible_cov)`, `portefeuille.retrecir_beta`,
+  `portefeuille.covariance_ledoit_wolf` ; bases `sp500_blume` et `sp500_lw_cc` de `backtest_risque.backtest` ; examen `examen_estimateurs`.
+
 ---
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
