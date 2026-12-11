@@ -4861,3 +4861,70 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
   - les deux variantes coûtent de toute façon 2,0 à 2,5 points par an au portefeuille `sharpe_max` : la condition 2 aurait aussi
     échoué ;
   - les rentabilités de S reproduisent celles du § 55 à 0,2 point près (bruit mesuré au § 53).
+
+## 58. Résultat : verdicts relancés avec l'inférence EWC (§ 4.82 ; lots du 11/12/2026, runs n° 48884938489 et 48889393491, PR #132)
+
+Relance demandée par le § 4.82 : chaque examen touché par le changement d'écart-type, avec les mêmes données et le même code
+qu'avant, sauf l'inférence. « Avant » : lot du 11/12/2026 20:52 UTC (run n° 48873322477) pour le jeu mensuel, et le dernier résultat
+consigné pour les autres. Le run n° 48886292199 (même code, quelques minutes plus tard) redonne les mêmes verdicts.
+
+### 58.1 Jeu mensuel (ce qui décide de la publication)
+
+| Examen | Avant (t ; seuil ; n effectif) | Après (t ; seuil ; n effectif) | Verdict |
+|---|---|---|---|
+| IA de risque à 6 mois, États-Unis | 7,34 ; 2,97 ; — | **10,35 ; 3,26** ; 19 | probant, **inchangé** : la volatilité prévue reste publiée |
+| IA de risque à 1 an, États-Unis | 3,76 ; 3,14 | 5,72 ; 3,86 ; **7** | **probant → non probant** |
+| IA de risque à 6 mois, Europe | 4,77 ; 2,44 | 5,82 ; 2,69 | probant, inchangé |
+| IA de risque à 1 an, Europe | 2,15 ; 2,29 | 3,71 ; 2,78 ; **5** | non probant, inchangé (désormais faute de recul) |
+| L'IA bat HAR sur l'ordre, États-Unis | 6,76 ; 2,72 ; 36,5 | 5,64 ; 2,88 ; 19 | l'IA reste, inchangé |
+| L'IA bat HAR sur l'ordre, Europe | 3,98 ; 2,87 ; 19,3 | 5,87 ; 3,25 ; 10 | l'IA reste, inchangé |
+| Hybride contre HAR en niveau (Diebold-Mariano), États-Unis | t = +2,31 | t = +1,79 | publié, inchangé |
+| Hybride contre HAR en niveau, Europe | t = −1,65 | t = −1,20 | publié, inchangé |
+| MCS et StepM (§ 4.57), HAR-X à 1 mois (§ 4.18), audit des biais (§ 4.21) | — | — | inchangés : ils utilisaient déjà le bootstrap par blocs ou EWC |
+
+- **Le seul verdict qui bascule** : le risque à **1 an** aux États-Unis. Le t monte, mais le nombre effectif de périodes tombe à 7 :
+  des prévisions à 1 an faites chaque semaine sur 2008-2026 ne donnent qu'environ 7 années indépendantes, et la règle en exige 8
+  (`MIN_PERIODES_SIGNAL`). C'est l'ancienne règle N/h qui comptait trop large. **Effet sur l'appli : aucun** ; la volatilité publiée
+  et le portefeuille n'utilisent que l'horizon 6 mois. La liste du laboratoire affiche « non probant » pour 1 an.
+- **Les t montent souvent** : EWC estime directement la variance de la moyenne au lieu de diviser par un nombre de périodes ;
+  quand les prévisions se chevauchent sans vagues fortes, il est moins sévère (§ 4.82, simulation). En échange, le **seuil** monte, car
+  il a moins de degrés de liberté. Les deux effets se compensent ici sans changer de décision.
+- Les chiffres « avant » et « après » des examens de l'hybride diffèrent un peu en QLIKE (0,422 et 0,417 pour l'hybride américain) :
+  les cours reçus entre deux lots changent un peu (bruit d'un passage à l'autre, § 53), sans rapport avec l'inférence.
+
+### 58.2 Autres examens touchés
+
+| Examen | Dernier résultat consigné | Après | Verdict |
+|---|---|---|---|
+| Sensibilité aux 4 réglages de l'IA | gain positif partout | gain positif partout, t de 5,8 à 9,9 | réussi, inchangé |
+| IA appliquée telle quelle au S&P MidCap 400 | même résultat | gain d'IC +0,015, t = 5,33 | même résultat, inchangé |
+| XGBoost sur le niveau (§ 8) | non candidate, t = −0,24 | non candidate, t = −0,90 | inchangé |
+| HAR remis à l'échelle (§ 9) | non candidat, t = −0,19 | non candidat, t = −1,08 | inchangé |
+| IA plus informée (§ 20.2) | non adoptée (règle 2), t = 5,1 | non adoptée, t = −0,06 (gain d'IC nul) | inchangé ; le gain du § 20.2 a disparu, ce que l'inférence n'explique pas (données et modèle ont changé depuis le 24/11) |
+| IA + climat de marché (§ 21.2) | non adoptée, t = 2,37 | non adoptée, t = 1,36 | inchangé |
+| Faisceau de signaux, États-Unis | aucun signal différent du hasard | 0 sur 5 (21 périodes indépendantes au lieu d'environ 40) | inchangé |
+| Faisceau, Europe | aucun signal différent du hasard | 0 sur 3 | inchangé |
+| IA contre EWMA, GARCH et HAR (§ 4.8, § 6.1) | « bascule sur HAR » | **« bascule sur GARCH »** | voir 58.3 |
+
+### 58.3 Références : la meilleure en niveau est désormais GARCH (sans lien avec l'inférence)
+
+| Méthode | QLIKE (§ 6.1, survivants seulement) | QLIKE (11/12/2026, avec les anciens membres) |
+|---|---|---|
+| GARCH(1,1) | 0,374 | **0,383** |
+| HAR | **0,332** | 0,396 |
+| Volatilité 3 mois | 0,449 | 0,451 |
+| IA | 0,425 | 0,457 |
+| EWMA | 0,493 | 0,504 |
+
+- La règle 1 du § 4.8 (« l'IA reste si elle bat la meilleure référence, sinon l'appli bascule sur cette référence ») choisit la
+  meilleure référence **sur la moyenne**, sans test entre références. Depuis l'ajout des anciens membres (§ 19), GARCH a une perte
+  moyenne un peu plus basse que HAR. Le choix de la référence ne dépend pas de l'écart-type : **ce changement n'est pas dû au § 4.82**.
+  Il n'avait pas été vu, cet examen ne faisant pas partie du jeu mensuel.
+- **Ce que disent les tests prévus pour ce cas** (§ 4.57, jeu mensuel du même jour) : HAR et GARCH sont **tous deux** dans l'ensemble
+  des meilleures méthodes à 90 % (p-value MCS de HAR 0,91) ; StepM ne montre pas que GARCH bat l'hybride publié (t = −0,34). L'écart
+  GARCH − HAR n'est donc pas distinguable du hasard.
+- **Décision : rien ne change dans l'appli.** Le niveau publié vient de HAR par la règle de l'hybride (§ 4.9), re-testée chaque mois, et
+  le § 4.57 la confirme. Basculer sur GARCH sur la foi d'un écart non significatif serait exactement le choix sur bruit que le § 4.76
+  interdit. Remplacer HAR par GARCH dans l'hybride serait un **essai compté**, avec son protocole écrit avant ; il n'est pas lancé.
+- **Correction de texte** : le verdict « bascule sur … » de cet examen ne commande rien ; il se lit désormais « meilleure référence
+  en moyenne », et la page d'état le dit (ETAT_ACTUEL § 3).

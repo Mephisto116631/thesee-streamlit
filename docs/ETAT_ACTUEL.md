@@ -17,8 +17,8 @@ Dernière mise à jour : 11/12/2026.
 | **Risque du mois à venir** | Prévision prouvée | HAR-X (HAR + VIX), confirmé sur données nettoyées ; suivi en conditions réelles chaque semaine | §§ 4.16 à 4.18, 15, 16 |
 | **Rendement attendu** | **Hypothèse**, pas une prévision | 90 % CAPM (taux du jour + bêta × 5 %) et 10 % de rendement historique. Aucun modèle de rendement n'est probant ; la recherche est close | §§ 2, 3, 29 |
 | **Portefeuille conseillé** | Construction, pas une prévision | Markowitz (Sharpe max ou risque limité) sur tout le S&P 500, hors détresse financière ; cours aberrants écartés avant le calcul | §§ 4.6, 4.42, 4.77, 5 |
-| Face aux chocs | Constat historique | Crises passées rejouées sur les titres d'aujourd'hui (survivants : la chute est sous-estimée) | § 14 |
-| Fourchette de projection | Hypothèse | Loi de Student à 5 degrés, fourchette de 90 % | §§ 7.5, 28 |
+| Face aux chocs | Constat historique | Crises passées rejouées sur les titres d'aujourd'hui (survivants : la chute est sous-estimée, l'appli le dit) | § 14 ; UX § 53 |
+| Fourchette de projection | Hypothèse | Loi de Student à 5 degrés, fourchette de 90 % ; probabilité de gain aussi montrée après inflation (2 %) et avec une prime de 3 % | §§ 7.5, 28 ; UX §§ 51, 54 |
 
 Les hypothèses chiffrées (taux sans risque, prime de risque, contraintes, révision tous les 6 mois…) sont dans le tableau du
 **§ 2** du journal.
@@ -29,7 +29,9 @@ Les hypothèses chiffrées (taux sans risque, prime de risque, contraintes, rév
 
 - **Un essai** : protocole et règle de décision écrits et commités **avant** le code ; chaque protocole dit en une ligne quelle
   décision changerait selon le résultat (§ 4.76, règle 5).
-- **Seuils** : corrigés du nombre d'essais de la famille (Bonferroni, puis Holm, § 4.32) ; prévisions qui se chevauchent : Newey-West.
+- **Seuils** : corrigés du nombre d'essais de la famille (Bonferroni, puis Holm, § 4.32). Prévisions qui se chevauchent : partout la
+  même variance de long terme EWC et la loi de Student à ν degrés de liberté, ν ≤ T/(2h) ; au moins 8 périodes effectives pour conclure
+  (§ 4.82, appliqué rétroactivement, verdicts relancés au § 58).
 - **Budget** : 12 essais comptés par année civile à partir de 2027, toutes familles confondues (§ 4.76). Décompte tenu au § 1.
 - **Effet minimal** : pas de décision sur un écart de rentabilité de moins de 0,6 point par an sans test (3 fois le bruit mesuré au
   § 53).
@@ -47,6 +49,8 @@ Les hypothèses chiffrées (taux sans risque, prime de risque, contraintes, rév
 | Rendement attendu sans la part historique | § 4.79 | **Résultat (§ 55)** : la part historique est gardée ; sans elle, le conseil suit mieux l'indice mais fait moins bien sur 2006-2026 |
 | La méthode contre un ETF S&P 500 | § 4.80 | **Résultat (§ 56)** : un ETF S&P 500 dans un PEA a fait au moins aussi bien (9,7 %/an après impôt, contre 7,2 % pour le conseil sur un compte-titres) ; l'appli le dit (UX § 49) |
 | Bêtas de Blume ; Ledoit-Wolf vers la corrélation constante | § 4.81 | **Résultat (§ 57)** : ni l'un ni l'autre n'estime mieux (bêta futur, risque réalisé) ; les estimateurs en service sont gardés |
+| Inférence EWC partout, rétroactive | § 4.82 | **Résultat (§ 58)** : aucune décision publiée ne change ; le risque à **1 an** devient non probant (7 périodes effectives sur 8 exigées) ; le suivi réel ne pourra conclure qu'en **février 2034** |
+| Examen des références (hors jeu mensuel) | § 4.8 | **Constat (§ 58.3)** : GARCH a désormais la perte moyenne la plus basse, devant HAR (0,383 contre 0,396), sans écart significatif (MCS) ; le niveau publié reste HAR. Remplacer HAR par GARCH serait un essai compté, non lancé |
 
 ---
 
@@ -58,7 +62,9 @@ Les hypothèses chiffrées (taux sans risque, prime de risque, contraintes, rév
 - **Bruit d'un passage à l'autre** : ±0,2 point par an sur un même backtest (§ 53).
 - **Impôt du compte-titres** : les révisions coûtent 3 à 4 points par an d'impôt (§ 41). Sur 2006-2026, un ETF S&P 500 dans un PEA
   a fait mieux que le portefeuille conseillé sur un compte-titres (§ 56).
-- **Données** : Yahoo Finance est une source non officielle ; les comptes viennent de la SEC (États-Unis seulement).
+- **Données** : Yahoo Finance est une source non officielle ; les comptes viennent de la SEC (États-Unis seulement) ; Alpha Vantage ne sert
+  plus qu'aux titres sans comptes SEC, et une donnée manquante n'y vaut plus 0 (§ 4.83).
+- **Suivi réel** : la prévision de risque ne pourra être jugée en conditions réelles qu'en février 2034 (§ 4.82).
 - **Un seul chemin historique** : un backtest n'est pas un test statistique, sauf mention contraire.
 
 ---
@@ -75,4 +81,4 @@ Les hypothèses chiffrées (taux sans risque, prime de risque, contraintes, rév
 | Fiscalité et change | 4.43, 4.45, 4.80 | 39, 41, 56 |
 | Europe | 4.40, 4.47 à 4.49, 4.71 | 42, 43 |
 | Patterns et timing (non probants) | 4.38, 4.58 à 4.64 | 45 à 48 |
-| Reproductibilité et règles du laboratoire | 4.4, 4.20, 4.74, 4.76 | 53 |
+| Reproductibilité, inférence et règles du laboratoire | 4.4, 4.20, 4.74, 4.76, 4.82, 4.83 | 53, 58 |
