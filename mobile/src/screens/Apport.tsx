@@ -6,6 +6,7 @@ import { planApport } from "../apport";
 import { Card, Info, Loading, useData } from "../components";
 import { dateFr, num } from "../format";
 import { infoMarche, tauxConversion } from "../marche";
+import { prochaineRevision } from "../revision";
 import { useParametres } from "../settings";
 import { PlanAchat } from "./PlanAchat";
 
@@ -28,6 +29,10 @@ export function CarteApport({ base, recalculer, partActions, poche, dateRevision
   const essaiLignes = (ex.data ?? []).find((r) => r.nom === (infoMarche().code === "eu" ? "examen_pea_entieres" : "examen_apports_lignes"));
   const choixLignes = essaiLignes?.diagnostics?.decision?.choix;
   const nLignes = typeof choixLignes === "number" && choixLignes > 0 ? choixLignes : null;
+  // PEA : rythme conseillé par le labo (UX § 46, METHODE § 54) ; « G6 » = 2 fois par an, aux révisions
+  const europe = infoMarche().code === "eu";
+  const rythmeG6 = europe && (ex.data ?? []).find((r) => r.nom === "examen_pea_rythme")?.diagnostics?.decision?.choix === "G6";
+  const prochaine = prochaineRevision(params.rythmeRevision ?? 6, new Date(), dateRevision);
   useEffect(() => {
     if (!ouvert) return;
     utilisateurCourant().then((u) => (u ? lirePositions() : [])).then(setPositions).catch(() => setPositions([]));
@@ -58,6 +63,10 @@ export function CarteApport({ base, recalculer, partActions, poche, dateRevision
           <label class="field" style={{ marginTop: 0 }}>Montant (€)
             <input type="number" inputMode="decimal" min={0} value={txt} onInput={(ev) => setTxt((ev.target as HTMLInputElement).value)} /></label>
           <p class="hint">{source} Rien n'est vendu.</p>
+          {rythmeG6 && <p class="hint">Dans le PEA, mieux vaut verser <b>2 fois par an, au moment des révisions</b> (janvier et juillet).
+            Prochaine révision : {dateFr(prochaine.toISOString().slice(0, 10))}.<Info>Essai du labo : verser 2 fois par an aux révisions
+            n'a pas fait moins bien que 200 € tous les 2 mois, avec moins d'ordres. C'est un conseil : tu peux ajouter de l'argent à tout
+            moment.</Info></p>}
           {positions === null ? <Loading /> : (
             <>
               <p class="hint">{positions.length
