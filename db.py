@@ -9,6 +9,7 @@ import httpx
 import pandas as pd
 from datetime import date, timedelta
 from supabase import create_client, Client
+from journal import log
 
 
 def _get_secret(key: str, default: str = "") -> str:
@@ -78,7 +79,7 @@ def avec_relances(f, essais: int = 4, pause: float | None = None):
             if i == essais - 1:
                 raise
             attente = pause * 2 ** i
-            print(f"[DB] Panne réseau ({type(e).__name__}) : nouvel essai dans {attente:.0f} s ({i + 2}/{essais})")
+            log.warning(f"[DB] Panne réseau ({type(e).__name__}) : nouvel essai dans {attente:.0f} s ({i + 2}/{essais})")
             time.sleep(attente)
 
 
@@ -270,7 +271,7 @@ def progression(pct: int, etape: str):
         get_client().table("sync_log").update({"progression": int(max(0, min(100, pct))), "etape": etape[:120]}) \
             .eq("id", _LOG_ID).execute()
     except Exception as e:
-        print(f"[DB][WARN] progression non enregistrée : {e}")
+        log.warning(f"[DB][WARN] progression non enregistrée : {e}")
 
 
 def sync_log_start() -> int | None:
@@ -280,7 +281,7 @@ def sync_log_start() -> int | None:
         _LOG_ID = res.data[0]["id"] if res.data else None
         return _LOG_ID
     except Exception as e:  # la table peut ne pas encore exister : ne bloque pas la sync
-        print(f"[DB][WARN] sync_log indisponible : {e}")
+        log.warning(f"[DB][WARN] sync_log indisponible : {e}")
         return None
 
 
@@ -301,4 +302,4 @@ def sync_log_end(log_id: int | None, status: str, message: str = "", n_tickers: 
             "finished_at": pd.Timestamp.now(tz="UTC").isoformat(),
         }).eq("id", log_id).execute()
     except Exception as e:
-        print(f"[DB][WARN] sync_log non mis à jour : {e}")
+        log.warning(f"[DB][WARN] sync_log non mis à jour : {e}")

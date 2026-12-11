@@ -15,23 +15,24 @@ import fred
 import publish
 import publish_europe
 import universe
+from journal import log
 
 
 def main(log_id):
     t0 = time.time()
-    print("[CRON] Démarrage de la synchronisation Thésée...")
+    log.info("[CRON] Démarrage de la synchronisation Thésée...")
 
     # --- 1. Univers élargi ---
     db.progression(2, "Liste des titres")
     univers_df = universe.get_univers_complet()
     tickers_univers = univers_df["symbol"].tolist()
-    print(f"[CRON] {len(tickers_univers)} tickers dans l'univers élargi.")
+    log.info(f"[CRON] {len(tickers_univers)} tickers dans l'univers élargi.")
 
     # --- 2. Collecte : prix incrémentaux, macro, fondamentaux, Z-Score ---
     db.progression(5, "Cours de bourse")
     data = dp.get_all_data(univers_etendu=tickers_univers)
     n_prix = data["market_data_raw"]["symbol"].nunique() if not data["market_data_raw"].empty else 0
-    print(
+    log.info(
         f"[CRON] Pipeline terminé — {n_prix} tickers (prix), "
         f"{len(data['fonda_data_clean'])} fondamentaux, {len(data['zscore_df'])} Z-Scores"
     )
@@ -40,14 +41,14 @@ def main(log_id):
     db.progression(55, "Spreads de crédit")
     spreads = fred.get_spreads_hy_ig()
     if spreads["hy_actuel"] is not None:
-        print(f"[CRON] Spread HY : {spreads['hy_actuel']:.0f} pb, IG : {spreads['ig_actuel']:.0f} pb")
+        log.info(f"[CRON] Spread HY : {spreads['hy_actuel']:.0f} pb, IG : {spreads['ig_actuel']:.0f} pb")
     else:
-        print("[CRON] Spreads FRED indisponibles (clé manquante ou erreur réseau).")
+        log.warning("[CRON] Spreads FRED indisponibles (clé manquante ou erreur réseau).")
 
     # --- 4. Tables prêtes à afficher (APK / PWA) ---
     db.progression(60, "Publication des indicateurs")
     resume = publish.publier(data, univers_df, spreads)
-    print(f"[CRON] Publication : {resume}")
+    log.info(f"[CRON] Publication : {resume}")
 
     # --- 5. Portefeuille « Europe · PEA » (docs/METHODE.md § 4.40) : après tout l'US, sans jamais le bloquer ---
     try:
@@ -60,7 +61,7 @@ def main(log_id):
     duree = time.time() - t0
     statut, msg = statut_passage(n_prix, resume, duree)
     db.sync_log_end(log_id, statut, msg, n_tickers=n_prix)
-    print(f"[CRON] Synchronisation terminée ({statut}) : {msg}")
+    log.info(f"[CRON] Synchronisation terminée ({statut}) : {msg}")
 
 
 def statut_passage(n_prix: int, resume: dict, duree: float) -> tuple[str, str]:
@@ -81,5 +82,5 @@ if __name__ == "__main__":
         import traceback
         traceback.print_exc()
         db.sync_log_end(log_id, "error", f"{type(e).__name__}: {e}")
-        print(f"[CRON] ERREUR FATALE : {e}", file=sys.stderr)
+        log.error(f"[CRON] ERREUR FATALE : {e}")
         sys.exit(1)

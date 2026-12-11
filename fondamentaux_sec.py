@@ -24,6 +24,7 @@ import time
 import numpy as np
 import pandas as pd
 import requests
+from journal import log
 
 URL_TICKERS = "https://www.sec.gov/files/company_tickers.json"
 URL_FAITS = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
@@ -130,7 +131,7 @@ def annonces_resultats(symboles: list[str], ua: str | None = None, depuis: str =
             if str(f.get("filingTo", "9999")) >= depuis:
                 dates += _annonces_bloc(_get(URL_SOUMISSIONS_FICHIER.format(nom=f.get("name", "")), ua) or {})
         lignes += [(s, d) for d in dates if d >= depuis]
-    print(f"[SEC] annonces de résultats : {len(lignes)} pour {len(symboles) - manquants} titres ({manquants} sans CIK)")
+    log.info(f"[SEC] annonces de résultats : {len(lignes)} pour {len(symboles) - manquants} titres ({manquants} sans CIK)")
     out = pd.DataFrame(lignes, columns=["symbol", "date"]).drop_duplicates()
     out["date"] = _ns(out["date"])
     return out.sort_values(["symbol", "date"]).reset_index(drop=True)
@@ -175,7 +176,7 @@ def telecharger(symboles: list[str], ua: str | None = None) -> pd.DataFrame:
             manquants.append(s)
             continue
         frames.append(extraire(_get(URL_FAITS.format(cik=cik), ua), s))
-    print(f"[SEC] {len(frames)} entreprises, {len(manquants)} sans CIK (ETF, titres étrangers…)")
+    log.info(f"[SEC] {len(frames)} entreprises, {len(manquants)} sans CIK (ETF, titres étrangers…)")
     frames = [f for f in frames if not f.empty]
     out = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(
         columns=["symbol", "variable", "end", "filed", "val"])
@@ -518,7 +519,7 @@ def divisions_recentes(symboles: list[str], depuis: str) -> pd.DataFrame:
             sp.columns = ["date", "symbol", "ratio"]
             frames.append(sp[sp["ratio"] > 0])
         except Exception as e:
-            print(f"[SEC][WARN] divisions Yahoo, lot {lot[:3]}... : {e}")
+            log.warning(f"[SEC][WARN] divisions Yahoo, lot {lot[:3]}... : {e}")
     if not frames:
         return pd.DataFrame(columns=["symbol", "date", "ratio"])
     out = pd.concat(frames, ignore_index=True)

@@ -10,17 +10,18 @@ import yfinance as yf
 
 import db
 import utils
+from journal import log
 
 CLE_ALPHA_VANTAGE = db._get_secret("ALPHA_VANTAGE_KEY")
 URL_ALPHA_VANTAGE = "https://www.alphavantage.co/query"
 
 
 def _info(msg: str) -> None:
-    print(f"[PIPELINE] {msg}")
+    log.info(f"[PIPELINE] {msg}")
 
 
 def _avert(msg: str) -> None:
-    print(f"[PIPELINE][WARN] {msg}")
+    log.warning(f"[PIPELINE][WARN] {msg}")
 
 
 # ------------------------------------------------------------------------------
