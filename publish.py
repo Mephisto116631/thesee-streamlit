@@ -9,6 +9,7 @@
 # ==============================================================================
 import json
 import math
+import traceback
 
 import numpy as np
 import pandas as pd
@@ -32,8 +33,20 @@ import universe
 AVERTISSEMENTS: list[str] = []
 
 
-def avertir(msg: str) -> None:
-    """Note un échec non bloquant : affiché dans le journal du cron ET remonté dans sync_log."""
+# Erreurs qui signalent un bug du code plutôt qu'une panne de données ou de réseau (revue de décembre 2026, § D3) : l'étape
+# reste non bloquante, mais le message le dit et la trace complète est écrite dans le journal du cron.
+ERREURS_DE_PROGRAMME = (AttributeError, KeyError, IndexError, NameError, TypeError, UnboundLocalError, ImportError)
+
+
+def avertir(msg: str, e: BaseException | None = None) -> None:
+    """Note un échec non bloquant : affiché dans le journal du cron ET remonté dans sync_log.
+    `e` : l'exception attrapée ; si c'est un bug de programmation, le message le dit et la trace est imprimée."""
+    if e is not None:
+        if isinstance(e, ERREURS_DE_PROGRAMME):
+            print("".join(traceback.format_exception(e)), end="")
+            msg = f"{msg} : erreur de programme {type(e).__name__} : {e}"
+        else:
+            msg = f"{msg} : {e}"
     print(f"[PUBLISH][WARN] {msg}")
     AVERTISSEMENTS.append(str(msg)[:300])
 
@@ -204,7 +217,7 @@ def taux_eurusd() -> float | None:
         v = close.iloc[-1]
         return float(v.iloc[0] if hasattr(v, "iloc") else v)
     except Exception as e:
-        avertir(f"EUR/USD indisponible : {e}")
+        avertir("EUR/USD indisponible", e)
         return None
 
 
@@ -259,7 +272,7 @@ def ajouter_lien_us(reco: dict, raw_eu: pd.DataFrame) -> None:
             u["lien_us"] = lien
             print(f"[PUBLISH] Lien États-Unis / Europe : corrélation hebdomadaire {lien['correlation']:.2f} sur {lien['semaines']} semaines")
     except Exception as e:
-        avertir(f"Lien États-Unis / Europe non calculé : {e}")
+        avertir("Lien États-Unis / Europe non calculé", e)
 
 
 def ligne_overview(macro_raw: pd.DataFrame, snapshot: pd.DataFrame, spreads: dict) -> dict:
@@ -386,7 +399,7 @@ def bilan_puis_garde_fou(vol: pd.Series | None, raw: pd.DataFrame, date_marche, 
     try:
         bilan = suivre_volatilite(vol, raw, date_marche, fiab, suffixe=suffixe)
     except Exception as e:
-        avertir(f"Suivi réel de la volatilité non mis à jour{' (Europe)' if suffixe else ''} : {e}")
+        avertir(f"Suivi réel de la volatilité non mis à jour{' (Europe)' if suffixe else ''}", e)
         return fiab
     print(f"{prefixe} Bilan réel : {bilan.get('verdict', 'en attente')} "
           f"({bilan.get('n_dates', 0)} dates jugées, premier bilan {bilan.get('premier_bilan')}, "
@@ -635,7 +648,7 @@ def publier(data: dict, univers_df: pd.DataFrame, spreads: dict) -> dict:
         db.progression(62, "Comptes officiels (SEC)")
         publier_valorisation_sec(snap)
     except Exception as e:
-        avertir(f"Valorisation SEC non mise à jour : {e}")
+        avertir("Valorisation SEC non mise à jour", e)
 
     # Historique long (depuis 2005, non stocké) : bien plus de périodes de test indépendantes
     raw_long = dp.historique_long()
@@ -704,7 +717,7 @@ def publier_modeles_horizon(raw_horizon: pd.DataFrame, snap: pd.DataFrame, compo
                 print(f"[PUBLISH] Modèle {nom} : IC {d.get('ic_moyen', 0):.3f} (t={d.get('t_stat', 0):.1f}, "
                       f"momentum seul {d.get('ic_momentum') or 0:.3f}) -> {ligne['verdict']}")
         except Exception as e:
-            avertir(f"Modèle horizon {nom} non calculé : {e}")
+            avertir(f"Modèle horizon {nom} non calculé", e)
     return n_scores
 
 
@@ -768,7 +781,7 @@ def publier_volatilite(raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.Da
             print(f"[PUBLISH] Volatilité prévue ({fiab['source']}) : {len(vol_publiee)} titres "
                   f"(test t {fiab.get('t_stat') or 0:.1f} > seuil {fiab.get('seuil') or 0:.1f})")
     except Exception as e:
-        avertir(f"Volatilité IA non calculée : {e}")
+        avertir("Volatilité IA non calculée", e)
     return vol_publiee
 
 
@@ -802,7 +815,7 @@ def ajouter_stress_test(reco: dict, raw_horizon: pd.DataFrame) -> None:
             u["chocs"] = ch
             print(f"[PUBLISH] Stress test : {len((u['chocs'] or {}).get('crises', []))} crises rejouées")
     except Exception as e:
-        avertir(f"Stress test non calculé : {e}")
+        avertir("Stress test non calculé", e)
 
 
 def ajouter_change(reco: dict, raw: pd.DataFrame, eurusd: pd.Series | None = None) -> None:
@@ -829,7 +842,7 @@ def ajouter_change(reco: dict, raw: pd.DataFrame, eurusd: pd.Series | None = Non
         u["change"] = m
         print(f"[PUBLISH] Change : volatilité EUR/USD {m['vol']:.1%}/an sur {m['jours']} jours, taux euro {m['taux_eur']:.2%}")
     except Exception as e:
-        avertir(f"Change EUR/USD non mesuré : {e}")
+        avertir("Change EUR/USD non mesuré", e)
 
 
 NOM_EXAMEN_SUIVI = "examen_suivi"
@@ -866,7 +879,7 @@ def ajouter_suivi(reco: dict, raw: pd.DataFrame, table: str, indice: str, eurusd
         print(f"[PUBLISH] Suivi réel depuis le {s0['date']} : {s0['seances']} séances, indice {s0['indice']:+.2%}, "
               f"{len(s0['rendements'])} titres")
     except Exception as e:
-        avertir(f"Suivi réel depuis la révision non calculé : {e}")
+        avertir("Suivi réel depuis la révision non calculé", e)
 
 
 def ajouter_risque_mois(reco: dict, raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.DataFrame, composition) -> None:
@@ -895,7 +908,7 @@ def ajouter_risque_mois(reco: dict, raw: pd.DataFrame, raw_horizon: pd.DataFrame
         print(f"[PUBLISH] Risque du mois à venir : {len(vol_1m)} titres (VIX {info['vix']:.1f}) ; "
               f"réel : {bilan_1m.get('verdict')} ({bilan_1m.get('n_dates', 0)} dates jugées)")
     except Exception as e:
-        avertir(f"Risque du mois à venir non calculé : {e}")
+        avertir("Risque du mois à venir non calculé", e)
 
 
 def taux_du_jour(serie: str = fred.SERIE_TAUX_3M, repli: float = portefeuille.RF) -> tuple[float, str | None]:
@@ -951,7 +964,7 @@ def publier_portefeuille(raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.
         })], on_conflict="id")
         return len(reco["lignes"])
     except Exception as e:
-        avertir(f"Portefeuille recommandé non calculé : {e}")
+        avertir("Portefeuille recommandé non calculé", e)
         return 0
 
 

@@ -183,7 +183,7 @@ def calculer_portefeuille(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: pd.Da
             u["chocs"] = portefeuille.chocs_historiques(raw_long, u["symbols"], indice=EU.indice_crises)
             print(f"[EUROPE] Stress test : {len((u['chocs'] or {}).get('crises', []))} crises rejouées")
     except Exception as e:
-        publish.avertir(f"Europe : stress test non calculé : {e}")
+        publish.avertir("Europe : stress test non calculé", e)
     return reco
 
 
@@ -224,7 +224,7 @@ def publier_volatilite_europe(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: p
             print(f"[EUROPE] Volatilité prévue (IA + HAR) : {len(vol_publiee)} titres "
                   f"(test t {fiab.get('t_stat') or 0:.1f} > seuil {fiab.get('seuil') or 0:.1f})")
     except Exception as e:
-        publish.avertir(f"Europe : volatilité prévue non calculée : {e}")
+        publish.avertir("Europe : volatilité prévue non calculée", e)
     return vol_publiee
 
 
@@ -271,6 +271,6 @@ def publier_europe(macro_raw: pd.DataFrame, univers: pd.DataFrame | None = None)
             })], on_conflict="id")
             n_lignes = len(reco["lignes"])
     except Exception as e:
-        publish.avertir(f"Europe : portefeuille non calculé : {e}")
+        publish.avertir("Europe : portefeuille non calculé", e)
     print(f"[EUROPE] {len(snap)} titres, {len(med)} secteurs, {n_lignes} lignes de portefeuille")
     return {"snapshot": len(snap), "secteurs": len(med), "portefeuille": n_lignes}
