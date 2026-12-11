@@ -13,6 +13,8 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 48, date: "2026-12-11", titre: "Des chiffres du passé flattés : l'appli le dit partout", lien: "#/parametres",
+    texte: "Il manque aux essais environ 39 % des sociétés de 2008 (faillies, rachetées). Chaque rendement passé affiché le rappelle désormais." },
   { n: 47, date: "2026-12-11", titre: "Le suivi réel demandera plus de recul", lien: "#/risque",
     texte: "Les tests tiennent désormais compte du risque qui évolue par vagues. Le suivi réel de la prévision de risque ne pourra conclure que vers 2034, et non plus 2031." },
   { n: 46, date: "2026-12-11", titre: "Gagner du pouvoir d'achat", lien: "#/portefeuille",

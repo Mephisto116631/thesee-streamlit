@@ -96,7 +96,7 @@ export function FaceAuxChocs({ u, lignes, capital }: { u: UniversJour | undefine
             {" "}sur {num(capital, 0)} €. Le marché est {duree(pire.retour_jours)}.
             <Info>Ce n'est pas une prévision : c'est ce qui s'est passé, rejoué avec les poids d'aujourd'hui, sans vendre pendant la chute.
             « Estimé » : titre absent à l'époque, remplacé par son bêta × la chute du marché. Seuls les titres d'aujourd'hui sont rejoués
-            (les faillites de l'époque n'y sont pas) et les dividendes ne sont pas comptés.</Info></p>}
+            (les faillites de l'époque n'y sont pas : la vraie chute aurait pu être plus forte) et les dividendes ne sont pas comptés.</Info></p>}
           <Verifier href="#/parametres/calculs/chocs" />
         </>
       )}
