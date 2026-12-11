@@ -13,6 +13,9 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 43, date: "2026-12-11", titre: "PEA : verser 2 fois par an", marche: "eu", lien: "#/portefeuille",
+    texte: "Dans « J'ajoute de l'argent », sur l'onglet Europe : le labo conseille de verser dans le PEA 2 fois par an, au moment "
+      + "des révisions (janvier et juillet), plutôt que tous les 2 mois. Pas moins bien, et moins d'ordres." },
   { n: 42, date: "2026-12-11", titre: "Trade Republic, pas à pas", lien: "#/portefeuille",
     texte: "Dans le plan d'achat, « Passer les ordres sur Trade Republic, pas à pas » : le compte, la recherche du titre, l'ordre à "
       + "cours limité, l'heure, la confirmation, puis « J'ai passé ces ordres »." },
