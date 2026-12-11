@@ -182,17 +182,17 @@ def predire_volatilite(market_raw: pd.DataFrame, symboles: list[str], compositio
 def niveaux_har_du_jour(px: pd.DataFrame, data: pd.DataFrame, symboles) -> pd.Series:
     """Volatilité prévue par HAR (Corsi) à la dernière date, régression ajustée sur toutes les dates
     dont la volatilité future est déjà connue (`data` contient la cible réalisée `brut`)."""
-    import examen_risque as ex
-    entrees = ex.har_entrees(px.pct_change())
+    import har
+    entrees = har.har_entrees(px.pct_change())
     lignes = []
     for nom_e, t in entrees.items():
         st = t.reindex(pd.DatetimeIndex(data["date"].unique())).stack(future_stack=True).rename(nom_e)
         st.index.names = ["date", "symbol"]
         lignes.append(st)
     hist = data[["date", "symbol", "brut"]].merge(pd.concat(lignes, axis=1).reset_index(), on=["date", "symbol"]).dropna()
-    coef = ex.har_ajuster(hist)
+    coef = har.har_ajuster(hist)
     auj = pd.DataFrame({k: t.iloc[-1] for k, t in entrees.items()}).reindex(list(symboles))
-    return pd.Series(ex.har_prevoir(auj, coef), index=auj.index)
+    return pd.Series(har.har_prevoir(auj, coef), index=auj.index)
 
 
 # ------------------------------------------------------------------------------
@@ -295,26 +295,26 @@ def niveaux_harx_1m_du_jour(market_raw: pd.DataFrame, symboles: list[str], vix: 
                             composition: pd.DataFrame | None = None) -> tuple[pd.Series, pd.Series, dict]:
     """Volatilité annuelle prévue pour les 22 prochaines séances, à la dernière date. HAR-X ajusté (moindres carrés) sur
     toutes les dates dont la volatilité future est connue, données nettoyées comme au laboratoire (§ 4.17)."""
-    import examen_risque as ex
-    d = ex.preparer(market_raw, symboles, composition, None, h=ex.H_MOIS)[0]
-    d, _ = ex.nettoyer(d, market_raw)
-    beta = ex.beta_depuis_cours(market_raw, symboles)
-    d = ex.ajouter_x_vix(d, beta, vix)
-    cols = ex.COLS_HAR + ["x_vix"]
+    import har
+    d = har.preparer(market_raw, symboles, composition, None, h=har.H_MOIS)[0]
+    d, _ = har.nettoyer(d, market_raw)
+    beta = har.beta_depuis_cours(market_raw, symboles)
+    d = har.ajouter_x_vix(d, beta, vix)
+    cols = har.COLS_HAR + ["x_vix"]
     d = d[np.isfinite(d[cols + ["brut"]]).all(axis=1) & (d["brut"] > 0)]
-    coef = ex._mco(d, cols)
-    coef_har = ex._mco(d, ex.COLS_HAR)              # HAR seul, mêmes lignes : référence du suivi réel (§ 4.18)
+    coef = har._mco(d, cols)
+    coef_har = har._mco(d, har.COLS_HAR)              # HAR seul, mêmes lignes : référence du suivi réel (§ 4.18)
     m = market_raw[market_raw["symbol"].isin(set(symboles) | {mh.INDICE})]
     px = m.pivot_table(index="date", columns="symbol", values="close").sort_index().ffill(limit=5)
-    entrees = ex.har_entrees(px.pct_change())
+    entrees = har.har_entrees(px.pct_change())
     v = vix.dropna()
     v = v[v.index <= px.index[-1]]                      # VIX du jour de la dernière clôture, jamais d'un jour plus tard
     auj = pd.DataFrame({k: t.iloc[-1] for k, t in entrees.items()}).reindex(list(symboles))
     auj["x_vix"] = beta.iloc[-1].reindex(list(symboles)) ** 2 * (float(v.iloc[-1]) / 100) ** 2 / 252
     auj = auj.dropna()
     info = {"vix": float(v.iloc[-1]), "date": pd.Timestamp(px.index[-1]).date().isoformat(), "coef_vix": float(coef[-1])}
-    return (pd.Series(ex._prevoir(auj, cols, coef), index=auj.index),
-            pd.Series(ex._prevoir(auj, ex.COLS_HAR, coef_har), index=auj.index), info)
+    return (pd.Series(har._prevoir(auj, cols, coef), index=auj.index),
+            pd.Series(har._prevoir(auj, har.COLS_HAR, coef_har), index=auj.index), info)
 
 
 # Suivi en conditions réelles du risque du mois (docs/METHODE.md § 4.18, écrit avant le code)
@@ -325,7 +325,7 @@ MIN_DATES_REEL_MOIS = 26
 def bilan_reel_mois(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None) -> dict:
     """Prévisions ENREGISTRÉES (date, symbol, vol_harx, vol_har) jugées sur la volatilité réalisée des 22 séances suivantes.
     d_t = QLIKE(HAR-X) − QLIKE(HAR) par date ; règles du § 4.18."""
-    import examen_risque as ex
+    import har
     import inference as inf
     from scipy import stats
     out = {"verdict": "en attente", "n_dates": 0, "min_dates": MIN_DATES_REEL_MOIS}
@@ -342,7 +342,7 @@ def bilan_reel_mois(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None) -> dic
     t = t[(t["brut"] > 0) & (t["vol_harx"] > 0) & (t["vol_har"] > 0)]
     if t.empty:
         return out
-    t = t.assign(q_x=ex.qlike(t["vol_harx"], t["brut"]), q_h=ex.qlike(t["vol_har"], t["brut"]))
+    t = t.assign(q_x=har.qlike(t["vol_harx"], t["brut"]), q_h=har.qlike(t["vol_har"], t["brut"]))
     d = t.groupby("date").apply(lambda g: (g["q_x"] - g["q_h"]).mean(), include_groups=False).sort_index()
     out.update({"n_dates": int(len(d)), "n_titres": int(t["symbol"].nunique()),
                 "qlike": {"harx": float(t["q_x"].mean()), "har": float(t["q_h"].mean())},
@@ -366,5 +366,5 @@ def bilan_reel_mois(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None) -> dic
     out["garde_fou"] = bool(tv >= 2)
     # § 4.54 : dès le premier verdict, avertissement si le mauvais cas est dépassé plus souvent que le seuil du laboratoire
     cov = out["couverture_mauvais_cas"]
-    out["avertissement_couverture"] = bool(cov is not None and cov > ex.SEUIL_COUVERTURE)
+    out["avertissement_couverture"] = bool(cov is not None and cov > har.SEUIL_COUVERTURE)
     return out
