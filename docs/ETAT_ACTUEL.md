@@ -40,13 +40,13 @@ Les hypothèses chiffrées (taux sans risque, prime de risque, contraintes, rév
 
 ---
 
-## 3. Essais en attente de résultat
+## 3. Derniers résultats et essais en attente
 
-| Essai | Protocole | Ce qui changerait |
+| Essai | Protocole | Résultat ou décision attendue |
 |---|---|---|
-| Rendement attendu sans la part historique | § 4.79 | Si le CAPM seul est non inférieur, la part historique passe à 0 sur les deux marchés |
-| La méthode contre un ETF S&P 500 | § 4.80 | Si l'ETF dans un PEA fait au moins aussi bien, l'appli le dit en tête du portefeuille (UX § 49) |
-| Bêtas de Blume ; Ledoit-Wolf vers la corrélation constante | § 4.81 | Chacun remplace l'estimateur en service s'il estime mieux (bêta futur, risque réalisé) sans rien coûter au portefeuille |
+| Rendement attendu sans la part historique | § 4.79 | **Résultat (§ 55)** : la part historique est gardée ; sans elle, le conseil suit mieux l'indice mais fait moins bien sur 2006-2026 |
+| La méthode contre un ETF S&P 500 | § 4.80 | **Résultat (§ 56)** : un ETF S&P 500 dans un PEA a fait au moins aussi bien (9,7 %/an après impôt, contre 7,2 % pour le conseil sur un compte-titres) ; l'appli le dit (UX § 49) |
+| Bêtas de Blume ; Ledoit-Wolf vers la corrélation constante | § 4.81 | En attente. Chacun remplace l'estimateur en service s'il estime mieux (bêta futur, risque réalisé) sans rien coûter au portefeuille |
 
 ---
 
@@ -56,6 +56,8 @@ Les hypothèses chiffrées (taux sans risque, prime de risque, contraintes, rév
   encore cotés en Europe (§ 42). Il flatte la méthode, jamais l'indice : les niveaux absolus des backtests sont optimistes.
 - **Rendement** : 17 essais, aucun probant (§ 29). Le conseil repose sur le risque, qui se prévoit, et sur une hypothèse de rendement.
 - **Bruit d'un passage à l'autre** : ±0,2 point par an sur un même backtest (§ 53).
+- **Impôt du compte-titres** : les révisions coûtent 3 à 4 points par an d'impôt (§ 41). Sur 2006-2026, un ETF S&P 500 dans un PEA
+  a fait mieux que le portefeuille conseillé sur un compte-titres (§ 56).
 - **Données** : Yahoo Finance est une source non officielle ; les comptes viennent de la SEC (États-Unis seulement).
 - **Un seul chemin historique** : un backtest n'est pas un test statistique, sauf mention contraire.
 
@@ -69,8 +71,8 @@ Les hypothèses chiffrées (taux sans risque, prime de risque, contraintes, rév
 | Risque à 6 mois : IA, HAR, hybride | 4.3, 4.8 à 4.15, 4.19 à 4.26, 4.28 à 4.30, 4.57 | 6 à 13, 17 à 21, 24, 25 |
 | Risque du mois à venir | 4.16 à 4.18 | 15, 16 |
 | Projections et Monte Carlo | 4.33, 4.35, 4.37 | 28, 33, 35, 37 |
-| Portefeuille et backtests | 4.6, 4.34, 4.36, 4.39, 4.41, 4.42, 4.44, 4.51 à 4.56, 4.65, 4.66, 4.68, 4.70 à 4.73, 4.75, 4.77 à 4.81 | 5, 34, 36, 38, 49 à 52, 54 |
-| Fiscalité et change | 4.43, 4.45 | 39, 41 |
+| Portefeuille et backtests | 4.6, 4.34, 4.36, 4.39, 4.41, 4.42, 4.44, 4.51 à 4.56, 4.65, 4.66, 4.68, 4.70 à 4.73, 4.75, 4.77 à 4.81 | 5, 34, 36, 38, 49 à 52, 54 à 56 |
+| Fiscalité et change | 4.43, 4.45, 4.80 | 39, 41, 56 |
 | Europe | 4.40, 4.47 à 4.49, 4.71 | 42, 43 |
 | Patterns et timing (non probants) | 4.38, 4.58 à 4.64 | 45 à 48 |
 | Reproductibilité et règles du laboratoire | 4.4, 4.20, 4.74, 4.76 | 53 |

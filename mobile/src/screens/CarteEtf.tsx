@@ -25,7 +25,7 @@ export function CarteEtf() {
         <thead><tr><th></th><th>Par an, après impôts</th><th>Risque</th><th>Perte max</th><th>Ordres / an</th></tr></thead>
         <tbody>{v.lignes.map((l) => (
           <tr><td>{l.nom}</td><td>{pct(l.rendement, 1, false)}</td><td>{pct(l.volatilite, 0, false)}</td>
-            <td class="down">{pct(l.perteMax, 0)}</td><td>{l.ordres == null ? "—" : num(Math.max(l.ordres, 0), l.ordres < 1 ? 1 : 0)}</td></tr>
+            <td class="down">{pct(l.perteMax, 0)}</td><td>{l.ordres == null ? "—" : l.ordres < 1 ? "moins de 1" : num(l.ordres, 0)}</td></tr>
         ))}</tbody>
       </table>
       <Info>Portefeuille conseillé (« Meilleur ratio rendement / risque », risque historique 3 ans, révisé 2 fois par an) sur un
