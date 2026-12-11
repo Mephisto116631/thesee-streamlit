@@ -39,6 +39,7 @@ import numpy as np
 import pandas as pd
 
 import fondamentaux_sec as fsec
+import inference as inf
 
 HORIZONS = {"court": 21, "6m": 126, "1a": 252}
 FICHIER_COMPOSITION = Path(__file__).resolve().parent / "data" / "sp500_historique.csv"
@@ -383,12 +384,12 @@ def evaluer(data: pd.DataFrame, h: int, feats: list[str] | None = None, forcer_c
     ic_mom = _ic_par_date(t, "mom_12_1")
     t["multi"] = score_multifacteurs(t)
     ic_multi = _ic_par_date(t, "multi")
-    # Les dates se chevauchent (cible sur h jours, une date par semaine) :
-    # nombre effectif d'observations indépendantes ≈ n_dates / (h / 5).
-    n_eff = max(1.0, len(ic) / max(1.0, h / pas_jours))
-    t_stat = float(ic.mean() / ic.std() * np.sqrt(n_eff)) if ic.std() > 0 else 0.0
-    t_mom = float(ic_mom.mean() / ic_mom.std() * np.sqrt(n_eff)) if len(ic_mom) and ic_mom.std() > 0 else 0.0
-    t_multi = float(ic_multi.mean() / ic_multi.std() * np.sqrt(n_eff)) if len(ic_multi) and ic_multi.std() > 0 else 0.0
+    # Les dates se chevauchent (cible sur h jours, une date par semaine) : erreur-type tirée de la variance de long terme EWC,
+    # ν degrés de liberté ; n effectif publié = ν + 1 (METHODE § 4.82).
+    r = inf.t_moyenne(ic.values, h / pas_jours)
+    n_eff, t_stat = r["n_effectif"], r["t"]
+    t_mom = inf.t_moyenne(ic_mom.values, h / pas_jours)["t"] if len(ic_mom) else 0.0
+    t_multi = inf.t_moyenne(ic_multi.values, h / pas_jours)["t"] if len(ic_multi) else 0.0
     t["quintile"] = t.groupby("date")["pred"].transform(lambda s: pd.qcut(s.rank(method="first"), 5, labels=False))
     q = t.groupby("quintile")["rel"].mean()
     haut_bat_mediane = t[t["quintile"] == 4].groupby("date")["rel"].mean()

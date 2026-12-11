@@ -16,7 +16,7 @@ export interface BilanReel {
   verdict?: string; n_dates: number; premier_bilan?: string; premiere_prevision?: string;
   ic_ia?: number; ic_reference?: number; gain?: number; t_stat?: number; seuil?: number;
   part_dates_gagnantes?: number; derniere_date_jugee?: string;
-  conclusion_possible?: string;   // première conclusion possible : 8 périodes indépendantes de 6 mois (METHODE § 4.54)
+  conclusion_possible?: string;   // première conclusion possible : ν ≥ 7 degrés de liberté EWC, environ 7 ans (METHODE §§ 4.54, 4.82)
 }
 /** Verdict du bilan réel qui retire la prévision, même si le laboratoire la confirme (METHODE § 4.54). */
 export const VERDICT_MOINS_BON = "moins bon en conditions réelles";

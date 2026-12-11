@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 import fondamentaux_sec as fsec
+import inference as inf
 import modele_horizon as mh
 
 CIBLES_RISQUE = {
@@ -76,8 +77,8 @@ def evaluer_risque(data: pd.DataFrame, h: int, feats: list[str] | None = None) -
     ic_m = mh._ic_par_date(t, "pred")
     ic_b = mh._ic_par_date(t, REFERENCE)
     gain = (ic_m - ic_b).dropna()
-    n_eff = max(1.0, len(gain) / max(1.0, h / mh.PAS_ECHANTILLON))
-    t_gain = float(gain.mean() / gain.std() * np.sqrt(n_eff)) if gain.std() > 0 else 0.0
+    r = inf.t_moyenne(gain.values, h / mh.PAS_ECHANTILLON)            # chevauchement : variance EWC (§ 4.82)
+    n_eff, t_gain = r["n_effectif"], r["t"]
     return {
         "controles": mh.sens_facteurs(t, feats),
         "horizon_jours": h, "ic_moyen": float(ic_m.mean()), "ic_base": float(ic_b.mean()),
@@ -200,9 +201,9 @@ def niveaux_har_du_jour(px: pd.DataFrame, data: pd.DataFrame, symboles) -> pd.Se
 # ------------------------------------------------------------------------------
 JOURS_SUIVI = 126            # 6 mois de bourse : délai avant de pouvoir juger une prévision
 # § 4.54 : verdict qui retire la prévision publiée, et nombre de semaines jugées pour atteindre MIN_PERIODES_SIGNAL
-# périodes indépendantes (prévisions hebdomadaires qui se chevauchent sur 126 séances : 202 semaines)
+# « périodes indépendantes ». Depuis le § 4.82, n effectif = ν + 1 avec ν ≤ T/(2h) : il faut T ≥ 2 × 7 × 126/5, soit 353 semaines
 VERDICT_MOINS_BON = "moins bon en conditions réelles"
-SEMAINES_CONCLUSION = int(np.ceil(mh.MIN_PERIODES_SIGNAL * JOURS_SUIVI / 5))
+SEMAINES_CONCLUSION = int(np.ceil(2 * (mh.MIN_PERIODES_SIGNAL - 1) * JOURS_SUIVI / 5))
 NOM_LABO = "risque_volatilite"
 
 
@@ -233,8 +234,9 @@ def bilan_reel(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None, h: int = JO
         out["premiere_prevision"] = str(pd.Timestamp(premiere).date())
         # Premier bilan possible : h séances (~6 mois) après la première prévision
         out["premier_bilan"] = str((pd.Timestamp(premiere) + pd.tseries.offsets.BDay(h)).date())
-        # Première conclusion possible (§ 4.54) : la 202e semaine jugée, h séances après son enregistrement
-        sem = int(np.ceil(mh.MIN_PERIODES_SIGNAL * h / 5))
+        # Première conclusion possible (§§ 4.54, 4.82) : il faut ν ≥ MIN_PERIODES_SIGNAL − 1 degrés de liberté EWC, soit
+        # T/(2h) ≥ 7 : la 353e semaine jugée (h = 126 séances), h séances après son enregistrement
+        sem = SEMAINES_CONCLUSION if h == JOURS_SUIVI else int(np.ceil(2 * (mh.MIN_PERIODES_SIGNAL - 1) * h / 5))
         out["conclusion_possible"] = str((pd.Timestamp(premiere) + pd.Timedelta(weeks=sem - 1)
                                           + pd.tseries.offsets.BDay(h)).date())
     if suivi is None or suivi.empty:
@@ -257,8 +259,8 @@ def bilan_reel(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None, h: int = JO
     if gain.empty:
         return out
     # Prévisions hebdomadaires, horizon de 6 mois : elles se chevauchent -> périodes indépendantes
-    n_eff = max(1.0, len(gain) * 5 / h)
-    t_gain = float(gain.mean() / gain.std() * np.sqrt(n_eff)) if len(gain) > 1 and gain.std() > 0 else 0.0
+    r = inf.t_moyenne(gain.values, h / 5)                              # suivi hebdomadaire ; variance EWC (§ 4.82)
+    n_eff, t_gain = r["n_effectif"], r["t"]
     seuil = mh.seuil_t(n_eff, n_candidats=1)
     if n_eff < mh.MIN_PERIODES_SIGNAL:
         verdict = "pas encore assez de recul"
@@ -326,7 +328,6 @@ def bilan_reel_mois(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None) -> dic
     """Prévisions ENREGISTRÉES (date, symbol, vol_harx, vol_har) jugées sur la volatilité réalisée des 22 séances suivantes.
     d_t = QLIKE(HAR-X) − QLIKE(HAR) par date ; règles du § 4.18."""
     import har
-    import inference as inf
     from scipy import stats
     out = {"verdict": "en attente", "n_dates": 0, "min_dates": MIN_DATES_REEL_MOIS}
     if premiere is not None:

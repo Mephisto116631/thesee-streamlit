@@ -22,6 +22,8 @@
 import numpy as np
 import pandas as pd
 
+import inference as inf
+
 HORIZON = 126            # jours de bourse (~6 mois)
 SEUIL_BAISSE = 0.10
 FEATURES = ["vix", "vix_vs_1a", "credit", "credit_3m", "pente", "ecart_mm200", "mom_12m", "vol_3m"]
@@ -122,8 +124,8 @@ def evaluer(m: pd.DataFrame, nom: str, garder_tests: bool = False) -> dict:
     t = pd.concat(tests)
     y = t["y"].values.astype(int)
     gain = _logloss(y, t["base"].values) - _logloss(y, t["p"].values)   # > 0 : mieux que le taux de base
-    n_eff = max(1.0, len(t) / EMBARGO_MOIS)                              # cibles de 6 mois qui se chevauchent
-    t_stat = float(gain.mean() / gain.std() * np.sqrt(n_eff)) if gain.std() > 0 else 0.0
+    r = inf.t_moyenne(gain, EMBARGO_MOIS)                                # cibles de 6 mois qui se chevauchent (§ 4.82)
+    n_eff, t_stat = r["n_effectif"], r["t"]
     decennies = {}
     for dec, g in t.groupby((t.index.year // 10) * 10):
         decennies[str(dec)] = {"auc": _auc(g["y"].values.astype(int), g["p"].values), "n": int(len(g)),

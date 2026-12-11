@@ -152,23 +152,23 @@ def test_sans_bpa_publie_non_disponible_et_balise_de_repli():
 # ------------------------------------------------------------------------------
 def test_premiere_conclusion_possible_dates_ecrites_dans_la_methode():
     px, _, _ = _marche()
-    assert mr.SEMAINES_CONCLUSION == 202
-    assert mr.bilan_reel(pd.DataFrame(), px, premiere="2026-11-18")["conclusion_possible"] == "2031-03-20"
-    assert mr.bilan_reel(pd.DataFrame(), px, premiere="2026-12-04")["conclusion_possible"] == "2031-04-07"
+    assert mr.SEMAINES_CONCLUSION == 353          # § 4.82 (202 avant l'inférence EWC)
+    assert mr.bilan_reel(pd.DataFrame(), px, premiere="2026-11-18")["conclusion_possible"] == "2034-02-09"
+    assert mr.bilan_reel(pd.DataFrame(), px, premiere="2026-12-04")["conclusion_possible"] == "2034-02-27"
 
 
 def _suivi_long(inverse: bool, graine: int = 1):
-    """205 semaines de prévisions sur un marché à volatilité stable par titre : la référence (3 mois) est juste ;
+    """360 semaines de prévisions (au-delà des 353 du § 4.82) sur un marché à volatilité stable par titre : la référence (3 mois) est juste ;
     une prévision « inverse » classe les titres à l'envers."""
     rng = np.random.default_rng(graine)
-    n_titres, n_jours = 40, 1300
+    n_titres, n_jours = 40, 2000
     dates = pd.bdate_range("2020-01-06", periods=n_jours)
     sig = rng.uniform(0.1, 0.6, n_titres)
     r = rng.normal(0, sig / np.sqrt(252), (n_jours, n_titres))
     px = pd.DataFrame(100 * np.exp(np.cumsum(r, axis=0)), index=dates, columns=[f"T{i}" for i in range(n_titres)])
     rend = px.pct_change()
     lignes = []
-    for d in dates[64:64 + 205 * 5:5]:
+    for d in dates[64:64 + 360 * 5:5]:
         i = dates.get_loc(d)
         vol_3m = rend.iloc[i - 62:i + 1].std() * np.sqrt(252)
         for k, s in enumerate(px.columns):

@@ -101,18 +101,24 @@ def garch(ret: pd.DataFrame, a: float, b: float, h: int = H, fenetre_lt: int = 7
 
 def diebold_mariano(perte_a: pd.Series, perte_b: pd.Series, decalage: int) -> dict:
     """Test de Diebold-Mariano sur des pertes moyennes par date. d = a − b ; t < 0 : a meilleure.
-    Écart-type de Newey-West (les prévisions à 6 mois se chevauchent d'une date à l'autre)."""
+    Les prévisions se chevauchent sur `decalage` dates : erreur-type tirée de la variance de long terme EWC, ν degrés de liberté
+    (METHODE § 4.82 ; remplace Newey-West, qui rejetait à tort 13 % du temps au lieu de 5 %, § 4.12)."""
     d = (perte_a - perte_b).dropna().values
     n = len(d)
     if n < 10:
-        return {"t": 0.0, "ecart": float(np.mean(d)) if n else 0.0, "n": n}
-    m = d.mean()
-    e = d - m
-    var = e @ e / n
-    for k in range(1, min(decalage, n - 1) + 1):
-        var += 2 * (1 - k / (decalage + 1)) * (e[k:] @ e[:-k]) / n
-    t = m / np.sqrt(max(var, 1e-18) / n)
-    return {"t": float(t), "ecart": float(m), "n": n}
+        return {"t": 0.0, "ecart": float(np.mean(d)) if n else 0.0, "n": n, "nu": 1, "n_effectif": 2.0}
+    r = inf.t_moyenne(d, decalage)
+    return {"t": r["t"], "ecart": r["ecart"], "n": n, "nu": r["nu"], "n_effectif": r["n_effectif"]}
+
+
+def _n_eff(n_dates: int, h: int) -> float:
+    """n effectif (ν + 1) d'une série de `n_dates` dates hebdomadaires qui se chevauchent sur l'horizon `h` (§ 4.82)."""
+    return float(inf.nu_ewc(n_dates, h / mh.PAS_ECHANTILLON) + 1) if n_dates >= 3 else 2.0
+
+
+def _t_ic(g: pd.Series, h: int) -> float:
+    """t d'un écart d'IC moyen par date, chevauchement corrigé (variance EWC, § 4.82)."""
+    return inf.t_moyenne(g.values, h / mh.PAS_ECHANTILLON)["t"]
 
 
 def calibration(df: pd.DataFrame, col: str) -> dict:
@@ -197,7 +203,7 @@ def comparer_references(t: pd.DataFrame, h: int = H) -> dict:
     cols = {"ia": "lvl_ia", "vol_3m": "lvl_vol_3m", "ewma": "lvl_ewma", "garch": "lvl_garch", "har": "lvl_har"}
     pertes = {k: _pertes_par_date(t, c) for k, c in cols.items()}
     n_dates = len(pertes["ia"])
-    n_eff = max(1.0, n_dates * mh.PAS_ECHANTILLON / h)
+    n_eff = _n_eff(n_dates, h)
     seuil = mh.seuil_t(n_eff, n_candidats=3)
     out = {"qlike": {k: float(v.mean()) for k, v in pertes.items()},
            "ic": {k: float(mh._ic_par_date(t.assign(rel=t["brut"]).dropna(subset=[c]), c).mean())
@@ -218,13 +224,13 @@ def comparer_hybride(t: pd.DataFrame, h: int = H) -> dict:
     moins bon que HAR en QLIKE et (b) son IC bat la volatilité 3 mois avec une force ≥ 100 %.
     4ᵉ essai de la famille « références » : seuil corrigé pour 4."""
     p_hyb, p_har = _pertes_par_date(t, "lvl_hybride"), _pertes_par_date(t, "lvl_har")
-    n_eff = max(1.0, len(p_hyb) * mh.PAS_ECHANTILLON / h)
+    n_eff = _n_eff(len(p_hyb), h)
     seuil = mh.seuil_t(n_eff, n_candidats=4)
     dm = diebold_mariano(p_hyb, p_har, decalage=max(1, h // mh.PAS_ECHANTILLON))
     tt = t.assign(rel=t["brut"])
     ic_h, ic_r = mh._ic_par_date(tt.dropna(subset=["lvl_hybride"]), "lvl_hybride"), mh._ic_par_date(tt, "lvl_vol_3m")
     g = (ic_h - ic_r).dropna()
-    t_ic = float(g.mean() / g.std() * np.sqrt(n_eff)) if g.std() > 0 else 0.0
+    t_ic = _t_ic(g, h)
     force_har = dm["t"] / seuil              # > 100 % : HAR nettement meilleur que l'hybride
     force_ic = t_ic / seuil
     publie = bool(force_har < 1.0 and force_ic >= 1.0)
@@ -243,9 +249,9 @@ def ia_contre_har(t: pd.DataFrame, h: int = H) -> dict:
     tt = t.assign(rel=t["brut"]).dropna(subset=["lvl_hybride", "lvl_har"])
     ic_h, ic_r = mh._ic_par_date(tt, "lvl_hybride"), mh._ic_par_date(tt, "lvl_har")
     g = (ic_h - ic_r).dropna()
-    n_eff = max(1.0, len(g) * mh.PAS_ECHANTILLON / h)
+    n_eff = _n_eff(len(g), h)
     seuil = mh.seuil_t(n_eff, n_candidats=5)
-    t_ic = float(g.mean() / g.std() * np.sqrt(n_eff)) if g.std() > 0 else 0.0
+    t_ic = _t_ic(g, h)
     force = t_ic / seuil
     return {"ic_hybride": float(ic_h.mean()), "ic_har": float(ic_r.mean()), "gain": float(g.mean()),
             "part_dates_gagnantes": float((g > 0).mean()), "t": t_ic, "seuil": seuil, "force": force,
@@ -342,9 +348,7 @@ def sensibilite(data: pd.DataFrame, ret: pd.DataFrame) -> dict:
             continue
         ic_ia, ic_ref = mh._ic_par_date(t, "pred"), mh._ic_par_date(t, "lvl_vol_3m")
         g = (ic_ia - ic_ref).dropna()
-        n_eff = max(1.0, len(g) * mh.PAS_ECHANTILLON / H)
-        out[config] = {"ic_ia": float(ic_ia.mean()), "ic_ref": float(ic_ref.mean()), "gain": float(g.mean()),
-                       "t": float(g.mean() / g.std() * np.sqrt(n_eff)) if g.std() > 0 else 0.0}
+        out[config] = {"ic_ia": float(ic_ia.mean()), "ic_ref": float(ic_ref.mean()), "gain": float(g.mean()), "t": _t_ic(g, H)}
     return out
 
 
@@ -360,9 +364,7 @@ def autre_marche(data_train: pd.DataFrame, data_autre: pd.DataFrame, config: str
     t["rel"] = t["brut"]
     ic_ia, ic_ref = mh._ic_par_date(t, "pred"), mh._ic_par_date(t, "lvl_vol_3m")
     g = (ic_ia - ic_ref).dropna()
-    n_eff = max(1.0, len(g) * mh.PAS_ECHANTILLON / H)
-    return {"ic_ia": float(ic_ia.mean()), "ic_ref": float(ic_ref.mean()), "gain": float(g.mean()),
-            "t": float(g.mean() / g.std() * np.sqrt(n_eff)) if g.std() > 0 else 0.0,
+    return {"ic_ia": float(ic_ia.mean()), "ic_ref": float(ic_ref.mean()), "gain": float(g.mean()), "t": _t_ic(g, H),
             "n_titres": int(t["symbol"].nunique()), "n_dates": int(len(g)), "config": config,
             "debut_test": str(pd.Timestamp(debut_test).date())}
 
@@ -456,7 +458,7 @@ def comparer_niveau(tb: pd.DataFrame, ta: pd.DataFrame | None = None, tp: pd.Dat
 
     def dm_contre_har(t, col):
         a, b = _pertes_par_date(t, col), _pertes_par_date(t, "lvl_har")
-        n_eff = max(1.0, len(a) * mh.PAS_ECHANTILLON / h)
+        n_eff = _n_eff(len(a), h)
         seuil = mh.seuil_t(n_eff, n_candidats=N_CANDIDATS_NIVEAU)
         dm = diebold_mariano(a, b, decalage=lag)
         return {"qlike": float(a.mean()), "qlike_har": float(b.mean()), "ecart": dm["ecart"], "t": dm["t"],
@@ -526,7 +528,7 @@ def walk_forward_echelle(data: pd.DataFrame, h: int = H) -> pd.DataFrame:
 def comparer_echelle(t: pd.DataFrame, h: int = H) -> dict:
     """Règles 1 à 4 du § 4.11."""
     a, b = _pertes_par_date(t, "lvl_echelle"), _pertes_par_date(t, "lvl_har")
-    n_eff = max(1.0, len(a) * mh.PAS_ECHANTILLON / h)
+    n_eff = _n_eff(len(a), h)
     seuil = mh.seuil_t(n_eff, n_candidats=N_CANDIDATS_ECHELLE)
     dm = diebold_mariano(a, b, decalage=max(1, h // mh.PAS_ECHANTILLON))
     force = -dm["t"] / seuil
@@ -1356,13 +1358,13 @@ def comparer_informee(t_base: pd.DataFrame, t_plus: pd.DataFrame, t_plc: pd.Data
         ip = mh._ic_par_date(tp.assign(rel=tp["brut"]), "pred")
         return (ip - ib.reindex(ip.index)).dropna()
     g = ecart(t_base, t_plus)
-    n_eff = max(1.0, len(g) * mh.PAS_ECHANTILLON / h)
+    n_eff = _n_eff(len(g), h)
     seuil = mh.seuil_t(n_eff, n_candidats=n_candidats)
-    t_g = float(g.mean() / g.std() * np.sqrt(n_eff)) if g.std() > 0 else 0.0
+    t_g = _t_ic(g, h)
     fen = dict(zip(t_plus["date"], t_plus["fenetre"]))
     par_fenetre = {int(k): float(v.mean()) for k, v in g.groupby(g.index.map(fen))}
     gp = ecart(t_base, t_plc)
-    t_p = float(gp.mean() / gp.std() * np.sqrt(n_eff)) if gp.std() > 0 else 0.0
+    t_p = _t_ic(gp, h)
     regles = {"1_preuve": t_g >= seuil,
               "2_taille": bool(g.mean() >= GAIN_MIN_INFORMEE and sum(v > 0 for v in par_fenetre.values()) >= 3),
               "3_placebo": abs(t_p) < 2}

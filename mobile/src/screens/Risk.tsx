@@ -215,8 +215,8 @@ function FiabiliteRisque() {
           <p class="verdict"><span class={`badge ${r.verdict === "probant" ? "good" : r.verdict === "non probant" || r.verdict === VERDICT_MOINS_BON ? "bad" : "neutral"}`}>{r.verdict}</span>{" "}
             {r.n_dates} prévisions hebdomadaires jugées 6 mois plus tard (jusqu'au {dateFr(r.derniere_date_jugee)}).</p>
           {r.verdict === "pas encore assez de recul" && r.conclusion_possible && <p class="hint">Ces chiffres ne concluent rien encore :
-            des prévisions à 6 mois faites chaque semaine se chevauchent, et il faut 8 périodes de 6 mois indépendantes. Première conclusion
-            possible vers <b>{moisAn(r.conclusion_possible)}</b>.</p>}
+            il faut environ 7 ans de prévisions hebdomadaires. Des prévisions à 6 mois faites chaque semaine se chevauchent, et le test doit
+            rester juste même quand le risque évolue par vagues. Première conclusion possible vers <b>{moisAn(r.conclusion_possible)}</b>.</p>}
           <div class="stats">
             <Stat label="IA" value={corr(r.ic_ia)} sub="IC réel" />
             <Stat label="Référence" value={corr(r.ic_reference)} sub="IC réel" />
@@ -228,7 +228,8 @@ function FiabiliteRisque() {
         <p class="hint" style={{ marginTop: 0 }}>{r?.premiere_prevision
           ? <>Prévisions enregistrées chaque semaine depuis le {dateFr(r.premiere_prevision)}. Premier bilan possible le <b>{dateFr(r.premier_bilan)}</b>
             {" "}(il faut attendre 6 mois pour connaître le risque réel)
-            {r.conclusion_possible && <>, première conclusion possible vers <b>{moisAn(r.conclusion_possible)}</b> (il faut 8 périodes de 6 mois indépendantes)</>}.
+            {r.conclusion_possible && <>, première conclusion possible vers <b>{moisAn(r.conclusion_possible)}</b> (il faut environ 7 ans de
+              prévisions hebdomadaires : elles se chevauchent, et le test doit rester juste même quand le risque évolue par vagues)</>}.
             {" "}En attendant, le test sur le passé ci-dessus fait foi.</>
           : "Le suivi commence à la prochaine synchronisation : la prévision de chaque titre sera enregistrée chaque semaine, puis comparée 6 mois plus tard au risque réellement observé."}</p>
       )}

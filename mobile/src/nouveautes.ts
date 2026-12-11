@@ -13,6 +13,8 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 47, date: "2026-12-11", titre: "Le suivi réel demandera plus de recul", lien: "#/risque",
+    texte: "Les tests tiennent désormais compte du risque qui évolue par vagues. Le suivi réel de la prévision de risque ne pourra conclure que vers 2034, et non plus 2031." },
   { n: 46, date: "2026-12-11", titre: "Gagner du pouvoir d'achat", lien: "#/portefeuille",
     texte: "Sous les probabilités d'être en gain, une ligne dit aussi la probabilité de faire mieux que l'inflation (2 % par an)." },
   { n: 45, date: "2026-12-11", titre: "Et un simple ETF ?", marche: "us", lien: "#/portefeuille",

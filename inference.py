@@ -30,6 +30,30 @@ def variance_long_terme_ewc(d: np.ndarray, nu: int) -> float:
     return float(np.mean(lam ** 2))
 
 
+def t_moyenne(x, h_dates: float) -> dict:
+    """Moyenne d'une série datée dont les termes se chevauchent sur `h_dates` dates (METHODE § 4.82) : t tiré de la variance de long
+    terme EWC, à comparer à une loi de Student à ν degrés de liberté. « n_effectif » = ν + 1, pour que les seuils existants
+    (`modele_horizon.seuil_t`, ddl = n_effectif − 1) s'appliquent à ν degrés. Série trop courte ou constante : t = 0."""
+    x = np.asarray(x, float)
+    x = x[np.isfinite(x)]
+    T = len(x)
+    m = float(x.mean()) if T else 0.0
+    if T < 3 or float(np.var(x)) == 0.0:
+        return {"t": 0.0, "ecart": m, "erreur_type": None, "nu": 1, "n_effectif": 2.0, "n_dates": T}
+    nu = nu_ewc(T, h_dates)
+    se = float(np.sqrt(max(variance_long_terme_ewc(x, nu), 1e-18) / T))
+    return {"t": float(m / se), "ecart": m, "erreur_type": se, "nu": nu, "n_effectif": float(nu + 1), "n_dates": T}
+
+
+def intervalle_moyenne(x, h_dates: float, niveau: float = 0.95) -> tuple[float, float, dict]:
+    """Intervalle de confiance de la moyenne (Student à ν degrés, erreur-type EWC ; § 4.82)."""
+    r = t_moyenne(x, h_dates)
+    if r["erreur_type"] is None:
+        return r["ecart"], r["ecart"], r
+    demi = float(stats.t.ppf(0.5 + niveau / 2, r["nu"])) * r["erreur_type"]
+    return r["ecart"] - demi, r["ecart"] + demi, r
+
+
 def rapport_dm(d, h_dates: float, alpha: float = ALPHA) -> dict:
     """Rapport complet d'un écart de perte moyen (d < 0 : la méthode A est meilleure que B si d = perte_A − perte_B)."""
     d = np.asarray(d, float)
