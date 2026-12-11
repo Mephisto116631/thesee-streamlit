@@ -184,3 +184,16 @@ def test_decision_k_lignes_le_plus_petit_qui_passe():
     assert d["choix"] is None and "aucun k" in d["texte"]
     per = (("2011-2026", "total"), ("2011-2018", "moitie_1"), ("2019-2026", "moitie_2"))
     assert e.decision_k_lignes({"E": base, 2: base, 3: pire}, "E", periodes=per)["choix"] == 2
+
+
+def test_comparer_backtests_et_ia():
+    import experiences as e
+    d = pd.to_datetime(["2020-01-01", "2020-02-01"])
+    ra = pd.DataFrame({"date": d, "portefeuille": "p", "variante": "hybride", "poids": [{"A": 0.5, "B": 0.5}, {"A": 1.0}]})
+    rb = ra.assign(poids=[{"A": 0.5, "B": 0.5}, {"A": 0.6, "B": 0.4}])
+    assert e.comparer_backtests(ra, ra, "p", "p")["dates_differentes"] == 0
+    c = e.comparer_backtests(ra, rb, "p", "p")
+    assert c["dates_differentes"] == 1 and c["premiere"] == "2020-02-01" and abs(c["ecart_max"] - 0.4) < 1e-12
+    pa = pd.DataFrame({"date": d, "symbol": "A", "rang_ia": [0.2, 0.8]})
+    assert e.comparer_ia(pa, pa)["dates_differentes"] == 0
+    assert e.comparer_ia(pa, pa.assign(rang_ia=[0.2, 0.7]))["premiere"] == "2020-02-01"
