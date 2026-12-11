@@ -3076,6 +3076,29 @@ aucune période n'avait encore été jugée.*
 
 ---
 
+### 4.83 Comptes d'Alpha Vantage : une donnée manquante n'est plus un zéro (écrit le 11/12/2026, AVANT le code ; revue de décembre § F10 ; règle de construction, aucun essai)
+- **Constat** : `data_pipeline._safe_get` rend **0** pour une ligne de bilan absente. Les ratios calculés depuis Alpha Vantage
+  (rentabilité des fonds propres, marge, dette / fonds propres, valeur d'entreprise / EBITDA) ne sont plus affichés que pour les
+  titres **sans comptes SEC** (fiche du titre, carte « Est-il cher, rentable, solide ? ») ; le Z-Score d'Alpha Vantage ne sert plus
+  qu'à une comparaison dans le journal du cron (§ 4.52). Mais un zéro silencieux y fausse le résultat **sans le signaler** :
+  - une trésorerie absente gonfle la valeur d'entreprise ;
+  - une dette à court terme absente sous-estime la dette ;
+  - une composante absente du Z-Score (EBIT, bénéfices non distribués…) le tire vers le bas ou vers le haut.
+  La publication remplaçait ensuite tout 0 par « non disponible », ce qui effaçait aussi les **vrais** zéros (une société sans dette).
+- **Règle** :
+  1. une ligne absente vaut **inconnue** (`None`), jamais 0 ;
+  2. un ratio dont une composante est inconnue est **non publié** ; la dette totale se lit dans `shortLongTermDebtTotal`, sinon comme
+     somme de la dette à long et à court terme si **les deux** sont connues ;
+  3. le Z-Score d'Alpha Vantage n'est calculé que si ses cinq composantes sont connues (même règle que le Z-Score SEC, § 4.52) ;
+  4. la publication ne remplace plus 0 par « non disponible » pour les comptes mis à jour **après** ce changement ; les lignes plus
+     anciennes, calculées avec l'ancienne règle, gardent ce remplacement jusqu'à leur rafraîchissement.
+- **Ce qui ne change pas** : la formule (Altman 1968), le nombre d'actions du dernier rapport annuel, le choix SEC d'abord. La formule
+  Z″ pour les entreprises non industrielles n'est pas reprise : le Z-Score ne décide de rien (§ 4.52) et le secteur financier n'en a
+  pas.
+- **Graines (revue § M1, point 4)** : constat corrigé, rien à changer. Les modèles fixent déjà leur graine (`random_state=42` pour
+  XGBoost, graine pour le CNN et chaque tirage), et le contrôle de reproduction du § 53 donne des résultats identiques dans un même
+  passage ; l'écart d'un passage à l'autre vient des données (§ 53), dont l'empreinte est enregistrée avec chaque essai (§ 4.76).
+
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
 
 Protocole : § 4.10, inchangé depuis son commit. 919 dates de test, du 20/02/2008, 4 fenêtres, n effectif 36,5, seuil de Student corrigé pour 7 essais : **2,86**.
