@@ -13,7 +13,7 @@ Règle d'or : un chiffre ne sert à décider dans l'appli que s'il est **prouvé
 | Notion | Définition |
 |---|---|
 | **IC** (Information Coefficient) | Corrélation de rang (Spearman), date par date, entre le classement prévu et le résultat réel. En %, de −100 à +100. |
-| **t** (statistique de Student) | IC moyen / écart-type × √(périodes indépendantes) : l'IC moyen se distingue-t-il du hasard ? |
+| **t** (statistique de Student) | IC moyen / erreur-type, l'erreur-type tenant compte du chevauchement des périodes (variance de long terme EWC, § 4.82) : l'IC moyen se distingue-t-il du hasard ? |
 | **Seuil** | Quantile de Student à 5 % bilatéral, **corrigé de Bonferroni** : divisé par le nombre d'essais déjà faits dans la même famille. Plus on essaie, plus le seuil monte. |
 | **Force de la preuve** | t / seuil, en %. 100 % = probant (affiché ainsi dans l'appli depuis la PR #23). |
 | **Probant** | IC > 3 %, au moins 8 périodes indépendantes (`MIN_PERIODES_SIGNAL`), et force de la preuve ≥ 100 %. |
@@ -3025,6 +3025,34 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   la précision de chaque bêta) ; ils ne seraient essayés que si C ou B échouent de peu.
 - **Mise en œuvre** : `portefeuille.estimations(…, beta_blume, cible_cov)`, `portefeuille.retrecir_beta`,
   `portefeuille.covariance_ledoit_wolf` ; bases `sp500_blume` et `sp500_lw_cc` de `backtest_risque.backtest` ; examen `examen_estimateurs`.
+
+### 4.82 Inférence harmonisée : variance de long terme EWC partout, y compris rétroactivement (écrit le 11/12/2026, AVANT le code ; revue de décembre § F7 ; décision du propriétaire ; aucun essai)
+- **Constat** : depuis le § 4.12, les essais nouveaux corrigent le chevauchement des prévisions par une variance de long terme EWC avec
+  ν = min(0,4·T^(2/3), T/(2h)) degrés de liberté, dont la taille a été vérifiée par simulation (5,9 % de rejets à tort pour 5 %
+  nominal). Mais une dizaine de calculs plus anciens utilisent encore l'une de deux approximations :
+  - **n effectif = nombre de dates / chevauchement**, avec l'écart-type naïf de la série : `modele_risque.evaluer_risque` (re-test
+    mensuel de l'IA de volatilité, qui décide de sa publication), `modele_risque.bilan_reel` (suivi réel), `modele_horizon.evaluer`
+    (modèles de rendement), `modele_regime`, le faisceau de signaux (`faisceau.stats_signal`) et plusieurs règles d'`examen_risque`
+    (hybride, IA contre HAR, sensibilité, autre marché, IA plus informée) ;
+  - **Diebold-Mariano avec Newey-West** (`examen_risque.diebold_mariano`), dont le § 4.12 a mesuré qu'il rejette à tort 13 % du temps
+    au lieu de 5 %, et dont le seuil prenait ses degrés de liberté dans le n effectif approximatif.
+- **Décision du propriétaire (11/12/2026)** : aucun ordre n'a encore été passé ; **la véracité prime sur la stabilité des verdicts
+  passés**. La règle de non-rétroactivité du § 4.12 est levée pour cette seule harmonisation.
+- **Règle** : toute moyenne d'une série datée dont les termes se chevauchent (écart d'IC, écart de perte, gain de log-loss, taux de
+  réussite) est jugée par `inference.t_moyenne(série, h_dates)` :
+  - erreur-type tirée de la variance de long terme EWC, ν = min(0,4·T^(2/3), T/(2h)), au moins 2 ;
+  - statistique t comparée à la loi de Student à ν degrés de liberté ;
+  - le « n effectif » publié devient **ν + 1**, si bien que les seuils existants (`modele_horizon.seuil_t`, Bonferroni ou Holm, règle
+    « au moins 8 périodes indépendantes ») s'appliquent à ν degrés de liberté sans autre changement ;
+  - intervalles de confiance (faisceau) : moyenne ± quantile de Student à ν degrés × erreur-type EWC.
+  - Diebold-Mariano garde son nom et ses sorties, mais son t vient de la même fonction.
+- **Effet attendu** : des t plus petits et des seuils plus hauts dans la plupart des cas (ν est plafonné à T/(2h), plus prudent que
+  N/h). Des verdicts « probant » peuvent tomber, y compris celui qui autorise la publication de la volatilité prévue par l'IA. Si c'est
+  le cas, l'appli revient d'elle-même à la volatilité historique (garde-fou existant, § 4.9) : c'est voulu.
+- **Ce qui est publié** : un passage complet du laboratoire (re-tests mensuels et examens) est lancé juste après le code ; chaque
+  verdict qui change est écrit au **§ 58**, avec l'ancien et le nouveau t. Les anciens résultats restent dans la table `experiences`,
+  datés.
+- **Mise en œuvre** : `inference.t_moyenne` ; appels remplacés dans les modules cités ; tests.
 
 ---
 
