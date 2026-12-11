@@ -88,3 +88,11 @@ export const INFLATION_SUPPOSEE = 0.02;
 /** Probabilité de finir au-dessus de la mise augmentée de l'inflation (même loi que `probaGain`). */
 export const probaGainReel = (rendement: number, volatilite: number, annees: number, inflation = INFLATION_SUPPOSEE) =>
   projection(1, rendement, volatilite, annees, inflation).probObjectif;
+
+/** Prime de risque prudente (UX § 54) : bas de la fourchette académique (3 à 7 %). */
+export const PRIME_PRUDENTE = 0.03;
+
+/** Rendement attendu, poids inchangés, si la prime de risque valait `autre` au lieu de `prime` (UX § 54). Exact : le rendement
+ *  est linéaire en la prime, et seule la part CAPM (1 − part historique) en dépend, à travers le bêta. */
+export const rendementAutrePrime = (rendement: number, beta: number, prime: number, poidsHistorique: number, autre = PRIME_PRUDENTE) =>
+  rendement - (1 - poidsHistorique) * beta * (prime - autre);

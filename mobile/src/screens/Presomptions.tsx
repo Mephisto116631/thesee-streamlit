@@ -3,16 +3,20 @@
 //  - par les signaux : le « faisceau », comme les avis d'analystes, avec le taux de réussite historique de chaque signal.
 import { api } from "../api";
 import { Card, Info, useData } from "../components";
-import { pct } from "../format";
-import { HORIZONS_GAIN, INFLATION_SUPPOSEE, probaGain, probaGainReel } from "../scenarios";
+import { num, pct } from "../format";
+import { HORIZONS_GAIN, INFLATION_SUPPOSEE, PRIME_PRUDENTE, probaGain, probaGainReel, rendementAutrePrime } from "../scenarios";
 import { infoMarche } from "../marche";
 
 const libelleDuree = (t: number) => (t < 1 ? "6 mois" : t === 1 ? "1 an" : `${t} ans`);
 
-/** Barres : probabilité d'être en gain selon la durée. `choisi` : horizon de l'objectif (mis en évidence). */
-export function ProbaGainBarres({ rendement, volatilite, choisi, compact = false }: {
+/** Barres : probabilité d'être en gain selon la durée. `choisi` : horizon de l'objectif (mis en évidence).
+ *  `prudente` : bêta, prime réglée et part historique, pour la ligne « si la prime n'était que de 3 % » (UX § 54). */
+export function ProbaGainBarres({ rendement, volatilite, choisi, compact = false, prudente }: {
   rendement: number; volatilite: number; choisi?: number; compact?: boolean;
+  prudente?: { beta: number; prime: number; poidsHistorique: number };
 }) {
+  const r3 = prudente && prudente.prime > PRIME_PRUDENTE + 1e-9 && Number.isFinite(prudente.beta)
+    ? rendementAutrePrime(rendement, prudente.beta, prudente.prime, prudente.poidsHistorique) : null;
   const p = HORIZONS_GAIN.map((t) => ({ t, p: probaGain(rendement, volatilite, t) }));
   if (compact) {
     return (
@@ -39,6 +43,12 @@ export function ProbaGainBarres({ rendement, volatilite, choisi, compact = false
         {" "}<b>{pct(probaGainReel(rendement, volatilite, t), 0, false)}</b></>)}
         <Info>Probabilité de finir au-dessus de la mise augmentée de {pct(INFLATION_SUPPOSEE, 0, false)} par an, c'est-à-dire d'avoir gagné
           du pouvoir d'achat. {pct(INFLATION_SUPPOSEE, 0, false)} est la cible d'inflation de la BCE et de la Fed, pas une prévision.</Info></p>
+      {r3 != null && prudente && <p class="hint">Si la prime de risque n'était que de {pct(PRIME_PRUDENTE, 0, false)} : {HORIZONS_GAIN.map((t, k) => <>
+        {k ? " · " : ""}{libelleDuree(t)} <b>{pct(probaGain(r3, volatilite, t), 0, false)}</b></>)}
+        <Info>La prime de risque (ce que les actions rapportent en plus d'un placement sans risque) est réglée à {pct(prudente.prime, 0, false)} ;
+          les études la placent entre 3 et 7 % par an, sans pouvoir trancher. Ici, mêmes poids et même risque, mais une prime de
+          {" "}{pct(PRIME_PRUDENTE, 0, false)} : la rentabilité attendue passe de {pct(rendement, 1, false)} à {pct(r3, 1, false)} par an
+          (bêta {num(prudente.beta, 2)}). Les probabilités à long terme y sont les plus sensibles.</Info></p>}
     </div>
   );
 }

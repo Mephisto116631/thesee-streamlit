@@ -13,6 +13,8 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 49, date: "2026-12-11", titre: "Et si les actions rapportaient moins ?", lien: "#/portefeuille",
+    texte: "Sous la probabilité d'être en gain, la même avec une prime de risque de 3 % au lieu de 5 % : le bas de la fourchette des études." },
   { n: 48, date: "2026-12-11", titre: "Des chiffres du passé flattés : l'appli le dit partout", lien: "#/parametres",
     texte: "Il manque aux essais environ 39 % des sociétés de 2008 (faillies, rachetées). Chaque rendement passé affiché le rappelle désormais." },
   { n: 47, date: "2026-12-11", titre: "Le suivi réel demandera plus de recul", lien: "#/risque",

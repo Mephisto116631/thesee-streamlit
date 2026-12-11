@@ -43,7 +43,8 @@ describe("scénarios bull / flat / bear (METHODE § 4.35)", () => {
   });
 });
 
-import { HORIZONS_GAIN, probaGain, probaGainReel } from "./scenarios";
+import { HORIZONS_GAIN, PRIME_PRUDENTE, probaGain, probaGainReel, rendementAutrePrime } from "./scenarios";
+import { rendementsAttendus } from "./optim";
 describe("probabilité d'être en gain selon la durée (METHODE § 4.37)", () => {
   it("monte avec la durée quand la tendance est positive", () => {
     const p = HORIZONS_GAIN.map((t) => probaGain(0.08, 0.18, t));
@@ -98,5 +99,24 @@ describe("probabilité d'être en gain après inflation (UX § 51)", () => {
   });
   it("vaut environ 50 % quand la rentabilité égale l'inflation, à volatilité presque nulle près", () => {
     expect(probaGainReel(0.02, 0.0001, 10)).toBeCloseTo(0.5, 1);
+  });
+});
+
+describe("prime de risque prudente (UX § 54)", () => {
+  it("rendementAutrePrime refait exactement le calcul avec une prime de 3 %, poids fixés", () => {
+    const u = { beta: [0.8, 1.3], mu_hist: [0.12, 0.05] } as any;
+    const h = { tauxSansRisque: 0.04, primeRisque: 0.05, poidsHistorique: 0.1 } as any;
+    const w = [0.6, 0.4];
+    const mu5 = rendementsAttendus(u, h), mu3 = rendementsAttendus(u, { ...h, primeRisque: PRIME_PRUDENTE });
+    const pf = (m: number[]) => m[0] * w[0] + m[1] * w[1];
+    const beta = 0.6 * 0.8 + 0.4 * 1.3;
+    expect(rendementAutrePrime(pf(mu5), beta, 0.05, 0.1)).toBeCloseTo(pf(mu3), 12);
+    // Mélange avec une poche sans risque : seule la part en actions dépend de la prime
+    const x = 0.7, rPoche = 0.02;
+    expect(rendementAutrePrime(x * pf(mu5) + (1 - x) * rPoche, x * beta, 0.05, 0.1)).toBeCloseTo(x * pf(mu3) + (1 - x) * rPoche, 12);
+  });
+  it("une prime plus faible baisse la probabilité de gain à 10 ans", () => {
+    const r3 = rendementAutrePrime(0.09, 1, 0.05, 0.1);
+    expect(probaGain(r3, 0.18, 10)).toBeLessThan(probaGain(0.09, 0.18, 10));
   });
 });

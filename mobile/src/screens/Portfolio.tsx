@@ -479,7 +479,8 @@ export function Portfolio() {
           {/* Juste sous la réponse : les probabilités (Monte Carlo), complément des scénarios */}
           <Card title={`Probabilités sur ${h.label} (Monte Carlo)`} repliable ouvert={false} rail="Probabilités" id="probabilites">
             <h3 class="h3" style={{ marginTop: 0 }}>Probabilité d'être en gain selon la durée</h3>
-            <ProbaGainBarres rendement={melange.rendement} volatilite={melange.volatilite} choisi={h.annees} />
+            <ProbaGainBarres rendement={melange.rendement} volatilite={melange.volatilite} choisi={h.annees}
+              prudente={bvPf ? { beta: melange.partActions * bvPf.beta, prime: params.primeRisque, poidsHistorique: params.poidsHistorique } : undefined} />
             {proj && (
               <>
                 <h3 class="h3">Dans {h.label}, tes {num(capitalBase, 0)} € deviendraient</h3>
