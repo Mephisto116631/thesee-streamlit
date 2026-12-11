@@ -2914,8 +2914,9 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
      se comparent que si leurs empreintes sont égales, sinon l'écart est attribué aux données (règle du § 53, désormais vérifiable).
   5. **Avant tout nouvel essai**, le protocole dit en une ligne **quelle décision changerait** selon le résultat. Si aucune, c'est une
      note du journal, sans code.
-- **Mise en œuvre** : `experiences.empreinte_donnees(raw)`, ajoutée par `_ecrire` à chaque essai d'un lot (le `raw` du lot est retenu
-  au chargement) ; décompte du budget au § 1.
+- **Mise en œuvre** : `experiences.empreinte_donnees(raw)`, calculée à chaque chargement de cours (`charger_cours`) ; `_ecrire` ajoute
+  à chaque essai les empreintes de tous les jeux de cours chargés pendant le passage (`diagnostics.donnees`, par exemple le S&P 500
+  et les midcaps) ; décompte du budget au § 1.
 
 ### 4.77 Contrôle des cours avant Markowitz, en production (écrit le 11/12/2026, AVANT le code ; revue de décembre § F10 ; règle de construction, aucun essai)
 - **Constat** : le laboratoire nettoie ses données pour HAR-X (§ 4.17), mais le portefeuille conseillé passe directement des cours Yahoo à
