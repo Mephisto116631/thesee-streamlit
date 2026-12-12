@@ -30,6 +30,7 @@ Elle reste dans l'historique git : `git checkout b4ce74f -- app.py pages theme.p
 | `docs/ETAT_ACTUEL.md` | **État actuel** : ce qui est publié et sur quelle preuve, règles du laboratoire, essais en attente, limites, index du journal |
 | `docs/REVUE_2026-11.md` | **Revue de code de novembre 2026** : points relevés, corrections, ce qui reste à décider |
 | `docs/REVUE_2026-12.md` | **Revue de décembre 2026** : méthode, code et spécificités de la finance (constats, suites proposées et suite donnée) |
+| `docs/ENTRETIEN.md` | **Entretien** : ce qui peut casser sans qu'on touche à rien (actions GitHub, Yahoo, Alpha Vantage…), comment le voir, et quoi demander pour réparer |
 | `requirements-lock.txt` | Versions figées de toutes les dépendances Python (contrainte des workflows) |
 | `modele_risque.py` | **IA de volatilité à 6 mois** (seul modèle probant), bilan en conditions réelles |
 | `har.py` | Modèle HAR (et HAR-X), préparation et nettoyage des données : code de production, réimporté par le laboratoire |
