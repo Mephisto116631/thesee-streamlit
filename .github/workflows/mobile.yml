@@ -30,13 +30,13 @@ jobs:
     steps:
       # Sur main : toujours le dernier commit, et non celui qui a déclenché le run. Deux fusions
       # rapprochées peuvent démarrer dans le désordre (PR 39 et 40 : l'ancienne avait écrasé la nouvelle).
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.ref == 'refs/heads/main' && 'refs/heads/main' || github.sha }}
       # Commit construit : repris tel quel par les jobs apk et pages
       - id: source
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444  # v5.0.0
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
       - run: npm ci
       - name: Vérification de la configuration
@@ -50,7 +50,7 @@ jobs:
           fi
       - run: npm test
       - run: npm run build
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+      - uses: actions/upload-artifact@v4
         with: { name: web-dist, path: mobile/dist }
 
   apk:
@@ -60,11 +60,11 @@ jobs:
       contents: write   # publication de la Release
     defaults: { run: { working-directory: mobile } }
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/checkout@v5
         with: { ref: "${{ needs.web.outputs.sha }}" }
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444  # v5.0.0
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961  # v5.7.0
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       # Le SDK Android est préinstallé sur ubuntu-latest ($ANDROID_HOME)
       - name: SDK Android
@@ -72,7 +72,7 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - run: npm ci
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0  # v5.0.0
+      - uses: actions/download-artifact@v5
         with: { name: web-dist, path: mobile/dist }
 
       - name: Projet Android (Capacitor) + icônes
@@ -122,7 +122,7 @@ jobs:
           fi
           "$BT/apksigner" verify thesee.apk
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+      - uses: actions/upload-artifact@v4
         with: { name: thesee-apk, path: mobile/thesee.apk }
 
       # Garde-fou (aussi lors d'une relance d'un ancien run) : ne pas publier si l'appli a changé
@@ -164,12 +164,12 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/checkout@v5
         with: { ref: "${{ needs.web.outputs.sha }}" }
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0  # v5.0.0
+      - uses: actions/download-artifact@v5
         with: { name: web-dist, path: dist }
       # Un nom par essai : sinon une relance trouve deux artefacts « github-pages » et échoue
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa  # v3.0.1
+      - uses: actions/upload-pages-artifact@v3
         with: { name: "github-pages-${{ github.run_attempt }}", path: dist }
       # Même garde-fou que pour l'APK
       - name: Version encore à jour ?
@@ -184,5 +184,5 @@ jobs:
           fi
       - id: deploy
         if: steps.ajour.outputs.publier == 'oui'
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e  # v4.0.5
+        uses: actions/deploy-pages@v4
         with: { artifact_name: "github-pages-${{ github.run_attempt }}" }
