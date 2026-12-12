@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 
 import faisceau as fa
+import inference as inf
 
 
 def _donnees(lien: float, n_dates=120, n_titres=60, seed=0):
@@ -29,7 +30,7 @@ def test_signal_informatif_detecte_et_hasard_non():
     f, d = s["momentum"]["favorable"], s["momentum"]["defavorable"]
     assert f["taux"] > 0.6 and d["taux"] < 0.4 and f["different_du_hasard"]
     assert f["ic_bas"] < f["taux"] < f["ic_haut"]
-    assert f["n_eff"] == round(120 * 5 / 126, 1)
+    assert f["n_eff"] == inf.nu_ewc(120, 126 / 5) + 1          # ν + 1 (§ 4.82)
     t = s["tendance"]["favorable"]                                  # signal au hasard
     assert t["ic_bas"] < 0.5 < t["ic_haut"] and not t["different_du_hasard"]
     # Valeurs SEC toutes neutres (0,5) : aucun cas favorable ni défavorable, pas de statistique

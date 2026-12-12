@@ -60,3 +60,45 @@ def test_mcs_garde_la_meilleure_et_ecarte_une_nettement_pire():
     assert "a" in m["ensemble"] and "c" not in m["ensemble"] and max(m["p"]["a"], m["p"]["b"]) == 1.0
     s = inf.stepm({"c": p["c"] - p["a"], "b": p["b"] - p["a"]}, bloc=20, n_tirages=499)
     assert "c" in s["battues"]
+
+
+# ------------------------------------------------------------------------------
+# § 4.82 : t d'une moyenne de série qui se chevauche, partout le même
+# ------------------------------------------------------------------------------
+def test_t_moyenne_degres_de_liberte_et_n_effectif():
+    rng = np.random.default_rng(0)
+    x = rng.normal(0.1, 1.0, 919)
+    r = inf.t_moyenne(x, 25.2)
+    assert r["nu"] == inf.nu_ewc(919, 25.2) == 18 and r["n_effectif"] == 19.0
+    assert r["n_dates"] == 919 and r["erreur_type"] > 0
+
+
+def test_t_moyenne_serie_constante_ou_courte():
+    assert inf.t_moyenne(np.ones(50), 5)["t"] == 0.0
+    assert inf.t_moyenne([0.1, 0.2], 5)["t"] == 0.0
+
+
+def test_t_moyenne_taille_du_test_avec_persistance():
+    """§ 4.82 : moyennes mobiles sur 25 dates d'un processus persistant (AR(1), φ = 0,9), nulle vraie. Le t EWC garde une taille
+    proche de 5 % ; l'ancienne règle « n effectif = N / h » rejette à tort nettement plus souvent."""
+    from scipy import stats
+    rng = np.random.default_rng(1)
+    h, T, n, rejets, rejets_naifs = 25, 900, 150, 0, 0
+    for _ in range(n):
+        e = rng.normal(size=T + h + 300)
+        u = np.empty_like(e)
+        u[0] = e[0]
+        for k in range(1, len(e)):
+            u[k] = 0.9 * u[k - 1] + e[k]
+        x = np.convolve(u[300:], np.ones(h) / h, mode="valid")[:T]
+        r = inf.t_moyenne(x, h)
+        rejets += abs(r["t"]) > stats.t.ppf(0.975, r["nu"])
+        n_eff = T / h
+        rejets_naifs += abs(x.mean() / x.std() * np.sqrt(n_eff)) > stats.t.ppf(0.975, n_eff - 1)
+    assert rejets / n < 0.10 and rejets < rejets_naifs
+
+
+def test_intervalle_moyenne_contient_la_moyenne():
+    rng = np.random.default_rng(2)
+    bas, haut, r = inf.intervalle_moyenne(rng.normal(0.55, 0.1, 300), 25)
+    assert bas < r["ecart"] < haut

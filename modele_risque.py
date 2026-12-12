@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 import fondamentaux_sec as fsec
+import inference as inf
 import modele_horizon as mh
 
 CIBLES_RISQUE = {
@@ -76,8 +77,8 @@ def evaluer_risque(data: pd.DataFrame, h: int, feats: list[str] | None = None) -
     ic_m = mh._ic_par_date(t, "pred")
     ic_b = mh._ic_par_date(t, REFERENCE)
     gain = (ic_m - ic_b).dropna()
-    n_eff = max(1.0, len(gain) / max(1.0, h / mh.PAS_ECHANTILLON))
-    t_gain = float(gain.mean() / gain.std() * np.sqrt(n_eff)) if gain.std() > 0 else 0.0
+    r = inf.t_moyenne(gain.values, h / mh.PAS_ECHANTILLON)            # chevauchement : variance EWC (§ 4.82)
+    n_eff, t_gain = r["n_effectif"], r["t"]
     return {
         "controles": mh.sens_facteurs(t, feats),
         "horizon_jours": h, "ic_moyen": float(ic_m.mean()), "ic_base": float(ic_b.mean()),
@@ -182,17 +183,17 @@ def predire_volatilite(market_raw: pd.DataFrame, symboles: list[str], compositio
 def niveaux_har_du_jour(px: pd.DataFrame, data: pd.DataFrame, symboles) -> pd.Series:
     """Volatilité prévue par HAR (Corsi) à la dernière date, régression ajustée sur toutes les dates
     dont la volatilité future est déjà connue (`data` contient la cible réalisée `brut`)."""
-    import examen_risque as ex
-    entrees = ex.har_entrees(px.pct_change())
+    import har
+    entrees = har.har_entrees(px.pct_change())
     lignes = []
     for nom_e, t in entrees.items():
         st = t.reindex(pd.DatetimeIndex(data["date"].unique())).stack(future_stack=True).rename(nom_e)
         st.index.names = ["date", "symbol"]
         lignes.append(st)
     hist = data[["date", "symbol", "brut"]].merge(pd.concat(lignes, axis=1).reset_index(), on=["date", "symbol"]).dropna()
-    coef = ex.har_ajuster(hist)
+    coef = har.har_ajuster(hist)
     auj = pd.DataFrame({k: t.iloc[-1] for k, t in entrees.items()}).reindex(list(symboles))
-    return pd.Series(ex.har_prevoir(auj, coef), index=auj.index)
+    return pd.Series(har.har_prevoir(auj, coef), index=auj.index)
 
 
 # ------------------------------------------------------------------------------
@@ -200,9 +201,9 @@ def niveaux_har_du_jour(px: pd.DataFrame, data: pd.DataFrame, symboles) -> pd.Se
 # ------------------------------------------------------------------------------
 JOURS_SUIVI = 126            # 6 mois de bourse : délai avant de pouvoir juger une prévision
 # § 4.54 : verdict qui retire la prévision publiée, et nombre de semaines jugées pour atteindre MIN_PERIODES_SIGNAL
-# périodes indépendantes (prévisions hebdomadaires qui se chevauchent sur 126 séances : 202 semaines)
+# « périodes indépendantes ». Depuis le § 4.82, n effectif = ν + 1 avec ν ≤ T/(2h) : il faut T ≥ 2 × 7 × 126/5, soit 353 semaines
 VERDICT_MOINS_BON = "moins bon en conditions réelles"
-SEMAINES_CONCLUSION = int(np.ceil(mh.MIN_PERIODES_SIGNAL * JOURS_SUIVI / 5))
+SEMAINES_CONCLUSION = int(np.ceil(2 * (mh.MIN_PERIODES_SIGNAL - 1) * JOURS_SUIVI / 5))
 NOM_LABO = "risque_volatilite"
 
 
@@ -233,8 +234,9 @@ def bilan_reel(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None, h: int = JO
         out["premiere_prevision"] = str(pd.Timestamp(premiere).date())
         # Premier bilan possible : h séances (~6 mois) après la première prévision
         out["premier_bilan"] = str((pd.Timestamp(premiere) + pd.tseries.offsets.BDay(h)).date())
-        # Première conclusion possible (§ 4.54) : la 202e semaine jugée, h séances après son enregistrement
-        sem = int(np.ceil(mh.MIN_PERIODES_SIGNAL * h / 5))
+        # Première conclusion possible (§§ 4.54, 4.82) : il faut ν ≥ MIN_PERIODES_SIGNAL − 1 degrés de liberté EWC, soit
+        # T/(2h) ≥ 7 : la 353e semaine jugée (h = 126 séances), h séances après son enregistrement
+        sem = SEMAINES_CONCLUSION if h == JOURS_SUIVI else int(np.ceil(2 * (mh.MIN_PERIODES_SIGNAL - 1) * h / 5))
         out["conclusion_possible"] = str((pd.Timestamp(premiere) + pd.Timedelta(weeks=sem - 1)
                                           + pd.tseries.offsets.BDay(h)).date())
     if suivi is None or suivi.empty:
@@ -257,8 +259,8 @@ def bilan_reel(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None, h: int = JO
     if gain.empty:
         return out
     # Prévisions hebdomadaires, horizon de 6 mois : elles se chevauchent -> périodes indépendantes
-    n_eff = max(1.0, len(gain) * 5 / h)
-    t_gain = float(gain.mean() / gain.std() * np.sqrt(n_eff)) if len(gain) > 1 and gain.std() > 0 else 0.0
+    r = inf.t_moyenne(gain.values, h / 5)                              # suivi hebdomadaire ; variance EWC (§ 4.82)
+    n_eff, t_gain = r["n_effectif"], r["t"]
     seuil = mh.seuil_t(n_eff, n_candidats=1)
     if n_eff < mh.MIN_PERIODES_SIGNAL:
         verdict = "pas encore assez de recul"
@@ -295,26 +297,26 @@ def niveaux_harx_1m_du_jour(market_raw: pd.DataFrame, symboles: list[str], vix: 
                             composition: pd.DataFrame | None = None) -> tuple[pd.Series, pd.Series, dict]:
     """Volatilité annuelle prévue pour les 22 prochaines séances, à la dernière date. HAR-X ajusté (moindres carrés) sur
     toutes les dates dont la volatilité future est connue, données nettoyées comme au laboratoire (§ 4.17)."""
-    import examen_risque as ex
-    d = ex.preparer(market_raw, symboles, composition, None, h=ex.H_MOIS)[0]
-    d, _ = ex.nettoyer(d, market_raw)
-    beta = ex.beta_depuis_cours(market_raw, symboles)
-    d = ex.ajouter_x_vix(d, beta, vix)
-    cols = ex.COLS_HAR + ["x_vix"]
+    import har
+    d = har.preparer(market_raw, symboles, composition, None, h=har.H_MOIS)[0]
+    d, _ = har.nettoyer(d, market_raw)
+    beta = har.beta_depuis_cours(market_raw, symboles)
+    d = har.ajouter_x_vix(d, beta, vix)
+    cols = har.COLS_HAR + ["x_vix"]
     d = d[np.isfinite(d[cols + ["brut"]]).all(axis=1) & (d["brut"] > 0)]
-    coef = ex._mco(d, cols)
-    coef_har = ex._mco(d, ex.COLS_HAR)              # HAR seul, mêmes lignes : référence du suivi réel (§ 4.18)
+    coef = har._mco(d, cols)
+    coef_har = har._mco(d, har.COLS_HAR)              # HAR seul, mêmes lignes : référence du suivi réel (§ 4.18)
     m = market_raw[market_raw["symbol"].isin(set(symboles) | {mh.INDICE})]
     px = m.pivot_table(index="date", columns="symbol", values="close").sort_index().ffill(limit=5)
-    entrees = ex.har_entrees(px.pct_change())
+    entrees = har.har_entrees(px.pct_change())
     v = vix.dropna()
     v = v[v.index <= px.index[-1]]                      # VIX du jour de la dernière clôture, jamais d'un jour plus tard
     auj = pd.DataFrame({k: t.iloc[-1] for k, t in entrees.items()}).reindex(list(symboles))
     auj["x_vix"] = beta.iloc[-1].reindex(list(symboles)) ** 2 * (float(v.iloc[-1]) / 100) ** 2 / 252
     auj = auj.dropna()
     info = {"vix": float(v.iloc[-1]), "date": pd.Timestamp(px.index[-1]).date().isoformat(), "coef_vix": float(coef[-1])}
-    return (pd.Series(ex._prevoir(auj, cols, coef), index=auj.index),
-            pd.Series(ex._prevoir(auj, ex.COLS_HAR, coef_har), index=auj.index), info)
+    return (pd.Series(har._prevoir(auj, cols, coef), index=auj.index),
+            pd.Series(har._prevoir(auj, har.COLS_HAR, coef_har), index=auj.index), info)
 
 
 # Suivi en conditions réelles du risque du mois (docs/METHODE.md § 4.18, écrit avant le code)
@@ -325,8 +327,7 @@ MIN_DATES_REEL_MOIS = 26
 def bilan_reel_mois(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None) -> dict:
     """Prévisions ENREGISTRÉES (date, symbol, vol_harx, vol_har) jugées sur la volatilité réalisée des 22 séances suivantes.
     d_t = QLIKE(HAR-X) − QLIKE(HAR) par date ; règles du § 4.18."""
-    import examen_risque as ex
-    import inference as inf
+    import har
     from scipy import stats
     out = {"verdict": "en attente", "n_dates": 0, "min_dates": MIN_DATES_REEL_MOIS}
     if premiere is not None:
@@ -342,7 +343,7 @@ def bilan_reel_mois(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None) -> dic
     t = t[(t["brut"] > 0) & (t["vol_harx"] > 0) & (t["vol_har"] > 0)]
     if t.empty:
         return out
-    t = t.assign(q_x=ex.qlike(t["vol_harx"], t["brut"]), q_h=ex.qlike(t["vol_har"], t["brut"]))
+    t = t.assign(q_x=har.qlike(t["vol_harx"], t["brut"]), q_h=har.qlike(t["vol_har"], t["brut"]))
     d = t.groupby("date").apply(lambda g: (g["q_x"] - g["q_h"]).mean(), include_groups=False).sort_index()
     out.update({"n_dates": int(len(d)), "n_titres": int(t["symbol"].nunique()),
                 "qlike": {"harx": float(t["q_x"].mean()), "har": float(t["q_h"].mean())},
@@ -366,5 +367,5 @@ def bilan_reel_mois(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None) -> dic
     out["garde_fou"] = bool(tv >= 2)
     # § 4.54 : dès le premier verdict, avertissement si le mauvais cas est dépassé plus souvent que le seuil du laboratoire
     cov = out["couverture_mauvais_cas"]
-    out["avertissement_couverture"] = bool(cov is not None and cov > ex.SEUIL_COUVERTURE)
+    out["avertissement_couverture"] = bool(cov is not None and cov > har.SEUIL_COUVERTURE)
     return out

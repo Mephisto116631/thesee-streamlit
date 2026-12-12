@@ -208,7 +208,8 @@ export function Settings() {
             <p class="hint">Portefeuille Hold reconstruit chaque mois avec les règles de l'appli, mesuré le mois suivant.
               L'IA donne un portefeuille <b>plus calme</b> ({pct(bt.data.diagnostics.ia_vs_hist_3a?.part_mois_moins_risque, 0, false)} des mois
               moins risqués), mais le rendement baisse presque autant : la rentabilité obtenue pour 1 % de risque reste proche.
-              Choisis l'IA si tu préfères la stabilité.</p>
+              Choisis l'IA si tu préfères la stabilité. Il manque environ 39 % des membres de 2008 (faillis, rachetés) : ces rendements
+              sont flattés ; l'écart entre les lignes compte plus que leur niveau.</p>
           </>
         )}
       </Card>

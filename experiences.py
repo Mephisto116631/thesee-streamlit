@@ -135,6 +135,12 @@ EXPERIENCES_EXAMEN = {
     # Examen du 07/12/2026 (docs/METHODE.md § 4.53) : protocole et règles écrits avant le code et avant tout résultat
     "examen_plafond_secteur": "Plafond de 30 % par secteur : le portefeuille plafonné fait-il aussi bien que sans plafond ? "
                               "(R0 à R3, conseil et risque 15 %, depuis 2006 avec les anciens membres)",
+    "examen_capm_seul": "Rendement attendu sans la part historique (§ 4.79) : CAPM seul contre 90 % CAPM + 10 % historique, "
+                        "frais, révision 6 mois, erreur de suivi face à l'indice ; non-infériorité",
+    "examen_etf": "La méthode contre un ETF S&P 500 (§ 4.80) : portefeuille conseillé sur compte-titres (impôts, dividendes) contre "
+                  "un ETF dans un PEA et sur un compte-titres, depuis 2006 ; règle d'affichage asymétrique",
+    "examen_estimateurs": "Bêtas de Blume et Ledoit-Wolf vers la corrélation constante (§ 4.81) : chacun doit mieux estimer ce qu'il "
+                          "remplace (bêta futur, risque réalisé) sans coûter au portefeuille ; non-infériorité",
     "examen_fiscal": "Compte-titres : rentabilité après flat tax (31,4 %) des révisions tous les mois, 6 mois et 12 mois ; "
                      "la révision annuelle fait-elle 0,25 point par an de mieux dans les 4 cas ?",
     "examen_stop_loss": "Stop-loss (§ 4.58) : 6 règles (titre −20/−30 %, 1 et 1,5 σ, portefeuille −15/−20 %) contre le mélange "
@@ -216,6 +222,27 @@ def _vix(debut: str) -> pd.Series:
     return v.dropna()
 
 
+EMPREINTES_CHARGEES: dict[str, dict] = {}   # § 4.76, règle 4 : jeux de cours chargés pendant ce passage, dans l'ordre
+
+
+def empreinte_donnees(raw: pd.DataFrame) -> dict:
+    """§ 4.76, règle 4 : nombre de titres et de lignes, première et dernière date, empreinte SHA-256 (16 caractères) des cours
+    (symbole, date, clôture, clôture ajustée, arrondies à 4 décimales). Deux passages aux empreintes égales ont vu les mêmes cours."""
+    import hashlib
+    if raw is None or raw.empty:
+        return {"n_titres": 0, "n_lignes": 0, "empreinte": None}
+    cols = [c for c in ("symbol", "date", "close", "adj_close") if c in raw]
+    t = raw[cols].copy()
+    t["date"] = pd.to_datetime(t["date"]).dt.strftime("%Y-%m-%d")
+    for c in ("close", "adj_close"):
+        if c in t:
+            t[c] = pd.to_numeric(t[c], errors="coerce").round(4)
+    t = t.sort_values(["symbol", "date"]).reset_index(drop=True)
+    h = hashlib.sha256(pd.util.hash_pandas_object(t, index=False).values.tobytes()).hexdigest()[:16]
+    return {"n_titres": int(t["symbol"].nunique()), "n_lignes": int(len(t)), "premiere_date": t["date"].min(),
+            "derniere_date": t["date"].max(), "empreinte": h}
+
+
 def charger_cours(symboles: list[str], debut: str | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Cours (ajustés des divisions, comme toujours chez Yahoo) + historique des divisions d'actions."""
     frames, divisions = [], []
@@ -244,6 +271,8 @@ def charger_cours(symboles: list[str], debut: str | None = None) -> tuple[pd.Dat
     splits = pd.concat(divisions, ignore_index=True) if divisions else pd.DataFrame(columns=["symbol", "date", "ratio"])
     splits["date"] = pd.to_datetime(splits["date"]).dt.tz_localize(None)
     print(f"[LABO] {raw['symbol'].nunique()} titres, {len(splits)} divisions d'actions")
+    e = empreinte_donnees(raw)
+    EMPREINTES_CHARGEES[f"{e['n_titres']} titres depuis {debut or dp.HISTORIQUE_LONG_DEBUT}"] = e
     return raw, splits
 
 
@@ -292,6 +321,8 @@ def _ecrire(cli, ligne: dict):
     diag = ligne.get("diagnostics")
     diag = dict(diag) if isinstance(diag, dict) else ({"valeur": diag} if diag is not None else {})
     diag["versions"] = versions_bibliotheques()
+    if EMPREINTES_CHARGEES and "donnees" not in diag:          # § 4.76, règle 4 : les cours chargés pendant ce passage
+        diag["donnees"] = dict(EMPREINTES_CHARGEES)
     ligne = _clean({**ligne, "diagnostics": diag})
     return db.avec_relances(lambda: cli.table("experiences").insert(ligne).execute())   # un résultat calculé ne se perd pas
 
@@ -329,7 +360,9 @@ def _examen_references(ctx: Contexte, nom: str):
     cli, lot, t = ctx.cli, ctx.lot, ctx.t
     c = ex.comparer_references(t)
     b = c["meilleure_reference"]
-    v = "l'IA reste" if c["ia_reste"] else f"bascule sur {b.upper()}"
+    # Le verdict ne commande rien : le niveau publié vient de HAR par la règle de l'hybride (§ 4.9) ; GARCH et HAR ne se
+    # distinguent pas (MCS, METHODE § 58.3). Ancien libellé « bascule sur … » (UX § 55).
+    v = "l'IA reste" if c["ia_reste"] else f"l'IA ne bat pas {b.upper()} (meilleure référence en moyenne)"
     c["debut_test"] = str(pd.Timestamp(t["date"].min()).date())
     c["garch_ab"] = sorted(t["garch_ab"].unique().tolist())
     _inserer(cli, lot, nom, v, c, ic=c["ic"]["ia"], t=-c["dm"][b]["t"], seuil=c["seuil"], n_essais=3)
@@ -818,6 +851,211 @@ def _examen_fiscal(ctx: Contexte, nom: str):
     d = decision_fiscale(cas)
     c = {"decision": d, "cas": cas, "taux": TAUX_FLAT_TAX, "debut": str(pd.Timestamp(res["date"].min()).date())}
     _inserer(ctx.cli, ctx.lot, nom, d["texte"], c, ic=d["ecart_moyen"], n_essais=0)
+
+
+# ------------------------------------------------------------------------------
+# § 4.79 : rendement attendu sans la part historique (CAPM seul)
+# ------------------------------------------------------------------------------
+def suivi_indice(v: pd.Series, px: pd.DataFrame, indice: str) -> dict:
+    """Erreur de suivi annualisée (écart-type des écarts quotidiens de rentabilité) et corrélation quotidienne d'une valeur de
+    portefeuille `v` avec l'indice (cours ajustés `px`), sur les jours communs."""
+    if v is None or not len(v) or indice not in px:
+        return {"erreur_suivi": None, "correlation_indice": None}
+    r = pd.concat({"p": v.pct_change(), "m": px[indice].pct_change()}, axis=1, join="inner").dropna()
+    if len(r) < 20:
+        return {"erreur_suivi": None, "correlation_indice": None}
+    return {"erreur_suivi": float((r["p"] - r["m"]).std() * np.sqrt(252)), "correlation_indice": float(r["p"].corr(r["m"]))}
+
+
+def decision_capm_seul(cas: dict, tol: dict | None = None) -> dict:
+    """Règle du § 4.79, fixée avant le résultat : H0 (CAPM seul) adopté s'il n'est pas pire que H10 au-delà des tolérances du
+    § 4.52 (celles du § 4.53, identiques), pour chaque portefeuille. cas = {portefeuille: {"H10": {...}, "H0": {...}}}."""
+    regles = regles_non_inferiorite(cas, "H10", "H0", tol or TOLERANCES_PLAFOND)
+    adopte = bool(regles) and all(regles.values())
+    echecs = [k for k, v in regles.items() if not v]
+    return {"adopte": adopte, "choix": "H0" if adopte else "H10", "regles": regles,
+            "texte": ("CAPM seul adopté : la part historique ne rapporte rien de net" if adopte
+                      else "part historique gardée (" + ", ".join(echecs) + ")")}
+
+
+def _examen_capm_seul(ctx: Contexte, nom: str):
+    """METHODE § 4.79 : H0 (CAPM seul) contre H10 (en service), banc d'essai du § 4.53. Aucun essai compté."""
+    pfs = {"sharpe_max": None, "risque_15": 0.15}
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut=ctx.debut_backtest, base=["sp500", "sp500_capm_seul"],
+                      variantes=["hybride"], secteurs=ctx.secteurs, portefeuilles=pfs, garder_poids=True, rf=ctx.rf)
+    px = mh.cours_ajustes(ctx.raw)
+    indice = mh.INDICE
+    cas = {}
+    for nom_pf in pfs:
+        cas[nom_pf] = {}
+        for base, cle in (("sp500", "H10"), ("sp500_capm_seul", "H0")):
+            r = bt.backtest_reel(res, px, nom_pf, "hybride", base=base, revision_mois=6, garder_serie=True)
+            v = r.pop("_valeurs", None)
+            cas[nom_pf][cle] = {k: r.get(k) for k in ("rendement_net", "volatilite", "perte_max", "ordres_par_an", "annees",
+                                                      "debut", "fin")} | suivi_indice(v, px, indice)
+    g = res[(res["base"] == "sp500") & (res["portefeuille"] != "indice")]
+    disp = ({"capm": float(g["disp_capm"].mean()), "historique": float(g["disp_hist"].mean())}
+            if {"disp_capm", "disp_hist"} <= set(g.columns) and len(g) else {})
+    d = decision_capm_seul(cas)
+    c = {"decision": d, "cas": cas, "tolerances": TOLERANCES_PLAFOND, "dispersion_rendement_attendu": disp,
+         "debut": str(pd.Timestamp(res["date"].min()).date()) if len(res) else None}
+    for nom_pf, v in cas.items():
+        print(f"[LABO] {nom} {nom_pf} : H10 {v['H10']} ; H0 {v['H0']}")
+    print(f"[LABO] {nom} : {d['texte']} ; dispersion {disp}")
+    _inserer(ctx.cli, ctx.lot, nom, d["texte"], c, ic=disp.get("historique"), n_essais=0)
+
+
+# ------------------------------------------------------------------------------
+# § 4.80 : la méthode contre un ETF S&P 500
+# ------------------------------------------------------------------------------
+ECART_ETF_MIN = 0.006          # seuil d'effet minimal du § 4.76 (3 fois le bruit du § 53)
+
+
+def decision_etf(cas: dict, seuil: float = ECART_ETF_MIN) -> dict:
+    """Règle d'affichage du § 4.80, fixée avant le résultat, sur `sharpe_max` : si A (conseil, compte-titres) ne dépasse pas B
+    (ETF dans un PEA) de plus de `seuil` par an après impôts, « l'ETF a fait au moins aussi bien » ; sinon « avantage non prouvé »
+    (le biais du survivant flatte A)."""
+    c = cas.get("sharpe_max") or {}
+    a, b = (c.get("A") or {}).get("rendement_apres_impot"), (c.get("B") or {}).get("rendement_apres_impot")
+    if a is None or b is None:
+        return {"verdict": "non calculé", "etf_au_moins_aussi_bien": None, "ecart": None, "texte": "non calculé"}
+    ecart = a - b
+    etf = bool(ecart <= seuil)
+    return {"verdict": "etf_au_moins_aussi_bien" if etf else "avantage_non_prouve", "etf_au_moins_aussi_bien": etf,
+            "ecart": float(ecart), "seuil": seuil,
+            "texte": (f"l'ETF dans un PEA a fait au moins aussi bien (écart {ecart:+.1%}/an)" if etf
+                      else f"avantage du portefeuille conseillé non prouvé (écart {ecart:+.1%}/an, biais du survivant)")}
+
+
+def _examen_etf(ctx: Contexte, nom: str):
+    """METHODE § 4.80 : A (conseil sur compte-titres) contre B (ETF dans un PEA) et C (ETF sur compte-titres). Aucun essai compté."""
+    pfs = {"sharpe_max": None, "risque_15": 0.15}
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut="2006-01-01", base="sp500", variantes=["hist_3a"],
+                      secteurs=ctx.secteurs, portefeuilles=pfs, garder_poids=True, rf=ctx.rf)
+    px = mh.cours_ajustes(ctx.raw)
+    px_prix = ctx.raw.pivot_table(index="date", columns="symbol", values="close").sort_index().reindex(px.index)
+    cas = {}
+    for nom_pf in pfs:
+        a = bt.backtest_reel(res, px, nom_pf, "hist_3a", revision_mois=6, impot=TAUX_FLAT_TAX,
+                             impot_dividendes=bt.IMPOT_DIVIDENDES_CTO, px_prix=px_prix)
+        a.pop("courbe", None)
+        debut, fin = a.get("debut"), a.get("fin")
+        if not debut or not fin:
+            continue
+        b = bt.etf_reel(px, px_prix, mh.INDICE, debut, fin, impot_final=bt.PRELEVEMENTS_SOCIAUX)
+        c = bt.etf_reel(px, px_prix, mh.INDICE, debut, fin, impot_final=TAUX_FLAT_TAX)
+        garde = ("rendement_net", "rendement_apres_impot", "volatilite", "perte_max", "ordres_par_an", "annees", "debut", "fin",
+                 "impot_en_route_par_an", "impot_dividendes_par_an", "impot_final")
+        cas[nom_pf] = {k: {x: v.get(x) for x in garde if x in v} for k, v in (("A", a), ("B", b), ("C", c))}
+    d = decision_etf(cas)
+    out = {"decision": d, "cas": cas, "hypotheses": {
+        "flat_tax": TAUX_FLAT_TAX, "impot_dividendes_compte_titres": bt.IMPOT_DIVIDENDES_CTO,
+        "prelevements_sociaux_pea": bt.PRELEVEMENTS_SOCIAUX, "frais_etf": bt.FRAIS_ETF,
+        "retenue_dividendes_etf": bt.RETENUE_DIVIDENDES_ETF, "capital": bt.CAPITAL, "revision_mois": 6, "source": "hist_3a"},
+        "survivants": "il manque au laboratoire une partie des membres passés (faillis, rachetés) : biais en faveur de A (§ 19.1)",
+        "debut": str(pd.Timestamp(res["date"].min()).date()) if len(res) else None}
+    for nom_pf, v in cas.items():
+        print(f"[LABO] {nom} {nom_pf} : {v}")
+    _inserer(ctx.cli, ctx.lot, nom, d["texte"], out, ic=d.get("ecart"), n_essais=0)
+
+
+# ------------------------------------------------------------------------------
+# § 4.81 : bêtas de Blume et covariance à corrélation constante
+# ------------------------------------------------------------------------------
+GAIN_BETA_MIN = 0.05           # B : erreur quadratique du bêta réduite d'au moins 5 %
+GAIN_RISQUE_MIN = 0.005        # C : écart moyen entre risque prévu et réalisé réduit d'au moins 0,5 point
+HORIZON_BETA = 126             # bêta réalisé sur les 126 séances qui suivent la révision
+
+
+def precision_betas(ret: pd.DataFrame, marche: pd.Series, dates, fenetre: int = pf.JOURS_ESTIMATION,
+                    h: int = HORIZON_BETA) -> dict:
+    """Bêta prévu (brut, ou de Blume) contre bêta réalisé sur les `h` séances suivantes, à chaque date de `dates`, pour chaque titre
+    coté au moins 95 % des jours dans les deux fenêtres. Erreurs quadratiques moyennes, et réduction due à Blume."""
+    e_brut, e_blume, n_dates = [], [], 0
+    for d in sorted(pd.DatetimeIndex(dates).unique()):
+        i = int(ret.index.searchsorted(d, side="right")) - 1
+        if i < fenetre or i + h >= len(ret):
+            continue
+        passe, futur = ret.iloc[i - fenetre + 1:i + 1], ret.iloc[i + 1:i + h + 1]
+        cols = [c for c in passe.columns if c != marche.name and passe[c].notna().mean() >= 0.95 and futur[c].notna().mean() >= 0.95]
+        if len(cols) < 10:
+            continue
+        rp, rf_ = passe[cols].fillna(0.0), futur[cols].fillna(0.0)
+        b = pf.betas(rp, pf.rendements_marche(rp, marche))
+        bf = pf.betas(rf_, pf.rendements_marche(rf_, marche))
+        e_brut.append((b - bf) ** 2)
+        e_blume.append((pf.retrecir_beta(b) - bf) ** 2)
+        n_dates += 1
+    if not e_brut:
+        return {"eqm_brut": None, "eqm_blume": None, "reduction": None, "n": 0, "n_dates": 0}
+    eb, el = float(np.mean(np.concatenate(e_brut))), float(np.mean(np.concatenate(e_blume)))
+    return {"eqm_brut": eb, "eqm_blume": el, "reduction": float(1 - el / eb) if eb > 0 else None,
+            "n": int(sum(len(x) for x in e_brut)), "n_dates": n_dates}
+
+
+def erreur_risque(res: pd.DataFrame, bases: dict, portefeuilles, variante: str = "hybride") -> dict:
+    """Écart absolu moyen entre volatilité prévue et réalisée du portefeuille, par portefeuille et par variante.
+    bases = {nom de base du backtest: clé de la variante}."""
+    out = {}
+    for nom_pf in portefeuilles:
+        out[nom_pf] = {}
+        for base, cle in bases.items():
+            g = res[(res["base"] == base) & (res["portefeuille"] == nom_pf) & (res["variante"] == variante)]
+            g = g.dropna(subset=["vol_prevue", "vol_reelle"])
+            out[nom_pf][cle] = float((g["vol_reelle"] - g["vol_prevue"]).abs().mean()) if len(g) else None
+    return out
+
+
+def decision_estimateurs(cas: dict, precision_beta: dict, ecarts_risque: dict, tol: dict | None = None) -> dict:
+    """Règle du § 4.81, fixée avant le résultat. Une variante est adoptée si elle estime mieux ce qu'elle remplace (B : erreur
+    quadratique du bêta −5 % ; C : écart risque prévu / réalisé −0,5 point pour chaque portefeuille) ET n'est pas pire que S au-delà
+    des tolérances du § 4.52. cas = {portefeuille: {"S": {...}, "B": {...}, "C": {...}}}."""
+    tol = tol or TOLERANCES_PLAFOND
+    red = precision_beta.get("reduction")
+    mieux_b = red is not None and red >= GAIN_BETA_MIN
+    mieux_c = bool(ecarts_risque) and all(
+        v.get("S") is not None and v.get("C") is not None and v["S"] - v["C"] >= GAIN_RISQUE_MIN for v in ecarts_risque.values())
+    rb, rc = regles_non_inferiorite(cas, "S", "B", tol), regles_non_inferiorite(cas, "S", "C", tol)
+    adopte_b = mieux_b and bool(rb) and all(rb.values())
+    adopte_c = mieux_c and bool(rc) and all(rc.values())
+    choix = [k for k, ok in (("B", adopte_b), ("C", adopte_c)) if ok] or ["S"]
+    def motif(mieux, regles, quoi):
+        if not mieux:
+            return f"{quoi} n'estime pas mieux"
+        return ", ".join(k for k, v in regles.items() if not v)
+    morceaux = [("bêtas de Blume adoptés" if adopte_b else f"bêtas bruts gardés ({motif(mieux_b, rb, 'Blume')})"),
+                ("corrélation constante adoptée" if adopte_c else f"cible identité gardée ({motif(mieux_c, rc, 'la corrélation constante')})")]
+    return {"adopte_blume": adopte_b, "adopte_correlation_constante": adopte_c, "choix": choix,
+            "estime_mieux": {"B": mieux_b, "C": mieux_c}, "regles": {"B": rb, "C": rc}, "texte": " ; ".join(morceaux)}
+
+
+def _examen_estimateurs(ctx: Contexte, nom: str):
+    """METHODE § 4.81 : S (en service) contre B (bêtas de Blume) et C (Ledoit-Wolf vers la corrélation constante), banc d'essai
+    du § 4.79. Aucun essai compté."""
+    pfs = {"sharpe_max": None, "risque_15": 0.15}
+    bases = {"sp500": "S", "sp500_blume": "B", "sp500_lw_cc": "C"}
+    res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut=ctx.debut_backtest, base=list(bases),
+                      variantes=["hybride"], secteurs=ctx.secteurs, portefeuilles=pfs, garder_poids=True, rf=ctx.rf)
+    px = mh.cours_ajustes(ctx.raw)
+    cas = {}
+    for nom_pf in pfs:
+        cas[nom_pf] = {}
+        for base, cle in bases.items():
+            r = bt.backtest_reel(res, px, nom_pf, "hybride", base=base, revision_mois=6)
+            cas[nom_pf][cle] = {k: r.get(k) for k in ("rendement_net", "volatilite", "perte_max", "ordres_par_an", "annees",
+                                                      "debut", "fin")}
+    ret = px.pct_change()
+    marche = ret[mh.INDICE] if mh.INDICE in ret else ret.mean(axis=1).rename(mh.INDICE)
+    prec = precision_betas(ret.drop(columns=[mh.INDICE], errors="ignore"), marche, res["date"].unique())
+    ecarts = erreur_risque(res, {"sp500": "S", "sp500_lw_cc": "C"}, pfs)
+    d = decision_estimateurs(cas, prec, ecarts)
+    c = {"decision": d, "cas": cas, "precision_beta": prec, "erreur_risque": ecarts, "tolerances": TOLERANCES_PLAFOND,
+         "seuils": {"gain_beta_min": GAIN_BETA_MIN, "gain_risque_min": GAIN_RISQUE_MIN, "horizon_beta": HORIZON_BETA},
+         "blume": list(pf.BLUME), "debut": str(pd.Timestamp(res["date"].min()).date()) if len(res) else None}
+    for nom_pf, v in cas.items():
+        print(f"[LABO] {nom} {nom_pf} : {v}")
+    print(f"[LABO] {nom} : bêta {prec} ; risque {ecarts} ; {d['texte']}")
+    _inserer(ctx.cli, ctx.lot, nom, d["texte"], c, ic=prec.get("reduction"), n_essais=0)
 
 
 def _rf_quotidien_us() -> tuple[pd.Series | None, str]:
@@ -1670,6 +1908,9 @@ EXAMENS = {   # nom -> (fonction, besoin du walk-forward commun `t`)
     "examen_change": (_examen_change, False),
     "examen_suivi": (_examen_suivi, False),
     "examen_fiscal": (_examen_fiscal, False),
+    "examen_capm_seul": (_examen_capm_seul, False),
+    "examen_etf": (_examen_etf, False),
+    "examen_estimateurs": (_examen_estimateurs, False),
     "examen_stop_loss": (_examen_stop_loss, False),
     "examen_seuils_horizon": (_examen_seuils_horizon, False),
     "examen_patterns_court_terme": (_examen_patterns_court_terme, False),

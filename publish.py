@@ -9,6 +9,7 @@
 # ==============================================================================
 import json
 import math
+import traceback
 
 import numpy as np
 import pandas as pd
@@ -22,6 +23,7 @@ import modele_risque
 import portefeuille
 from marches import EU, US
 import universe
+from journal import log
 
 
 # ------------------------------------------------------------------------------
@@ -32,9 +34,21 @@ import universe
 AVERTISSEMENTS: list[str] = []
 
 
-def avertir(msg: str) -> None:
-    """Note un échec non bloquant : affiché dans le journal du cron ET remonté dans sync_log."""
-    print(f"[PUBLISH][WARN] {msg}")
+# Erreurs qui signalent un bug du code plutôt qu'une panne de données ou de réseau (revue de décembre 2026, § D3) : l'étape
+# reste non bloquante, mais le message le dit et la trace complète est écrite dans le journal du cron.
+ERREURS_DE_PROGRAMME = (AttributeError, KeyError, IndexError, NameError, TypeError, UnboundLocalError, ImportError)
+
+
+def avertir(msg: str, e: BaseException | None = None) -> None:
+    """Note un échec non bloquant : affiché dans le journal du cron ET remonté dans sync_log.
+    `e` : l'exception attrapée ; si c'est un bug de programmation, le message le dit et la trace est imprimée."""
+    if e is not None:
+        if isinstance(e, ERREURS_DE_PROGRAMME):
+            log.warning("".join(traceback.format_exception(e)).rstrip("\n"))
+            msg = f"{msg} : erreur de programme {type(e).__name__} : {e}"
+        else:
+            msg = f"{msg} : {e}"
+    log.warning(f"[PUBLISH][WARN] {msg}")
     AVERTISSEMENTS.append(str(msg)[:300])
 
 
@@ -50,7 +64,7 @@ def date_recule(date_nouvelle, reco_id: int) -> str | None:
             return None
         publiee = pd.Timestamp(publiee).normalize()
     except Exception as e:
-        print(f"[PUBLISH] Date publiée illisible ({e}) : publication normale.")
+        log.warning(f"[PUBLISH] Date publiée illisible ({e}) : publication normale.")
         return None
     return str(publiee.date()) if pd.Timestamp(date_nouvelle).normalize() < publiee else None
 
@@ -204,7 +218,7 @@ def taux_eurusd() -> float | None:
         v = close.iloc[-1]
         return float(v.iloc[0] if hasattr(v, "iloc") else v)
     except Exception as e:
-        avertir(f"EUR/USD indisponible : {e}")
+        avertir("EUR/USD indisponible", e)
         return None
 
 
@@ -234,7 +248,7 @@ def change_ou_rien() -> pd.Series | None:
         _CHANGE_DU_PASSAGE["v"] = change_long()
         return _CHANGE_DU_PASSAGE["v"]
     except Exception as e:
-        print(f"[PUBLISH] Change EUR/USD illisible : {e}")
+        log.warning(f"[PUBLISH] Change EUR/USD illisible : {e}")
         return None
 
 
@@ -245,7 +259,7 @@ def ajouter_lien_us(reco: dict, raw_eu: pd.DataFrame) -> None:
         u = reco.get("univers_facteurs")
         us = dp.historique_long("market_data")
         if not u or us is None or us.empty:
-            print("[PUBLISH] Lien États-Unis / Europe : historique américain absent de ce passage")
+            log.info("[PUBLISH] Lien États-Unis / Europe : historique américain absent de ce passage")
             return
         eurusd = _CHANGE_DU_PASSAGE.get("v")
         if eurusd is None:
@@ -257,9 +271,9 @@ def ajouter_lien_us(reco: dict, raw_eu: pd.DataFrame) -> None:
         lien = portefeuille.correlation_marches(spy[US.indice], eu[EU.indice], portefeuille.dollar_en_euros(eurusd))
         if lien:
             u["lien_us"] = lien
-            print(f"[PUBLISH] Lien États-Unis / Europe : corrélation hebdomadaire {lien['correlation']:.2f} sur {lien['semaines']} semaines")
+            log.info(f"[PUBLISH] Lien États-Unis / Europe : corrélation hebdomadaire {lien['correlation']:.2f} sur {lien['semaines']} semaines")
     except Exception as e:
-        avertir(f"Lien États-Unis / Europe non calculé : {e}")
+        avertir("Lien États-Unis / Europe non calculé", e)
 
 
 def ligne_overview(macro_raw: pd.DataFrame, snapshot: pd.DataFrame, spreads: dict) -> dict:
@@ -292,6 +306,21 @@ def ligne_overview(macro_raw: pd.DataFrame, snapshot: pd.DataFrame, spreads: dic
 # ------------------------------------------------------------------------------
 # 3. Instantané par titre et point d'entrée
 # ------------------------------------------------------------------------------
+# § 4.83 : depuis ce jour, une ligne de bilan absente donne un ratio inconnu (None), jamais 0. Avant, un 0 pouvait être une
+# donnée manquante : ces lignes anciennes gardent le remplacement de 0 par « non disponible » jusqu'à leur rafraîchissement.
+DATE_COMPTES_SANS_ZERO = "2026-12-12"
+
+
+def zeros_anciens_inconnus(f: pd.DataFrame, maj: pd.Series | None) -> pd.DataFrame:
+    """Ratios d'Alpha Vantage : 0 -> NaN seulement pour les lignes calculées avant le § 4.83 (un vrai 0 reste un 0 ensuite)."""
+    cols = ["roe", "margin", "ev_ebitda", "debt_eq"]
+    ancien = (pd.Series(True, index=f.index) if maj is None
+              else ~(pd.to_datetime(maj, errors="coerce") >= pd.Timestamp(DATE_COMPTES_SANS_ZERO)))
+    f = f.copy()
+    f.loc[ancien, cols] = f.loc[ancien, cols].replace(0.0, np.nan)
+    return f
+
+
 def construire_snapshot(data: dict, univers_df: pd.DataFrame) -> pd.DataFrame:
     ind = indicateurs_derniere_seance(data["market_data_raw"])
     if ind.empty:
@@ -302,8 +331,7 @@ def construire_snapshot(data: dict, univers_df: pd.DataFrame) -> pd.DataFrame:
     fonda = data["fonda_data_clean"]
     if not fonda.empty:
         f = fonda[["symbol", "roe", "margin", "ev_ebitda", "debt_eq"]].copy()
-        # Alpha Vantage renvoie 0.0 quand la donnée manque : on ne l'affiche pas comme un vrai 0
-        f[["roe", "margin", "ev_ebitda", "debt_eq"]] = f[["roe", "margin", "ev_ebitda", "debt_eq"]].replace(0.0, np.nan)
+        f = zeros_anciens_inconnus(f, fonda.get("last_updated"))
         snap = snap.merge(f, on="symbol", how="left")
     # Z-Score : plus celui d'Alpha Vantage (12 titres) ; calculé chaque semaine depuis les comptes SEC et écrit à part
     # (publier_valorisation_sec, METHODE § 4.52). L'instantané du jour n'y touche pas.
@@ -361,7 +389,7 @@ def suivre_volatilite(vol_ia: pd.Series, raw: pd.DataFrame, date_marche, fiabili
                    "vol_3m": float(vol_3m[s]) if s in vol_3m and pd.notna(vol_3m[s]) else None}
                   for s, v in vol_ia.dropna().items()]
         db.upsert_rows(table, lignes, on_conflict="date,symbol")
-        print(f"[PUBLISH] Suivi réel : {len(lignes)} prévisions enregistrées au {date_marche.date()}")
+        log.info(f"[PUBLISH] Suivi réel : {len(lignes)} prévisions enregistrées au {date_marche.date()}")
     # Seules les prévisions de plus de ~6 mois peuvent être jugées : inutile de lire les autres
     premiere = cli.table(table).select("date").order("date").limit(1).execute().data
     limite = str((date_marche - pd.Timedelta(days=170)).date())
@@ -386,9 +414,9 @@ def bilan_puis_garde_fou(vol: pd.Series | None, raw: pd.DataFrame, date_marche, 
     try:
         bilan = suivre_volatilite(vol, raw, date_marche, fiab, suffixe=suffixe)
     except Exception as e:
-        avertir(f"Suivi réel de la volatilité non mis à jour{' (Europe)' if suffixe else ''} : {e}")
+        avertir(f"Suivi réel de la volatilité non mis à jour{' (Europe)' if suffixe else ''}", e)
         return fiab
-    print(f"{prefixe} Bilan réel : {bilan.get('verdict', 'en attente')} "
+    log.info(f"{prefixe} Bilan réel : {bilan.get('verdict', 'en attente')} "
           f"({bilan.get('n_dates', 0)} dates jugées, premier bilan {bilan.get('premier_bilan')}, "
           f"première conclusion possible {bilan.get('conclusion_possible')})")
     return modele_risque.garde_fou_reel(fiab, bilan)
@@ -405,7 +433,7 @@ def suivre_risque_mois(vol_harx: pd.Series, vol_har: pd.Series, raw: pd.DataFram
                   for s, x in vol_harx.dropna().items() if s in vol_har.index and pd.notna(vol_har[s])]
         if lignes:
             db.upsert_rows("suivi_risque_mois", lignes, on_conflict="date,symbol")
-            print(f"[PUBLISH] Suivi réel du mois : {len(lignes)} prévisions enregistrées au {date_marche.date()}")
+            log.info(f"[PUBLISH] Suivi réel du mois : {len(lignes)} prévisions enregistrées au {date_marche.date()}")
     premiere = cli.table("suivi_risque_mois").select("date").order("date").limit(1).execute().data
     limite = str((date_marche - pd.Timedelta(days=32)).date())          # 22 séances ≈ 31 jours
     suivi = pd.DataFrame(db._select_all(lambda: cli.table("suivi_risque_mois").select("date,symbol,vol_harx,vol_har")
@@ -474,7 +502,7 @@ def comparer_z_alpha_vantage(cli, z: pd.DataFrame, ecart_max: float = 1.0) -> di
     try:
         av = pd.DataFrame(cli.table("zscore_data").select("symbol,z_score").execute().data)
     except Exception as e:
-        print(f"[PUBLISH][SEC] Comparaison Z-Score : scores Alpha Vantage illisibles ({type(e).__name__})")
+        log.warning(f"[PUBLISH][SEC] Comparaison Z-Score : scores Alpha Vantage illisibles ({type(e).__name__})")
         return {}
     if av.empty or z.empty:
         return {}
@@ -482,10 +510,10 @@ def comparer_z_alpha_vantage(cli, z: pd.DataFrame, ecart_max: float = 1.0) -> di
     m["ecart"] = m["z_score_sec"] - m["z_score_av"]
     for r in m.itertuples():
         marque = "  <-- écart > 1" if abs(r.ecart) > ecart_max else ""
-        print(f"[PUBLISH][SEC] Z-Score {r.symbol} : SEC {r.z_score_sec:.2f}, Alpha Vantage {r.z_score_av:.2f}{marque}")
+        log.info(f"[PUBLISH][SEC] Z-Score {r.symbol} : SEC {r.z_score_sec:.2f}, Alpha Vantage {r.z_score_av:.2f}{marque}")
     sans = sorted(set(av["symbol"]) - set(z["symbol"]))
     if sans:
-        print(f"[PUBLISH][SEC] Sans score SEC (secteur financier ou composante manquante) : {', '.join(sans)}")
+        log.info(f"[PUBLISH][SEC] Sans score SEC (secteur financier ou composante manquante) : {', '.join(sans)}")
     return {"n": len(m), "ecarts_sup_1": int((m["ecart"].abs() > ecart_max).sum())}
 
 
@@ -511,10 +539,10 @@ def publier_valorisation_sec(snap: pd.DataFrame, force: bool = False) -> int:
     # Diagnostic : comptes lus mais aucun bénéfice exploitable -> on montre ce que la SEC a fourni
     sans = valo[valo["bpa_sec"].isna() & valo["roe_sec"].isna()]["symbol"].tolist()
     if sans:
-        print(f"[PUBLISH][SEC] Sans bénéfice exploitable : {', '.join(sans)}")
+        log.info(f"[PUBLISH][SEC] Sans bénéfice exploitable : {', '.join(sans)}")
         rn = faits[(faits["variable"].isin(["resultat_net", "bpa", "actions"])) & faits["symbol"].isin(sans[:15])]
         for s, g in rn.sort_values("filed").groupby("symbol"):
-            print(f"[PUBLISH][SEC]   {s} : " + " ; ".join(
+            log.info(f"[PUBLISH][SEC]   {s} : " + " ; ".join(
                 f"{r.variable} fin {pd.Timestamp(r.end).date()} publié {pd.Timestamp(r.filed).date()} = {r.val:.4g}"
                 for r in g.groupby("variable").tail(2).itertuples()))
     maj = pd.Timestamp.now(tz="UTC").isoformat()
@@ -529,12 +557,12 @@ def publier_valorisation_sec(snap: pd.DataFrame, force: bool = False) -> int:
     poids, couv = poids_secteurs_indice(snap.set_index("symbol")["close"], fsec.nombre_actions(faits, splits), snap)
     med["poids_indice"] = med["secteur"].map(poids) if poids else None
     if poids:
-        print(f"[PUBLISH][SEC] Poids des secteurs dans le S&P 500 (≈, {couv:.0%} des membres) : "
+        log.info(f"[PUBLISH][SEC] Poids des secteurs dans le S&P 500 (≈, {couv:.0%} des membres) : "
               + " ; ".join(f"{k} {v:.1%}" for k, v in sorted(poids.items(), key=lambda x: -x[1])))
     else:
-        print(f"[PUBLISH][SEC] Poids des secteurs non publiés : {couv:.0%} des membres avec une capitalisation (< 90 %)")
+        log.info(f"[PUBLISH][SEC] Poids des secteurs non publiés : {couv:.0%} des membres avec une capitalisation (< 90 %)")
     publier_medianes_secteurs(med)
-    print(f"[PUBLISH] Valorisation SEC : {valo['bpa_sec'].notna().sum()} PER, "
+    log.info(f"[PUBLISH] Valorisation SEC : {valo['bpa_sec'].notna().sum()} PER, "
           f"{valo['roe_sec'].notna().sum()} ROE, {lignes['z_score'].notna().sum()} Z-Scores sur {len(valo)} entreprises")
     return len(valo)
 
@@ -566,13 +594,13 @@ def enregistrer_revision(reco: dict, date_marche, table: str = "revisions_portef
     der = cli.table(table).select("date").order("date", desc=True).limit(1).execute().data
     if der and not revision_due(der[0]["date"], date_marche):
         if semestre(der[0]["date"]) != semestre(date_marche):
-            print(f"[PUBLISH] Pas de révision ce semestre ({table}) : la liste du {der[0]['date']}, de moins de 3 mois "
+            log.info(f"[PUBLISH] Pas de révision ce semestre ({table}) : la liste du {der[0]['date']}, de moins de 3 mois "
                   f"au changement de semestre, le couvre aussi (§ 4.51)")
         return False
     db.upsert_rows(table, [_clean({
         "date": pd.Timestamp(date_marche).date().isoformat(), "univers_facteurs": u,
         "titres": reco.get("titres"), "methode": reco.get("methode")})], on_conflict="date")
-    print(f"[PUBLISH] Révision du portefeuille enregistrée au {pd.Timestamp(date_marche).date()}")
+    log.info(f"[PUBLISH] Révision du portefeuille enregistrée au {pd.Timestamp(date_marche).date()}")
     return True
 
 
@@ -609,7 +637,7 @@ def completer_revision_vol(vol_publiee: pd.Series | None, date_marche, table: st
     if not n:
         return False
     cli.table(table).update(_clean({"univers_facteurs": u, "titres": complete["titres"]})).eq("date", rev["date"]).execute()
-    print(f"[PUBLISH] Révision du {rev['date']} complétée une fois : prévision de risque pour {n} titres sur {len(u['symbols'])}")
+    log.info(f"[PUBLISH] Révision du {rev['date']} complétée une fois : prévision de risque pour {n} titres sur {len(u['symbols'])}")
     return True
 
 
@@ -635,7 +663,7 @@ def publier(data: dict, univers_df: pd.DataFrame, spreads: dict) -> dict:
         db.progression(62, "Comptes officiels (SEC)")
         publier_valorisation_sec(snap)
     except Exception as e:
-        avertir(f"Valorisation SEC non mise à jour : {e}")
+        avertir("Valorisation SEC non mise à jour", e)
 
     # Historique long (depuis 2005, non stocké) : bien plus de périodes de test indépendantes
     raw_long = dp.historique_long()
@@ -661,7 +689,7 @@ def publier_tables_de_base(snap: pd.DataFrame, med: pd.DataFrame, overview: dict
         retirer = titres_a_retirer(existants, snap["symbol"].tolist() if not snap.empty else [])
         db.delete_in(t_snap, "symbol", retirer)
         if retirer:
-            print(f"[PUBLISH] {len(retirer)} titres retirés de {t_snap} (sortis de l'univers) : {', '.join(retirer[:20])}")
+            log.info(f"[PUBLISH] {len(retirer)} titres retirés de {t_snap} (sortis de l'univers) : {', '.join(retirer[:20])}")
     except ValueError as e:
         avertir(f"Aucun titre retiré de {t_snap} ({e}) : panne de téléchargement probable")
     db.upsert_rows(t_med, _records(med), on_conflict="secteur")
@@ -686,10 +714,10 @@ def publier_modeles_horizon(raw_horizon: pd.DataFrame, snap: pd.DataFrame, compo
     Retourne le nombre de scores (0 si les modèles sont encore à jour)."""
     try:
         if modeles_rendement_a_jour():
-            print("[PUBLISH] Modèles de rendement à jour (moins de 6 jours) : pas de réentraînement")
+            log.info("[PUBLISH] Modèles de rendement à jour (moins de 6 jours) : pas de réentraînement")
             return 0
     except Exception as e:
-        print(f"[PUBLISH] Date des modèles de rendement illisible ({e}) : réentraînement")
+        log.warning(f"[PUBLISH] Date des modèles de rendement illisible ({e}) : réentraînement")
     n_scores = 0
     for k, nom in enumerate(modele_horizon.HORIZONS):
         db.progression(65 + 10 * k, f"Modèle IA {LIBELLES_HORIZON.get(nom, nom)}")
@@ -701,10 +729,10 @@ def publier_modeles_horizon(raw_horizon: pd.DataFrame, snap: pd.DataFrame, compo
                 db.upsert_rows("scores_horizon", _records(scores), on_conflict="symbol,horizon")
                 n_scores += len(scores)
                 d = ligne["diagnostics"]
-                print(f"[PUBLISH] Modèle {nom} : IC {d.get('ic_moyen', 0):.3f} (t={d.get('t_stat', 0):.1f}, "
+                log.info(f"[PUBLISH] Modèle {nom} : IC {d.get('ic_moyen', 0):.3f} (t={d.get('t_stat', 0):.1f}, "
                       f"momentum seul {d.get('ic_momentum') or 0:.3f}) -> {ligne['verdict']}")
         except Exception as e:
-            avertir(f"Modèle horizon {nom} non calculé : {e}")
+            avertir(f"Modèle horizon {nom} non calculé", e)
     return n_scores
 
 
@@ -761,14 +789,14 @@ def publier_volatilite(raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.Da
         if vol_publiee is None:
             # Preuve tombée : on efface les anciennes valeurs, l'appli revient à l'historique
             db.get_client().table("titres_snapshot").update({"vol_ia": None}).not_.is_("vol_ia", "null").execute()
-            print(f"[PUBLISH] Volatilité IA NON publiée : {fiab.get('raison') or 'dernier test « ' + str(fiab.get('verdict')) + ' »'}")
+            log.info(f"[PUBLISH] Volatilité IA NON publiée : {fiab.get('raison') or 'dernier test « ' + str(fiab.get('verdict')) + ' »'}")
         else:
             db.upsert_rows("titres_snapshot", [{"symbol": s, "vol_ia": float(v)} for s, v in vol_publiee.items()],
                            on_conflict="symbol")
-            print(f"[PUBLISH] Volatilité prévue ({fiab['source']}) : {len(vol_publiee)} titres "
+            log.info(f"[PUBLISH] Volatilité prévue ({fiab['source']}) : {len(vol_publiee)} titres "
                   f"(test t {fiab.get('t_stat') or 0:.1f} > seuil {fiab.get('seuil') or 0:.1f})")
     except Exception as e:
-        avertir(f"Volatilité IA non calculée : {e}")
+        avertir("Volatilité IA non calculée", e)
     return vol_publiee
 
 
@@ -800,9 +828,9 @@ def ajouter_stress_test(reco: dict, raw_horizon: pd.DataFrame) -> None:
                 hors["chocs_rendements"] = ch["rendements"][n:]
                 ch["rendements"] = ch["rendements"][:n]
             u["chocs"] = ch
-            print(f"[PUBLISH] Stress test : {len((u['chocs'] or {}).get('crises', []))} crises rejouées")
+            log.info(f"[PUBLISH] Stress test : {len((u['chocs'] or {}).get('crises', []))} crises rejouées")
     except Exception as e:
-        avertir(f"Stress test non calculé : {e}")
+        avertir("Stress test non calculé", e)
 
 
 def ajouter_change(reco: dict, raw: pd.DataFrame, eurusd: pd.Series | None = None) -> None:
@@ -827,9 +855,9 @@ def ajouter_change(reco: dict, raw: pd.DataFrame, eurusd: pd.Series | None = Non
         if u.get("chocs"):
             u["chocs"]["change"] = portefeuille.change_crises(u["chocs"], v)
         u["change"] = m
-        print(f"[PUBLISH] Change : volatilité EUR/USD {m['vol']:.1%}/an sur {m['jours']} jours, taux euro {m['taux_eur']:.2%}")
+        log.info(f"[PUBLISH] Change : volatilité EUR/USD {m['vol']:.1%}/an sur {m['jours']} jours, taux euro {m['taux_eur']:.2%}")
     except Exception as e:
-        avertir(f"Change EUR/USD non mesuré : {e}")
+        avertir("Change EUR/USD non mesuré", e)
 
 
 NOM_EXAMEN_SUIVI = "examen_suivi"
@@ -840,7 +868,7 @@ def couverture_suivi_labo() -> dict | None:
     try:
         ex = dernier_essai(NOM_EXAMEN_SUIVI, "lot,moyennes:diagnostics->moyennes,debut:diagnostics->debut")
     except Exception as e:
-        print(f"[PUBLISH] Examen du suivi illisible : {e}")
+        log.warning(f"[PUBLISH] Examen du suivi illisible : {e}")
         return None
     if not ex or not ex[0].get("moyennes"):
         return None
@@ -859,14 +887,14 @@ def ajouter_suivi(reco: dict, raw: pd.DataFrame, table: str, indice: str, eurusd
         v = portefeuille.dollar_en_euros(eurusd) if eurusd is not None and len(eurusd) else None
         suivis = [x for r in revs if (x := portefeuille.suivi_depuis(raw, r["date"], indice, v))]
         if not suivis:
-            print("[PUBLISH] Suivi réel : aucune séance depuis la révision")
+            log.info("[PUBLISH] Suivi réel : aucune séance depuis la révision")
             return
         u["suivi"] = {"indice": indice, "revisions": suivis, "couverture": couverture_suivi_labo()}
         s0 = suivis[0]
-        print(f"[PUBLISH] Suivi réel depuis le {s0['date']} : {s0['seances']} séances, indice {s0['indice']:+.2%}, "
+        log.info(f"[PUBLISH] Suivi réel depuis le {s0['date']} : {s0['seances']} séances, indice {s0['indice']:+.2%}, "
               f"{len(s0['rendements'])} titres")
     except Exception as e:
-        avertir(f"Suivi réel depuis la révision non calculé : {e}")
+        avertir("Suivi réel depuis la révision non calculé", e)
 
 
 def ajouter_risque_mois(reco: dict, raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.DataFrame, composition) -> None:
@@ -879,12 +907,12 @@ def ajouter_risque_mois(reco: dict, raw: pd.DataFrame, raw_horizon: pd.DataFrame
                               "part:diagnostics->midcaps->couverture->harx->part_depassements,"
                               "n:diagnostics->midcaps->couverture->harx->n,debut:diagnostics->midcaps->>debut_test")
         if not (u.get("symbols") and ex_1m and ex_1m[0].get("decision") == "confirme"):
-            print("[PUBLISH] Risque du mois à venir NON publié : confirmation absente ou non réussie")
+            log.info("[PUBLISH] Risque du mois à venir NON publié : confirmation absente ou non réussie")
             return
         vol_1m, vol_har_1m, info = modele_risque.niveaux_harx_1m_du_jour(raw_horizon, u["symbols"], vix_long(), composition)
         bilan_1m = suivre_risque_mois(vol_1m, vol_har_1m, raw, snap["date"].max())
         if bilan_1m.get("garde_fou"):
-            print("[PUBLISH] Risque du mois à venir NON publié : moins bon que HAR en conditions réelles (§ 4.18)")
+            log.info("[PUBLISH] Risque du mois à venir NON publié : moins bon que HAR en conditions réelles (§ 4.18)")
             return
         u["vol_1m"] = [float(vol_1m[s]) if s in vol_1m.index else None for s in u["symbols"]]
         u["info_1m"] = {**info, "avertissement": bool(ex_1m[0].get("avert")), "part_depassements": ex_1m[0].get("part"),
@@ -892,10 +920,10 @@ def ajouter_risque_mois(reco: dict, raw: pd.DataFrame, raw_horizon: pd.DataFrame
                         "couverture_n": ex_1m[0].get("n"), "debut_test": ex_1m[0].get("debut"),
                         "reel": {k: bilan_1m.get(k) for k in ("verdict", "n_dates", "premier_bilan", "couverture_mauvais_cas",
                                                                  "avertissement_couverture")}}
-        print(f"[PUBLISH] Risque du mois à venir : {len(vol_1m)} titres (VIX {info['vix']:.1f}) ; "
+        log.info(f"[PUBLISH] Risque du mois à venir : {len(vol_1m)} titres (VIX {info['vix']:.1f}) ; "
               f"réel : {bilan_1m.get('verdict')} ({bilan_1m.get('n_dates', 0)} dates jugées)")
     except Exception as e:
-        avertir(f"Risque du mois à venir non calculé : {e}")
+        avertir("Risque du mois à venir non calculé", e)
 
 
 def taux_du_jour(serie: str = fred.SERIE_TAUX_3M, repli: float = portefeuille.RF) -> tuple[float, str | None]:
@@ -905,12 +933,25 @@ def taux_du_jour(serie: str = fred.SERIE_TAUX_3M, repli: float = portefeuille.RF
         lu = fred.taux_sans_risque(serie)
     except Exception as e:
         lu = None
-        print(f"[PUBLISH] Taux FRED illisible : {e}")
+        log.warning(f"[PUBLISH] Taux FRED illisible : {e}")
     if lu is None:
         avertir(f"Taux sans risque FRED {serie} indisponible : repli sur {repli:.2%}")
         return repli, None
-    print(f"[PUBLISH] Taux sans risque : {lu[0]:.2%} au {lu[1]} (FRED {serie})")
+    log.info(f"[PUBLISH] Taux sans risque : {lu[0]:.2%} au {lu[1]} (FRED {serie})")
     return lu
+
+
+def signaler_ecartes(reco: dict, marche: str = "États-Unis") -> None:
+    """§ 4.77 : titres écartés pour cours aberrants, notés dans le journal ; avertissement (passage « partiel ») si tant de titres
+    sont écartés que les données sont sans doute en panne."""
+    st = reco.get("stats") or {}
+    ecartes = st.get("titres_ecartes") or {}
+    if ecartes:
+        log.info(f"[PUBLISH] {marche} : {len(ecartes)} titre(s) écarté(s) pour cours aberrants (§ 4.77) : "
+              + ", ".join(f"{k} ({v})" for k, v in list(ecartes.items())[:10]))
+    if portefeuille.alerte_ecartes(len(ecartes), int(st.get("n_candidats_controles") or 0)):
+        avertir(f"{marche} : {len(ecartes)} titres écartés pour cours aberrants sur {st.get('n_candidats_controles')} candidats "
+                "(§ 4.77) : données de cours à vérifier")
 
 
 def publier_portefeuille(raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.DataFrame, composition,
@@ -923,6 +964,7 @@ def publier_portefeuille(raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.
         reco = portefeuille.portefeuille_recommande(raw, snap, rf=rf, date_rf=date_rf)
         if not reco:
             return 0
+        signaler_ecartes(reco)
         ajouter_vol_publiee(reco, vol_publiee)
         ajouter_stress_test(reco, raw_horizon)
         eurusd = change_ou_rien()
@@ -937,7 +979,7 @@ def publier_portefeuille(raw: pd.DataFrame, raw_horizon: pd.DataFrame, snap: pd.
         })], on_conflict="id")
         return len(reco["lignes"])
     except Exception as e:
-        avertir(f"Portefeuille recommandé non calculé : {e}")
+        avertir("Portefeuille recommandé non calculé", e)
         return 0
 
 

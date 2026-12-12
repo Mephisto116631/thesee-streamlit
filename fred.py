@@ -7,6 +7,7 @@ import requests
 import pandas as pd
 
 import db
+from journal import log
 
 SERIE_HY = "BAMLH0A0HYM2"  # ICE BofA US High Yield Index Option-Adjusted Spread
 SERIE_IG = "BAMLC0A0CM"    # ICE BofA US Corporate Index Option-Adjusted Spread (proxy IG)
@@ -64,7 +65,7 @@ def sync_credit_spread(serie_id: str, debut: str = "2015-01-01") -> pd.DataFrame
     try:
         df_fresh = _fetch_fred_serie(serie_id, start_date=start)
     except Exception as e:
-        print(f"[FRED][WARN] Erreur FRED sur {serie_id} : {e}")
+        log.warning(f"[FRED][WARN] Erreur FRED sur {serie_id} : {e}")
         return db.fetch_credit_spreads(serie_id)
 
     if not df_fresh.empty:
@@ -103,7 +104,7 @@ def spread_baa() -> pd.DataFrame:
     try:
         return sync_credit_spread(SERIE_BAA, debut="2005-01-01")
     except Exception as e:
-        print(f"[FRED][WARN] {SERIE_BAA} illisible : {e}")
+        log.warning(f"[FRED][WARN] {SERIE_BAA} illisible : {e}")
         return pd.DataFrame()
 
 

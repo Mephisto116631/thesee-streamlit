@@ -44,7 +44,8 @@ export function Home({ go }: { go: (h: string) => void }) {
       <Ensemble />
       <Conseil go={go} />
 
-      <p class="foot">Les performances passées ne préjugent pas des performances futures. Thésée ne passe aucun ordre à ta place.</p>
+      <p class="foot">Les performances passées ne préjugent pas des performances futures. Thésée ne passe aucun ordre à ta place et
+        n'est pas un conseil en investissement personnalisé : elle ne connaît ni ta situation, ni tes objectifs.</p>
     </div>
   );
 }

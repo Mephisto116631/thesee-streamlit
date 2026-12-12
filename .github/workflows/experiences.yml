@@ -35,7 +35,7 @@ jobs:
       - run: pip install -r requirements.txt -c requirements-lock.txt
       # PyTorch (version processeur) : seulement si le CNN est demandé explicitement (en sommeil, METHODE § 4.29)
       - if: contains(inputs.experiences, 'cnn')
-        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+        run: pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu   # version figée (revue de décembre, § D5)
       - name: Essais
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

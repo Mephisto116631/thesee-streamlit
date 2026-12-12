@@ -19,6 +19,7 @@ import modele_risque
 import portefeuille
 import publish
 from marches import EU
+from journal import log
 
 COLONNES_SANS_DONNEES = ["roe", "margin", "ev_ebitda", "debt_eq", "z_score", "rating_sp", "proba_hausse"]
 
@@ -78,7 +79,7 @@ def serie_vstoxx(urls=URLS_VSTOXX) -> pd.Series:
                 if len(s) >= 252:
                     return s
         except Exception as e:
-            print(f"[EUROPE] VSTOXX illisible ({url}) : {type(e).__name__}")
+            log.warning(f"[EUROPE] VSTOXX illisible ({url}) : {type(e).__name__}")
     return pd.Series(dtype=float)
 
 
@@ -165,24 +166,25 @@ def calculer_portefeuille(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: pd.Da
                                                 plafond_secteur=plafond)
     if not reco:
         return None
+    publish.signaler_ecartes(reco, "Europe")                       # § 4.77
     u = reco.get("univers_facteurs") or {}
     ajouter_plafond_secteur(u, snap, EU.plafond_secteur)
-    print(f"[EUROPE] Plafond par secteur : {EU.plafond_secteur:.0%} pour les listes à venir ; "
+    log.info(f"[EUROPE] Plafond par secteur : {EU.plafond_secteur:.0%} pour les listes à venir ; "
           f"{'appliqué' if plafond else 'pas encore appliqué'} au conseil du jour (§ 4.53)")
     u["marche"] = {"code": EU.code, "indice": EU.indice, "indice_crises": EU.indice_crises,
                    "vol_implicite": EU.vol_implicite, "survivants_seulement": True}
     ref = portefeuille.vol_reference(raw_long, EU.indice)           # repère de risque européen (§ 4.48)
     if ref:
         u["marche"].update({"vol_reference": ref["vol"], "vol_reference_depuis": ref["depuis"]})
-        print(f"[EUROPE] Repère de risque : {EU.indice} {ref['vol']:.1%}/an depuis {ref['depuis']}")
+        log.info(f"[EUROPE] Repère de risque : {EU.indice} {ref['vol']:.1%}/an depuis {ref['depuis']}")
     else:
         publish.avertir(f"Europe : repère de risque non mesuré ({EU.indice}), l'appli garde 18 %")
     try:
         if u.get("symbols"):
             u["chocs"] = portefeuille.chocs_historiques(raw_long, u["symbols"], indice=EU.indice_crises)
-            print(f"[EUROPE] Stress test : {len((u['chocs'] or {}).get('crises', []))} crises rejouées")
+            log.info(f"[EUROPE] Stress test : {len((u['chocs'] or {}).get('crises', []))} crises rejouées")
     except Exception as e:
-        publish.avertir(f"Europe : stress test non calculé : {e}")
+        publish.avertir("Europe : stress test non calculé", e)
     return reco
 
 
@@ -193,11 +195,11 @@ def credit_europe() -> pd.DataFrame | None:
         hy = fred.spread_europe()
     except Exception as e:
         hy = None
-        print(f"[EUROPE] Crédit illisible : {e}")
+        log.warning(f"[EUROPE] Crédit illisible : {e}")
     if hy is None or hy.empty:
         publish.avertir(f"Europe : spread de crédit de la zone euro indisponible (FRED {fred.SERIE_HY_EU})")
         return None
-    print(f"[EUROPE] Crédit High Yield zone euro : {hy['valeur'].iloc[-1] * 100:.0f} pb, {len(hy)} jours depuis {hy['date'].min().date()}")
+    log.info(f"[EUROPE] Crédit High Yield zone euro : {hy['valeur'].iloc[-1] * 100:.0f} pb, {len(hy)} jours depuis {hy['date'].min().date()}")
     return hy
 
 
@@ -217,13 +219,13 @@ def publier_volatilite_europe(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: p
         table = EU.table("titres_snapshot")
         if vol_publiee is None:
             db.get_client().table(table).update({"vol_ia": None}).not_.is_("vol_ia", "null").execute()
-            print(f"[EUROPE] Volatilité prévue NON publiée : {fiab.get('raison') or fiab.get('verdict')}")
+            log.info(f"[EUROPE] Volatilité prévue NON publiée : {fiab.get('raison') or fiab.get('verdict')}")
         else:
             db.upsert_rows(table, [{"symbol": s, "vol_ia": float(v)} for s, v in vol_publiee.items()], on_conflict="symbol")
-            print(f"[EUROPE] Volatilité prévue (IA + HAR) : {len(vol_publiee)} titres "
+            log.info(f"[EUROPE] Volatilité prévue (IA + HAR) : {len(vol_publiee)} titres "
                   f"(test t {fiab.get('t_stat') or 0:.1f} > seuil {fiab.get('seuil') or 0:.1f})")
     except Exception as e:
-        publish.avertir(f"Europe : volatilité prévue non calculée : {e}")
+        publish.avertir("Europe : volatilité prévue non calculée", e)
     return vol_publiee
 
 
@@ -232,7 +234,7 @@ def publier_europe(macro_raw: pd.DataFrame, univers: pd.DataFrame | None = None)
     Retourne un résumé ; lève une exception si les tables de base ne peuvent pas être écrites (l'appelant avertit)."""
     univers = marches.univers_zone_euro() if univers is None else univers
     tickers = univers["symbol"].tolist() + [EU.indice_crises]
-    print(f"[EUROPE] {len(tickers)} tickers (zone euro, indice et EURO STOXX 50)")
+    log.info(f"[EUROPE] {len(tickers)} tickers (zone euro, indice et EURO STOXX 50)")
     dp._sync_incremental(tickers, "market_data", cle_long="market_data_eu", progression=False)
     raw_long = dp.historique_long("market_data_eu")
     if raw_long is None or raw_long.empty:
@@ -248,7 +250,7 @@ def publier_europe(macro_raw: pd.DataFrame, univers: pd.DataFrame | None = None)
     med = publish.construire_medianes(snap)
     vz = mesure_vol_zone()
     if vz:
-        print(f"[EUROPE] Nervosité du marché européen ({vz['source']}) : {vz['valeur']:.1f}, plus haut que {vz['pct']:.0f} % des jours "
+        log.info(f"[EUROPE] Nervosité du marché européen ({vz['source']}) : {vz['valeur']:.1f}, plus haut que {vz['pct']:.0f} % des jours "
               f"depuis {vz['depuis']}")
     publish.publier_tables_de_base(snap, med, ligne_overview(snap, dernier_vix(macro_raw), credit_europe(), fred.spread_baa(), vz),
                                    suffixe=EU.suffixe)
@@ -270,6 +272,6 @@ def publier_europe(macro_raw: pd.DataFrame, univers: pd.DataFrame | None = None)
             })], on_conflict="id")
             n_lignes = len(reco["lignes"])
     except Exception as e:
-        publish.avertir(f"Europe : portefeuille non calculé : {e}")
-    print(f"[EUROPE] {len(snap)} titres, {len(med)} secteurs, {n_lignes} lignes de portefeuille")
+        publish.avertir("Europe : portefeuille non calculé", e)
+    log.info(f"[EUROPE] {len(snap)} titres, {len(med)} secteurs, {n_lignes} lignes de portefeuille")
     return {"snapshot": len(snap), "secteurs": len(med), "portefeuille": n_lignes}

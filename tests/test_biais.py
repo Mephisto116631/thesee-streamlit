@@ -120,7 +120,7 @@ def test_symboles_examen_ajoute_les_anciens_membres():
 
 def test_couverture_ecarte_un_titre_peu_cote():
     raw, syms, compo = _cours(n=55, jours=700)
-    trous = raw["symbol"].eq("T03") & (pd.to_datetime(raw["date"]).dt.dayofweek < 2)     # coté 3 jours sur 5
+    trous = raw["symbol"].eq("T03") & (pd.to_datetime(raw["date"]).dt.day_of_week < 2)     # coté 3 jours sur 5
     raw = raw[~trous]
     cov = ex.couverture_cours(raw, syms)
     assert cov["T03"].iloc[-1] == pytest.approx(0.6, abs=0.05) and cov["T00"].iloc[-1] == pytest.approx(1.0)

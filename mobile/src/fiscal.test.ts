@@ -57,3 +57,20 @@ describe("rééquilibrer avec de l'argent neuf", () => {
     expect(achatsArgentNeuf(L, 100, null)).toEqual(achatsArgentNeuf(L, 100));   // sans n : inchangé
   });
 });
+
+// Même calcul que le laboratoire (backtest_risque.achats_argent_neuf) : cas communs relus par tests/test_parite_apports.py
+// (revue de décembre 2026, § D4).
+import cas from "./fixtures/apports-cas.json";
+describe("apports : parité avec le laboratoire", () => {
+  for (const c of cas.cas) {
+    it(c.nom, () => {
+      const detenu = c.detenu as Record<string, number>;
+      const cible = c.cible as Record<string, number>;
+      const lignes = Object.keys(cible).map((s) => ({ symbol: s, valeur: detenu[s] ?? 0, poidsCible: cible[s] }));
+      const r = achatsArgentNeuf(lignes, c.apport, c.n_lignes);
+      const obtenu = Object.fromEntries(r.achats.map((a) => [a.symbol, a.montant]));
+      expect(Object.keys(obtenu).sort()).toEqual(Object.keys(c.attendu).sort());
+      for (const [s, v] of Object.entries(c.attendu as Record<string, number>)) expect(obtenu[s]).toBeCloseTo(v, 4);
+    });
+  }
+});

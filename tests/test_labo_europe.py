@@ -129,7 +129,7 @@ def test_backtest_taux_sans_risque(monkeypatch):
     raw, syms = pd.DataFrame(rows), [f"T{i:02d}" for i in range(n)]
     taux = []
     vrai = pf.estimations
-    monkeypatch.setattr(pf, "estimations", lambda R, m=None, rf=pf.RF: taux.append(rf) or vrai(R, m, rf))
+    monkeypatch.setattr(pf, "estimations", lambda R, m=None, rf=pf.RF, **k: taux.append(rf) or vrai(R, m, rf, **k))
     bt.backtest(raw, syms, None, debut="2011-01-03", pas_semaines=26, base="sp500", variantes=["hist_3a"])
     bt.backtest(raw, syms, None, debut="2011-01-03", pas_semaines=26, base="sp500", variantes=["hist_3a"], rf=0.02)
     assert taux and set(taux[:len(taux) // 2]) == {pf.RF} and set(taux[len(taux) // 2:]) == {0.02}

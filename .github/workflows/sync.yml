@@ -27,7 +27,6 @@ jobs:
     steps:
       - name: Checkout du code
         uses: actions/checkout@v5
-
       - name: Installation Python 3.11
         uses: actions/setup-python@v6
         with:

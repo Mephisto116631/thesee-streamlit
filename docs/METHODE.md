@@ -13,7 +13,7 @@ Règle d'or : un chiffre ne sert à décider dans l'appli que s'il est **prouvé
 | Notion | Définition |
 |---|---|
 | **IC** (Information Coefficient) | Corrélation de rang (Spearman), date par date, entre le classement prévu et le résultat réel. En %, de −100 à +100. |
-| **t** (statistique de Student) | IC moyen / écart-type × √(périodes indépendantes) : l'IC moyen se distingue-t-il du hasard ? |
+| **t** (statistique de Student) | IC moyen / erreur-type, l'erreur-type tenant compte du chevauchement des périodes (variance de long terme EWC, § 4.82) : l'IC moyen se distingue-t-il du hasard ? |
 | **Seuil** | Quantile de Student à 5 % bilatéral, **corrigé de Bonferroni** : divisé par le nombre d'essais déjà faits dans la même famille. Plus on essaie, plus le seuil monte. |
 | **Force de la preuve** | t / seuil, en %. 100 % = probant (affiché ainsi dans l'appli depuis la PR #23). |
 | **Probant** | IC > 3 %, au moins 8 périodes indépendantes (`MIN_PERIODES_SIGNAL`), et force de la preuve ≥ 100 %. |
@@ -27,6 +27,9 @@ Règle d'or : un chiffre ne sert à décider dans l'appli que s'il est **prouvé
 | **Biais du survivant** | **Partiellement** évité : à chaque date, seuls les membres du S&P 500 **de cette date** (`data/sp500_historique.csv`). Mais jusqu'au § 4.22, le laboratoire ne téléchargeait que les titres de l'univers **actuel** : 48 % des membres de 2008 seulement (§ 18). |
 
 Familles d'essais (chacune a son propre seuil corrigé) : rendement, risque, portefeuille, régime de marché.
+
+**Budget d'essais** (§ 4.76) : au plus 12 essais comptés par année civile, toutes familles confondues, à partir de 2027. Décompte 2027 :
+0 sur 12. Un écart de rentabilité de moins de 0,6 point par an ne départage pas deux variantes sans test (§ 4.76, règle 2).
 Tous les essais sont enregistrés dans la table Supabase `experiences` (onglet Analyse › Modèles IA › Laboratoire).
 
 ---
@@ -1970,6 +1973,9 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
 |---|---|---|---|---|
 | Risque à 6 mois, États-Unis (§ 4.4) | ordre des risques (IC) : prévision publiée contre volatilité des 3 derniers mois | 18/11/2026 | 13/05/2027 | **20/03/2031** |
 | Risque à 6 mois, Europe (§ 4.49) | idem | 04/12/2026 | 31/05/2027 | **07/04/2031** |
+
+*Dates de conclusion révisées le 11/12/2026 par le § 4.82 (inférence EWC) : **09/02/2034** (États-Unis) et **27/02/2034** (Europe) ;
+aucune période n'avait encore été jugée.*
 | Risque du mois, États-Unis (§ 4.18) | HAR-X contre HAR seul (QLIKE) ; couverture du mauvais cas | 20/11/2026 | 22/12/2026 | **22/06/2027** (26 dates jugées) |
 | Portefeuille depuis la révision (§ 4.44) | rentabilité contre la zone attendue vu le marché | chaque révision | dès une séance | jamais : constat seulement |
 
@@ -2891,7 +2897,207 @@ ci-dessous n'utilise de rendement ni de résultat de portefeuille.
   - si aucune ne passe, rien ne change.
 - **Mise en œuvre** : `backtest_risque.apports_reel(…, apport, mois_apports)` déjà en place ; examen `examen_pea_rythme_eu`, lancé à
   la main.
+
+### 4.76 Règles de conduite du laboratoire (écrit le 11/12/2026, AVANT le code ; revue de décembre, docs/REVUE_2026-12.md § M1 ; changement de règles, aucun essai)
+- **Constat** : chaque essai est écrit d'avance, mais 75 protocoles en 3 semaines, sur le même échantillon 2008-2026, choisis souvent
+  au vu des résultats précédents, finissent par trouver des écarts par hasard. Le pré-enregistrement protège un test, pas une suite de
+  tests. Et le § 53 mesure un bruit de ±0,2 point par an d'un passage à l'autre, du même ordre que certaines tolérances.
+- **Règles, à partir de cette date** :
+  1. **Budget d'essais** : au plus **12 essais comptés par année civile**, toutes familles confondues, à partir de 2027. Le décompte est
+     tenu au § 1. Un « constat » (aucun essai compté) ne change l'appli que par une règle de non-infériorité écrite d'avance, ou par la
+     règle 2.
+  2. **Seuil d'effet minimal** : quand une règle **choisit la meilleure** de plusieurs variantes (et non « pas pire que »), un écart de
+     rentabilité de moins de **0,6 point par an** (3 fois le bruit du § 53) ne départage rien sans test statistique. À égalité, on garde
+     la plus simple ou celle en service. Les décisions déjà prises ne sont pas rouvertes.
+  3. **Échantillon de validation** : les cours postérieurs au **31/12/2026** ne servent qu'à confirmer. Un nouveau protocole ne se
+     conçoit pas sur eux ; chaque résultat qui couvre 2027 ou plus donne aussi, à part, sa mesure sur cette période, dès qu'elle compte
+     au moins 2 ans.
+  4. **Empreinte des données** : chaque essai enregistre dans `diagnostics.donnees` le nombre de titres et de lignes de cours, la
+     première et la dernière date, et une **empreinte** (SHA-256 tronqué) des cours utilisés. Deux résultats de passages différents ne
+     se comparent que si leurs empreintes sont égales, sinon l'écart est attribué aux données (règle du § 53, désormais vérifiable).
+  5. **Avant tout nouvel essai**, le protocole dit en une ligne **quelle décision changerait** selon le résultat. Si aucune, c'est une
+     note du journal, sans code.
+- **Mise en œuvre** : `experiences.empreinte_donnees(raw)`, calculée à chaque chargement de cours (`charger_cours`) ; `_ecrire` ajoute
+  à chaque essai les empreintes de tous les jeux de cours chargés pendant le passage (`diagnostics.donnees`, par exemple le S&P 500
+  et les midcaps) ; décompte du budget au § 1.
+
+### 4.77 Contrôle des cours avant Markowitz, en production (écrit le 11/12/2026, AVANT le code ; revue de décembre § F10 ; règle de construction, aucun essai)
+- **Constat** : le laboratoire nettoie ses données pour HAR-X (§ 4.17), mais le portefeuille conseillé passe directement des cours Yahoo à
+  Ledoit-Wolf et à Markowitz. Un cours aberrant (×100 un jour, division d'actions mal ajustée, cours nul) fausse la covariance, le bêta et
+  le rendement historique du titre, donc le conseil.
+- **Règle** (`portefeuille.controler_rendements`), sur les 3 ans de rentabilités quotidiennes de chaque candidat, avant toute estimation :
+  un titre est **écarté du conseil** s'il présente
+  1. un cours nul ou négatif ;
+  2. une rentabilité quotidienne de plus de **50 %** en valeur absolue alors que l'indice du marché a bougé de moins de **10 %** ce
+     jour-là (un krach de marché ne fait pas écarter tout l'univers) ;
+  3. une volatilité annuelle sur la période hors de **5 % à 150 %**.
+- Un vrai saut de 50 % en un jour (rachat annoncé, faillite) fait aussi écarter le titre : ce n'est pas un titre à acheter ce jour-là,
+  la prudence suffit.
+- **Publication** : la liste des titres écartés et la raison sont publiées dans `stats.titres_ecartes`. Si plus de **2 %** des candidats
+  sont écartés (au moins 5 titres), c'est le signe d'une panne de données : avertissement, et le passage est noté « partiel ».
+- **Laboratoire** : inchangé (ses verdicts restent comparables entre eux) ; les titres hors indice (Nasdaq-100, ETF) passent par le même
+  contrôle avant d'être publiés pour l'appli.
+
+### 4.78 Bêta : jours sans cours de l'indice retirés, et non comptés à 0 (écrit le 11/12/2026, AVANT le code ; revue de décembre § F3 ; correction, aucun essai)
+- **Constat** : `estimations`, `ingredients` et `projeter_hors_indice` mettaient à 0 la rentabilité de l'indice les jours où elle manque
+  (`fillna(0.0)`), ce qui tire les bêtas vers 0. Cela arrive surtout en Europe : l'indice (EXSI.DE, Francfort) ne cote pas tous les
+  jours où cotent les titres de Paris, Milan ou Madrid.
+- **Correction** : le bêta de chaque titre se calcule sur les seuls jours où le titre **et** l'indice ont une rentabilité. Sans indice
+  publié, le repli (moyenne des titres) ne change pas.
+- **Effet attendu** : nul aux États-Unis (SPY cote tous les jours où cotent les titres du S&P 500), faible en Europe. Laboratoire et
+  production changent ensemble (fidélité du § 4.20).
+- **Ce qui n'est pas fait ici** : rétrécir les bêtas vers 1 (Blume, Vasicek) changerait les rendements attendus : ce serait un essai.
+
+### 4.79 Essai : rendement attendu sans la part historique (protocole écrit le 11/12/2026, AVANT le code et tout résultat ; revue de décembre § F2 ; règle de non-infériorité, aucun essai compté)
+- **Question** : en théorie, maximiser le ratio de Sharpe avec des rendements CAPM redonne le portefeuille de marché. Ce qui écarte le
+  conseil de l'indice vient donc surtout des contraintes, du bruit d'estimation et des **10 % de rendement historique sur 3 ans**
+  (`POIDS_HISTORIQUE`). Cette part est un pari de tendance non prouvé, du même genre que la présélection retirée au § 4.6.
+- **Décision qui changerait** : la valeur par défaut de la part d'historique (serveur et appli), 10 % ou 0 %.
+- **Banc d'essai** : celui du § 4.53 (États-Unis, anciens membres compris, 2006-2026, source hybride, révision tous les 6 mois, frais
+  d'ordres), portefeuilles `sharpe_max` et `risque_15`.
+- **Variantes** : **H10**, en service (90 % CAPM + 10 % historique) ; **H0**, CAPM seul (base `sp500_capm_seul`).
+- **Mesures** : rentabilité nette, volatilité, perte maximale, ordres par an ; **erreur de suivi** face à l'indice (écart-type annualisé
+  des écarts quotidiens) et **corrélation** quotidienne avec l'indice ; constat, à chaque révision : écart-type entre titres de la part
+  CAPM et de la part historique du rendement attendu.
+- **Règle de décision**, écrite avant tout résultat : **H0 est adopté** s'il n'est pas pire que H10 au-delà des tolérances du § 4.52
+  (volatilité +0,5 point, perte maximale −2 points, rentabilité nette −0,5 point), pour les deux portefeuilles : on retire un pari non
+  prouvé s'il ne coûte rien de net (même principe qu'au § 4.6). La décision vaut pour les deux marchés (méthode identique, § 4.40 ; le
+  laboratoire européen ne voit que des survivants). Sinon, rien ne change.
+- **Mise en œuvre** : paramètre `poids_historique` de `portefeuille.estimations` ; base `sp500_capm_seul` de `backtest_risque.backtest` ;
+  examen `examen_capm_seul`.
+
+### 4.80 Essai : la méthode contre un ETF S&P 500 (protocole écrit le 11/12/2026, AVANT le code et tout résultat ; revue de décembre § F1 ; constat avec règle d'affichage, aucun essai compté)
+- **Question** : pour un épargnant français, l'alternative réelle au portefeuille conseillé est un **ETF S&P 500 éligible au PEA**. Les
+  comparaisons existantes à l'indice (§§ 5 et 7.6) ne sont pas à armes égales : pas d'impôt, pas la même période, pas les mêmes frais.
+- **Décision qui changerait** : ce que l'appli dit en tête de la carte « Et un simple ETF ? » (docs/UX_2026-12.md § 49).
+- **Banc d'essai** : backtest des États-Unis (anciens membres compris), 2006-2026, 5 000 € au départ, pas d'apport, source « Historique
+  3 ans » (réglage par défaut de l'appli), révision tous les 6 mois, 1 € par ordre et 0,1 % d'écart de prix ; portefeuilles
+  `sharpe_max` et `risque_15`.
+- **Trois placements** :
+  - **A — le portefeuille conseillé sur un compte-titres** : impôt des plus-values à 31,4 % (§ 4.45, PMP, report des moins-values, tout
+    vendu à la fin) ; **dividendes** : retenue américaine de 15 % et prélèvements sociaux de 18,6 %, soit **33,6 %** de chaque dividende
+    (le crédit d'impôt de 15 % efface l'impôt sur le revenu de 12,8 %, sans remboursement de l'excédent). Le dividende net est réinvesti
+    dans la ligne et augmente son prix de revient. Le dividende d'un jour est l'écart entre la rentabilité du cours ajusté et celle du
+    cours de clôture ;
+  - **B — un ETF S&P 500 dans un PEA** : rentabilité de SPY dividendes compris, **moins 15 % des dividendes** (ces ETF suivent l'indice
+    « net »), **moins 0,15 % par an** de frais de gestion (prudent : SPY a déjà retiré ses propres frais) ; un ordre au départ ; à la
+    fin, **18,6 %** de prélèvements sociaux sur le gain (PEA de plus de 5 ans) ;
+  - **C — le même ETF sur un compte-titres** : mêmes rentabilités que B ; à la fin, **31,4 %** du gain.
+- **Mesures** : rentabilité annuelle après tout impôt (tout vendu à la fin), volatilité, perte maximale, ordres par an ; écart A − B.
+- **Biais connu** : il manque au laboratoire 39 % des membres de 2008 (faillis, rachetés : § 19.1). Ce biais **flatte A**, jamais B
+  ni C. La règle est donc **asymétrique**.
+- **Règle d'affichage**, écrite avant tout résultat, pour le portefeuille `sharpe_max` :
+  - si A ne dépasse pas B de plus de **0,6 point par an** (seuil d'effet minimal du § 4.76) : verdict « **l'ETF a fait au moins aussi
+    bien** ». La carte le dit en tête, avec les deux rentabilités : à risque et frais comptés, un ETF dans un PEA est plus simple ;
+  - sinon : verdict « **avantage non prouvé** ». La carte donne les chiffres et rappelle que le biais du survivant flatte le
+    portefeuille conseillé : l'écart n'est pas une preuve.
+  - Ce n'est pas un test statistique : un seul chemin historique, et le biais dans un seul sens.
+- **Mise en œuvre** : `backtest_risque.backtest_reel(…, impot_dividendes, px_prix)` ; `backtest_risque.etf_reel` ; examen `examen_etf`.
+
+### 4.81 Essai : bêtas rétrécis vers 1 et covariance à corrélation constante (protocole écrit le 11/12/2026, AVANT le code et tout résultat ; revue de décembre §§ F3, F4 ; aucun essai compté)
+- **Question** : deux estimateurs du portefeuille sont bruts alors que la littérature en propose de meilleurs.
+  - **Bêtas** : calculés par moindres carrés sur 3 ans, sans rétrécissement. Le rendement attendu CAPM est linéaire en β : l'erreur
+    sur β passe telle quelle dans le rendement attendu, puis l'optimiseur la surexploite. Blume (1971, 1975) : les bêtas reviennent
+    vers 1 ; β' = 0,67 β + 0,33 prévoit mieux le bêta futur (forme utilisée par les terminaux financiers).
+  - **Covariance** : `sklearn.covariance.LedoitWolf` rétrécit vers une identité multipliée par la variance moyenne, donc toutes les
+    corrélations vers 0. Pour des actions, dont les corrélations moyennes sont proches de 0,3, la cible d'usage est la **corrélation
+    constante** (Ledoit et Wolf, 2004, « Honey, I shrunk the sample covariance matrix »). La forme à 20 facteurs et la source du risque
+    gardent les variances de chaque titre : seul l'effet sur les corrélations compte.
+- **Décision qui changerait** : l'estimateur du bêta et la cible de Ledoit-Wolf, en production (serveur, `ingredients` publiés pour
+  l'appli) et au laboratoire, pour les deux marchés (méthode identique, § 4.40).
+- **Banc d'essai** : celui du § 4.79 (États-Unis, anciens membres compris, 2006-2026, source hybride, révision tous les 6 mois, frais
+  d'ordres), portefeuilles `sharpe_max` et `risque_15`.
+- **Variantes** : **S**, en service ; **B**, bêtas de Blume (base `sp500_blume`) ; **C**, Ledoit-Wolf vers la corrélation constante
+  (base `sp500_lw_cc`). Chacune ne change qu'une chose.
+- **Mesures** :
+  - pour chaque variante et chaque portefeuille : rentabilité nette, volatilité, perte maximale, ordres par an ;
+  - **précision du bêta** (pour B) : à chaque révision, pour chaque titre de l'univers avec 3 ans de cours, bêta prévu (brut ou de
+    Blume) contre bêta réalisé sur les 126 séances suivantes ; erreur quadratique moyenne ;
+  - **précision du risque** (pour C) : à chaque révision, écart absolu entre la volatilité prévue du portefeuille et sa volatilité
+    réalisée sur la période de détention ; moyenne.
+- **Règle de décision**, écrite avant tout résultat. Une variante est **adoptée** si les deux conditions sont remplies :
+  1. **elle estime mieux** ce qu'elle remplace : B réduit l'erreur quadratique du bêta d'au moins **5 %** ; C réduit l'écart moyen
+     entre risque prévu et réalisé d'au moins **0,5 point**, pour les deux portefeuilles ;
+  2. **elle ne coûte rien** : pas pire que S au-delà des tolérances du § 4.52 (volatilité +0,5 point, perte maximale −2 points,
+     rentabilité nette −0,5 point), pour les deux portefeuilles.
+
+  Si B et C sont adoptées toutes les deux, elles sont mises en service ensemble, et un passage de contrôle du laboratoire vérifie
+  ensuite que leur combinaison reste non inférieure à S (constat publié ; s'il échoue, seule celle qui réduit le plus son erreur est
+  gardée). Sinon, rien ne change.
+- **Ce qui n'est pas testé** : le rétrécissement non linéaire (Ledoit et Wolf, 2017, 2020) et le rétrécissement de Vasicek (pondéré par
+  la précision de chaque bêta) ; ils ne seraient essayés que si C ou B échouent de peu.
+- **Mise en œuvre** : `portefeuille.estimations(…, beta_blume, cible_cov)`, `portefeuille.retrecir_beta`,
+  `portefeuille.covariance_ledoit_wolf` ; bases `sp500_blume` et `sp500_lw_cc` de `backtest_risque.backtest` ; examen `examen_estimateurs`.
+
+### 4.82 Inférence harmonisée : variance de long terme EWC partout, y compris rétroactivement (écrit le 11/12/2026, AVANT le code ; revue de décembre § F7 ; décision du propriétaire ; aucun essai)
+- **Constat** : depuis le § 4.12, les essais nouveaux corrigent le chevauchement des prévisions par une variance de long terme EWC avec
+  ν = min(0,4·T^(2/3), T/(2h)) degrés de liberté, dont la taille a été vérifiée par simulation (5,9 % de rejets à tort pour 5 %
+  nominal). Mais une dizaine de calculs plus anciens utilisent encore l'une de deux approximations :
+  - **n effectif = nombre de dates / chevauchement**, avec l'écart-type naïf de la série : `modele_risque.evaluer_risque` (re-test
+    mensuel de l'IA de volatilité, qui décide de sa publication), `modele_risque.bilan_reel` (suivi réel), `modele_horizon.evaluer`
+    (modèles de rendement), `modele_regime`, le faisceau de signaux (`faisceau.stats_signal`) et plusieurs règles d'`examen_risque`
+    (hybride, IA contre HAR, sensibilité, autre marché, IA plus informée) ;
+  - **Diebold-Mariano avec Newey-West** (`examen_risque.diebold_mariano`), dont le § 4.12 a mesuré qu'il rejette à tort 13 % du temps
+    au lieu de 5 %, et dont le seuil prenait ses degrés de liberté dans le n effectif approximatif.
+- **Décision du propriétaire (11/12/2026)** : aucun ordre n'a encore été passé ; **la véracité prime sur la stabilité des verdicts
+  passés**. La règle de non-rétroactivité du § 4.12 est levée pour cette seule harmonisation.
+- **Règle** : toute moyenne d'une série datée dont les termes se chevauchent (écart d'IC, écart de perte, gain de log-loss, taux de
+  réussite) est jugée par `inference.t_moyenne(série, h_dates)` :
+  - erreur-type tirée de la variance de long terme EWC, ν = min(0,4·T^(2/3), T/(2h)), au moins 2 ;
+  - statistique t comparée à la loi de Student à ν degrés de liberté ;
+  - le « n effectif » publié devient **ν + 1**, si bien que les seuils existants (`modele_horizon.seuil_t`, Bonferroni ou Holm, règle
+    « au moins 8 périodes indépendantes ») s'appliquent à ν degrés de liberté sans autre changement ;
+  - intervalles de confiance (faisceau) : moyenne ± quantile de Student à ν degrés × erreur-type EWC.
+  - Diebold-Mariano garde son nom et ses sorties, mais son t vient de la même fonction.
+- **Pourquoi, vérifié par simulation** (11/12/2026, `tests/test_inference.py`, T = 900 dates, chevauchement de 25 dates, nulle
+  vraie, 5 % nominal, 400 tirages) : quand le chevauchement est le **seul** défaut, l'ancienne règle N/h est juste, et même un peu
+  prudente (4,0 % de rejets à tort, contre 6,3 % pour l'EWC). Mais dès que la série est persistante au-delà du chevauchement, ce qui
+  est le cas des écarts d'IC et de perte de volatilité (régimes de marché), elle rejette à tort de plus en plus souvent :
+
+  | Persistance de la série (AR(1), φ) | EWC | Ancienne règle N/h |
+  |---|---|---|
+  | 0 | 6,3 % | 4,0 % |
+  | 0,5 | 5,3 % | 6,3 % |
+  | 0,9 | 6,3 % | 10,8 % |
+  | 0,97 | 12,5 % | 27,8 % |
+
+  L'EWC est donc retenue pour sa **robustesse**, pas parce qu'elle serait toujours plus sévère.
+- **Effet attendu** : selon la persistance des séries, des t plus petits ou un peu plus grands, et des seuils un peu plus hauts (ν est
+  plafonné à T/(2h)). Des verdicts « probant » peuvent tomber, y compris celui qui autorise la publication de la volatilité prévue par
+  l'IA. Si c'est le cas, l'appli revient d'elle-même à la volatilité historique (garde-fou existant, § 4.9) : c'est voulu.
+- **Ce qui est publié** : un passage complet du laboratoire (re-tests mensuels et examens) est lancé juste après le code ; chaque
+  verdict qui change est écrit au **§ 58**, avec l'ancien et le nouveau t. Les anciens résultats restent dans la table `experiences`,
+  datés.
+- **Suivi réel (§ 4.54)** : ses règles étaient déclarées figées pour les prévisions déjà enregistrées. Aucune période n'a encore été
+  jugée (premier bilan en mai 2027) : le changement s'applique à toutes les prévisions, sur décision du propriétaire. Conséquence
+  écrite d'avance : il faut ν ≥ 7, donc T/(2h) ≥ 7, soit **353 semaines jugées au lieu de 202**. La première conclusion possible
+  recule de mars 2031 à **février 2034**. C'est le prix d'un test qui ne rejette pas à tort.
+- **Mise en œuvre** : `inference.t_moyenne` ; appels remplacés dans les modules cités ; `modele_risque.SEMAINES_CONCLUSION` ; tests.
+
 ---
+
+### 4.83 Comptes d'Alpha Vantage : une donnée manquante n'est plus un zéro (écrit le 11/12/2026, AVANT le code ; revue de décembre § F10 ; règle de construction, aucun essai)
+- **Constat** : `data_pipeline._safe_get` rend **0** pour une ligne de bilan absente. Les ratios calculés depuis Alpha Vantage
+  (rentabilité des fonds propres, marge, dette / fonds propres, valeur d'entreprise / EBITDA) ne sont plus affichés que pour les
+  titres **sans comptes SEC** (fiche du titre, carte « Est-il cher, rentable, solide ? ») ; le Z-Score d'Alpha Vantage ne sert plus
+  qu'à une comparaison dans le journal du cron (§ 4.52). Mais un zéro silencieux y fausse le résultat **sans le signaler** :
+  - une trésorerie absente gonfle la valeur d'entreprise ;
+  - une dette à court terme absente sous-estime la dette ;
+  - une composante absente du Z-Score (EBIT, bénéfices non distribués…) le tire vers le bas ou vers le haut.
+  La publication remplaçait ensuite tout 0 par « non disponible », ce qui effaçait aussi les **vrais** zéros (une société sans dette).
+- **Règle** :
+  1. une ligne absente vaut **inconnue** (`None`), jamais 0 ;
+  2. un ratio dont une composante est inconnue est **non publié** ; la dette totale se lit dans `shortLongTermDebtTotal`, sinon comme
+     somme de la dette à long et à court terme si **les deux** sont connues ;
+  3. le Z-Score d'Alpha Vantage n'est calculé que si ses cinq composantes sont connues (même règle que le Z-Score SEC, § 4.52) ;
+  4. la publication ne remplace plus 0 par « non disponible » pour les comptes mis à jour **après** ce changement ; les lignes plus
+     anciennes, calculées avec l'ancienne règle, gardent ce remplacement jusqu'à leur rafraîchissement.
+- **Ce qui ne change pas** : la formule (Altman 1968), le nombre d'actions du dernier rapport annuel, le choix SEC d'abord. La formule
+  Z″ pour les entreprises non industrielles n'est pas reprise : le Z-Score ne décide de rien (§ 4.52) et le secteur financier n'en a
+  pas.
+- **Graines (revue § M1, point 4)** : constat corrigé, rien à changer. Les modèles fixent déjà leur graine (`random_state=42` pour
+  XGBoost, graine pour le CNN et chaque tirage), et le contrôle de reproduction du § 53 donne des résultats identiques dans un même
+  passage ; l'écart d'un passage à l'autre vient des données (§ 53), dont l'empreinte est enregistrée avec chaque essai (§ 4.76).
 
 ## 8. Résultats de l'essai « XGBoost sur le niveau » (PR #28, lancé le 19/11/2026 23:05 UTC)
 
@@ -4580,3 +4786,151 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
     titres très gagnants de l'univers des survivants. Ce n'est pas une promesse : la règle demandait seulement de ne pas faire pire.
 - **Appli** : la règle prévoit une phrase de conseil dans « J'ajoute de l'argent » (onglet Europe). On demande d'abord l'accord de
   l'utilisateur.
+
+## 55. Résultat : rendement attendu sans la part historique (§ 4.79 ; lot du 11/12/2026 19:27 UTC, run n° 48858364916, PR #132)
+
+| États-Unis, 2006-2026 (20,5 ans), source hybride, révision 6 mois, frais | Rendement net | Volatilité | Perte maximale | Ordres par an | Erreur de suivi | Corrélation avec l'indice |
+|---|---|---|---|---|---|---|
+| `sharpe_max`, **H10** (en service) | **14,6 %/an** | 34,3 % | −65,3 % | 38 | 27,5 % | 0,60 |
+| `sharpe_max`, H0 (CAPM seul) | 8,4 %/an | 28,5 % | −72,8 % | 36 | 15,1 % | 0,87 |
+| `risque_15`, **H10** (en service) | **13,3 %/an** | 27,0 % | −43,4 % | 34 | 23,3 % | 0,54 |
+| `risque_15`, H0 (CAPM seul) | 10,4 %/an | 23,6 % | −55,3 % | 34 | 18,6 % | 0,64 |
+
+- **Règle de décision** : H0 passe la volatilité (R1) dans les deux portefeuilles, mais échoue sur la perte maximale (R2 : −7,5 et
+  −11,9 points, tolérance −2) et sur la rentabilité (R3 : −6,1 et −2,9 points, tolérance −0,5). **La part historique est gardée** ;
+  rien ne change.
+- **Constat prévu par le protocole** : écart-type entre titres de la part CAPM du rendement attendu **1,6 point**, de la part
+  historique **1,6 point**. Les deux pèsent autant, comme l'estimait la revue (§ F2).
+- **Lecture** :
+  - sans la part historique, le conseil se rapproche bien de l'indice (corrélation 0,87 au lieu de 0,60, erreur de suivi divisée
+    par près de 2), comme la théorie le prévoit ;
+  - mais il fait nettement moins bien. La part historique fonctionne ici comme un **pari de tendance sur 3 ans**, et ce pari a payé
+    sur 2006-2026 ;
+  - ce n'est **pas une preuve** que ce pari paiera : un seul chemin historique, et le biais du survivant le flatte (il manque au
+    laboratoire des faillis, que la tendance passée aurait pu faire retenir avant leur chute, § 19.1). La règle ne demandait pas de
+    preuve pour garder ce qui est en service, seulement de ne pas retirer ce qui coûte.
+
+## 56. Résultat : la méthode contre un ETF S&P 500 (§ 4.80 ; même lot, run n° 48858364916)
+
+| 2006-2026 (20,5 ans), 5 000 € au départ, source « Historique 3 ans », révision 6 mois | Rendement net | Après tout impôt | Volatilité | Perte maximale | Ordres par an |
+|---|---|---|---|---|---|
+| **A** — portefeuille conseillé `sharpe_max`, compte-titres | 7,5 %/an | **7,2 %/an** | 22,5 % | −59,4 % | 36 |
+| **A** — portefeuille conseillé `risque_15`, compte-titres | 7,6 %/an | 7,3 %/an | 17,7 % | −54,3 % | 34 |
+| **B** — ETF S&P 500 dans un PEA | 10,6 %/an | **9,7 %/an** | 19,3 % | −55,5 % | 1 ordre en 20 ans |
+| **C** — ETF S&P 500 sur un compte-titres | 10,6 %/an | 8,9 %/an | 19,3 % | −55,5 % | 1 ordre en 20 ans |
+
+- « Rendement net » : après frais, et pour A après l'impôt payé en route (plus-values des révisions et dividendes) ; « après tout
+  impôt » : tout vendu à la fin.
+- **Règle d'affichage** (`sharpe_max`) : A − B = **−2,5 points par an**, sous le seuil de +0,6 point. Verdict : **« l'ETF a fait au
+  moins aussi bien »**. La carte « Et un simple ETF ? » s'ouvre et le dit en tête (UX § 49).
+- **Lecture** :
+  - l'écart tient d'abord à l'impôt : sur le compte-titres, chaque révision réalise des plus-values (impôt payé en route : 4,9 % du
+    capital de départ par an pour `sharpe_max`), et 33,6 % de chaque dividende part en retenue et prélèvements sociaux. L'ETF, lui,
+    ne paie rien avant la sortie ;
+  - même à impôt égal (C, ETF sur un compte-titres), l'ETF fait mieux que A, de 1,7 point par an ;
+  - le biais du survivant flatte A : l'écart réel est probablement **plus grand** ;
+  - avec la source « IA + HAR » au lieu de l'historique, le § 41 donnait 10,5 %/an après la flat tax pour `sharpe_max`, mais sans
+    l'impôt des dividendes, qui retire encore environ 0,3 point (écart entre le § 41 et A ci-dessus, mêmes réglages avec la source
+    historique) : on retrouverait à peu près le niveau de B. Ce n'est pas le protocole
+    (qui suit le réglage par défaut de l'appli) et ce n'est pas un test.
+- **Ce que cela change** : rien dans le calcul du conseil ; l'appli dit, en tête de la carte, qu'un ETF S&P 500 dans un PEA a fait au
+  moins aussi bien, plus simplement. La question de fond (garder un conseil titre par titre sur un compte-titres) revient à
+  l'utilisateur.
+- **Note du propriétaire (12/12/2026)** : l'ETF dans un PEA allège la fiscalité par rapport aux actions seules. Décomposition des
+  2,5 points : 0,8 point vient de l'enveloppe PEA (B contre C) ; 1,7 point se perd déjà sur un même compte-titres (C contre A), par
+  l'impôt payé à chaque révision, l'impôt sur les dividendes et la méthode elle-même, que ces chiffres ne séparent pas. Piste gardée
+  en mémoire (ETAT_ACTUEL § 3 bis).
+
+## 57. Résultat : bêtas de Blume et covariance à corrélation constante (§ 4.81 ; lot du 11/12/2026 20:10 UTC, run n° 48865949139, PR #132)
+
+| États-Unis, 2006-2026 (20,5 ans), source hybride, révision 6 mois, frais | Rendement net | Volatilité | Perte maximale | Ordres par an |
+|---|---|---|---|---|
+| `sharpe_max`, **S** (en service) | 14,6 %/an | 34,3 % | −65,3 % | 38 |
+| `sharpe_max`, B (bêtas de Blume) | 12,1 %/an | 33,6 % | −64,1 % | 37 |
+| `sharpe_max`, C (corrélation constante) | 12,5 %/an | 35,2 % | −71,3 % | 39 |
+| `risque_15`, **S** (en service) | 13,5 %/an | 27,0 % | −43,4 % | 34 |
+| `risque_15`, B | 13,5 %/an | 26,8 % | −42,1 % | 34 |
+| `risque_15`, C | 13,2 %/an | 26,3 % | −44,0 % | 35 |
+
+- **Précision du bêta** (158 599 couples titre × date, 258 dates de rééquilibrage du backtest) : erreur quadratique moyenne face au
+  bêta réalisé sur les 126 séances suivantes **0,209** pour le bêta brut, **0,219** pour Blume. Blume fait **4,4 % moins bien** :
+  condition 1 non remplie.
+- **Précision du risque** : écart moyen entre volatilité prévue et réalisée du portefeuille, `sharpe_max` 12,0 points (S) contre
+  12,3 (C) ; `risque_15` 8,7 contre 8,8. La corrélation constante ne prévoit pas mieux : condition 1 non remplie.
+- **Décision** (règle du § 4.81) : **rien ne change** ; bêtas bruts et cible identité gardés.
+- **Lecture** :
+  - sur des bêtas estimés sur 3 ans de cours quotidiens, le retour vers 1 de Blume (calibré sur des bêtas mensuels des années 1930-60)
+    corrige trop ; un rétrécissement pondéré par la précision (Vasicek) serait le seul candidat restant, et le protocole ne le prévoyait
+    que si B échouait **de peu** : ce n'est pas le cas ;
+  - les deux variantes coûtent de toute façon 2,0 à 2,5 points par an au portefeuille `sharpe_max` : la condition 2 aurait aussi
+    échoué ;
+  - les rentabilités de S reproduisent celles du § 55 à 0,2 point près (bruit mesuré au § 53).
+
+## 58. Résultat : verdicts relancés avec l'inférence EWC (§ 4.82 ; lots du 11/12/2026, runs n° 48884938489 et 48889393491, PR #132)
+
+Relance demandée par le § 4.82 : chaque examen touché par le changement d'écart-type, avec les mêmes données et le même code
+qu'avant, sauf l'inférence. « Avant » : lot du 11/12/2026 20:52 UTC (run n° 48873322477) pour le jeu mensuel, et le dernier résultat
+consigné pour les autres. Le run n° 48886292199 (même code, quelques minutes plus tard) redonne les mêmes verdicts.
+
+### 58.1 Jeu mensuel (ce qui décide de la publication)
+
+| Examen | Avant (t ; seuil ; n effectif) | Après (t ; seuil ; n effectif) | Verdict |
+|---|---|---|---|
+| IA de risque à 6 mois, États-Unis | 7,34 ; 2,97 ; — | **10,35 ; 3,26** ; 19 | probant, **inchangé** : la volatilité prévue reste publiée |
+| IA de risque à 1 an, États-Unis | 3,76 ; 3,14 | 5,72 ; 3,86 ; **7** | **probant → non probant** |
+| IA de risque à 6 mois, Europe | 4,77 ; 2,44 | 5,82 ; 2,69 | probant, inchangé |
+| IA de risque à 1 an, Europe | 2,15 ; 2,29 | 3,71 ; 2,78 ; **5** | non probant, inchangé (désormais faute de recul) |
+| L'IA bat HAR sur l'ordre, États-Unis | 6,76 ; 2,72 ; 36,5 | 5,64 ; 2,88 ; 19 | l'IA reste, inchangé |
+| L'IA bat HAR sur l'ordre, Europe | 3,98 ; 2,87 ; 19,3 | 5,87 ; 3,25 ; 10 | l'IA reste, inchangé |
+| Hybride contre HAR en niveau (Diebold-Mariano), États-Unis | t = +2,31 | t = +1,79 | publié, inchangé |
+| Hybride contre HAR en niveau, Europe | t = −1,65 | t = −1,20 | publié, inchangé |
+| MCS et StepM (§ 4.57), HAR-X à 1 mois (§ 4.18), audit des biais (§ 4.21) | — | — | inchangés : ils utilisaient déjà le bootstrap par blocs ou EWC |
+
+- **Le seul verdict qui bascule** : le risque à **1 an** aux États-Unis. Le t monte, mais le nombre effectif de périodes tombe à 7 :
+  des prévisions à 1 an faites chaque semaine sur 2008-2026 ne donnent qu'environ 7 années indépendantes, et la règle en exige 8
+  (`MIN_PERIODES_SIGNAL`). C'est l'ancienne règle N/h qui comptait trop large. **Effet sur l'appli : aucun** ; la volatilité publiée
+  et le portefeuille n'utilisent que l'horizon 6 mois. La liste du laboratoire affiche « non probant » pour 1 an.
+- **Les t montent souvent** : EWC estime directement la variance de la moyenne au lieu de diviser par un nombre de périodes ;
+  quand les prévisions se chevauchent sans vagues fortes, il est moins sévère (§ 4.82, simulation). En échange, le **seuil** monte, car
+  il a moins de degrés de liberté. Les deux effets se compensent ici sans changer de décision.
+- Les chiffres « avant » et « après » des examens de l'hybride diffèrent un peu en QLIKE (0,422 et 0,417 pour l'hybride américain) :
+  les cours reçus entre deux lots changent un peu (bruit d'un passage à l'autre, § 53), sans rapport avec l'inférence.
+
+### 58.2 Autres examens touchés
+
+| Examen | Dernier résultat consigné | Après | Verdict |
+|---|---|---|---|
+| Sensibilité aux 4 réglages de l'IA | gain positif partout | gain positif partout, t de 5,8 à 9,9 | réussi, inchangé |
+| IA appliquée telle quelle au S&P MidCap 400 | même résultat | gain d'IC +0,015, t = 5,33 | même résultat, inchangé |
+| XGBoost sur le niveau (§ 8) | non candidate, t = −0,24 | non candidate, t = −0,90 | inchangé |
+| HAR remis à l'échelle (§ 9) | non candidat, t = −0,19 | non candidat, t = −1,08 | inchangé |
+| IA plus informée (§ 20.2) | non adoptée (règle 2), t = 5,1 | non adoptée, t = −0,06 (gain d'IC nul) | inchangé ; le gain du § 20.2 a disparu, ce que l'inférence n'explique pas (données et modèle ont changé depuis le 24/11) |
+| IA + climat de marché (§ 21.2) | non adoptée, t = 2,37 | non adoptée, t = 1,36 | inchangé |
+| Faisceau de signaux, États-Unis | aucun signal différent du hasard | 0 sur 5 (21 périodes indépendantes au lieu d'environ 40) | inchangé |
+| Faisceau, Europe | aucun signal différent du hasard | 0 sur 3 | inchangé |
+| IA contre EWMA, GARCH et HAR (§ 4.8, § 6.1) | « bascule sur HAR » | **« bascule sur GARCH »** | voir 58.3 |
+
+### 58.3 Références : la meilleure en niveau est désormais GARCH (sans lien avec l'inférence)
+
+| Méthode | QLIKE (§ 6.1, survivants seulement) | QLIKE (11/12/2026, avec les anciens membres) |
+|---|---|---|
+| GARCH(1,1) | 0,374 | **0,383** |
+| HAR | **0,332** | 0,396 |
+| Volatilité 3 mois | 0,449 | 0,451 |
+| IA | 0,425 | 0,457 |
+| EWMA | 0,493 | 0,504 |
+
+- La règle 1 du § 4.8 (« l'IA reste si elle bat la meilleure référence, sinon l'appli bascule sur cette référence ») choisit la
+  meilleure référence **sur la moyenne**, sans test entre références. Depuis l'ajout des anciens membres (§ 19), GARCH a une perte
+  moyenne un peu plus basse que HAR. Le choix de la référence ne dépend pas de l'écart-type : **ce changement n'est pas dû au § 4.82**.
+  Il n'avait pas été vu, cet examen ne faisant pas partie du jeu mensuel.
+- **Ce que disent les tests prévus pour ce cas** (§ 4.57, jeu mensuel du même jour) : HAR et GARCH sont **tous deux** dans l'ensemble
+  des meilleures méthodes à 90 % (p-value MCS de HAR 0,91) ; StepM ne montre pas que GARCH bat l'hybride publié (t = −0,34). L'écart
+  GARCH − HAR n'est donc pas distinguable du hasard.
+- **Décision : rien ne change dans l'appli.** Le niveau publié vient de HAR par la règle de l'hybride (§ 4.9), re-testée chaque mois, et
+  le § 4.57 la confirme. Basculer sur GARCH sur la foi d'un écart non significatif serait exactement le choix sur bruit que le § 4.76
+  interdit. Remplacer HAR par GARCH dans l'hybride serait un **essai compté**, avec son protocole écrit avant ; il n'est pas lancé.
+- **Correction de texte** : le verdict « bascule sur … » de cet examen ne commande rien ; il se lit désormais « meilleure référence
+  en moyenne », et la page d'état le dit (ETAT_ACTUEL § 3).
+- **Note du propriétaire (12/12/2026)** : pas d'essai pour l'instant ; la piste « GARCH à la place de HAR pour le niveau » est gardée
+  en mémoire (ETAT_ACTUEL § 3 bis).

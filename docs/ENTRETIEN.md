@@ -1,0 +1,59 @@
+# Thésée — entretien : ce qui peut casser sans qu'on touche à rien
+
+Page écrite le 12/12/2026 pour le propriétaire, qui ne fait pas l'entretien lui-même. Pour chaque point : ce qui casse, comment le voir,
+et la phrase à donner à Claude (ou à quiconque reprend le projet) pour le réparer. Rien ici ne demande d'agir aujourd'hui.
+
+---
+
+## 1. Les actions GitHub (les briques des workflows)
+
+Chaque workflow (`.github/workflows/*.yml`) utilise des « actions » écrites par d'autres : télécharger le code, installer Python,
+publier l'APK… Il y a deux façons de les désigner.
+
+| Façon | Exemple | Mise à jour | Risque |
+|---|---|---|---|
+| **Étiquette** | `actions/checkout@v5` | Automatique : l'auteur déplace `v5` vers chaque correctif | Si le compte de l'auteur est piraté, le code piégé tourne chez nous au passage suivant, avec nos secrets (incident réel : `tj-actions/changed-files`, mars 2025) |
+| **Empreinte** | `softprops/action-gh-release@3bb1273…  # v2.6.2` | Aucune : le code est figé | Aucun piratage possible de ce côté ; en échange, l'action vieillit et finit par casser |
+
+### Ce qui est en place (décision du 12/12/2026)
+
+- **Les 8 actions maintenues par GitHub** (`actions/checkout`, `setup-python`, `setup-node`, `setup-java`, `upload-artifact`,
+  `download-artifact`, `deploy-pages`, `upload-pages-artifact`) : **étiquettes**. Le risque est celui de GitHub lui-même, à qui le
+  projet fait déjà confiance.
+- **`softprops/action-gh-release`** (workflow de l'appli, `mobile.yml`, étape qui publie une version de l'APK) : **empreinte**. Elle
+  est maintenue par une personne hors de GitHub, et c'est elle qui publie l'APK que l'appli télécharge par sa mise à jour intégrée :
+  une version piégée pourrait installer un APK modifié sur le téléphone.
+
+### Ce qui cassera, et quand
+
+| Quoi | Quand (estimation) | Comment on le voit | Effet | Réparation |
+|---|---|---|---|---|
+| `softprops/action-gh-release`, figée | Quand GitHub retirera la version de Node.js qui la fait tourner (Node 24 : fin de vie annoncée en avril 2028) | D'abord un **avertissement** jaune dans le journal du workflow « Appli mobile » à la publication d'une version ; plus tard, **échec** de cette seule étape | Plus de nouvelle version de l'APK publiée. Le cron, le labo, la PWA et l'appli déjà installée continuent de marcher | Dire : « Mets à jour l'empreinte de softprops/action-gh-release vers sa dernière version (docs/ENTRETIEN.md § 1) ». Deux minutes |
+| Une action de GitHub sur une **vieille étiquette majeure** (`@v4`, `@v5`…) | Quand GitHub arrête cette version majeure, en général 2 à 4 ans après la suivante (exemple : `upload-artifact@v3`, arrêtée le 30/01/2025) | Avertissement dans les journaux des workflows, puis échec du workflow concerné | Selon l'action : cron, labo, tests ou appli arrêtés jusqu'à la réparation | Dire : « Passe les actions GitHub à leur dernière version majeure (docs/ENTRETIEN.md § 1) » |
+
+**À retenir** : les étiquettes ne suppriment pas l'entretien, elles en changent seulement le rythme. Dans les deux cas, il faut un jour
+quelqu'un pour changer une ligne. La seule différence pour `softprops` est **une** occasion de casse de plus, vers 2028, limitée à la
+publication de l'APK.
+
+### Si l'on veut revenir en arrière
+
+Remplacer, dans `.github/workflows/mobile.yml`, `softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # v2.6.2` par
+`softprops/action-gh-release@v2`. La mise à jour redevient automatique, et le risque de piratage décrit plus haut revient.
+
+### Pour ne plus avoir à y penser (non activé)
+
+Dependabot (outil de GitHub) peut proposer lui-même chaque mise à jour d'action, avec une PR fusionnée automatiquement quand les tests
+passent, après un délai de quelques jours qui laisse le temps de découvrir une version piégée. Il demande un réglage dans les
+paramètres du dépôt (« Allow auto-merge ») et un fichier `.github/dependabot.yml`. Non activé à ce jour : il ajoute un flux de PR
+automatiques.
+
+---
+
+## 2. Autres points d'entretien connus
+
+| Quoi | Ce qui casse | Comment on le voit | Réparation |
+|---|---|---|---|
+| **Yahoo Finance** (source non officielle, bibliothèque `yfinance`) | Yahoo change son site ; les cours ne se téléchargent plus | Passage « partiel » ou « erreur » dans l'appli (date de mise à jour figée), messages `[PIPELINE]` dans le journal du cron | « Mets à jour yfinance (requirements.txt) et vérifie le cron » |
+| **Alpha Vantage** (plan gratuit, 25 requêtes par jour) | Clé expirée ou offre modifiée | Avertissement « Clé Alpha Vantage absente » ou « premium » dans le journal du cron ; seuls les ratios des titres sans comptes SEC manquent | Nouvelle clé dans les secrets du dépôt (`ALPHA_VANTAGE_KEY`) |
+| **Fonction « Relancer le calcul »** (Supabase) | Refuse toute relance tant que le secret `RELANCE_EMAILS` n'est pas renseigné et la fonction redéployée (revue de décembre, S1) | Message « Relance non configurée » dans l'appli | Renseigner `RELANCE_EMAILS` dans Supabase, puis redéployer la fonction (README) |
+| **Versions Python figées** (`requirements*.txt`) | Une bibliothèque trop vieille finit par ne plus s'installer sur les machines de GitHub | Échec du workflow à l'étape d'installation | « Mets à jour les versions figées et relance les tests » |

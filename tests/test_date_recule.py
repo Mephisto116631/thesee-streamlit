@@ -48,6 +48,8 @@ def base(monkeypatch):
     monkeypatch.setattr(publish.db, "delete_in", lambda table, col, vals: etat["ecrit"].append(table))
     monkeypatch.setattr(publish.db, "progression", lambda *a, **k: None, raising=False)
     monkeypatch.setattr(fred, "taux_sans_risque", lambda *serie: None)
+    monkeypatch.setattr(publish, "taux_eurusd", lambda: None)               # pas de réseau dans les tests (Yahoo, STOXX)
+    monkeypatch.setattr(publish_europe, "mesure_vol_zone", lambda: None)
     publish.AVERTISSEMENTS.clear()
     return etat
 

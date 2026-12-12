@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 import fondamentaux_sec as fsec
+import inference as inf
 import modele_horizon as mh
 
 H = 126                      # 6 mois de bourse
@@ -39,7 +40,8 @@ def _taux_par_date(d: pd.DataFrame, masque: pd.Series) -> pd.Series:
 
 def stats_signal(data: pd.DataFrame, caract: str, sens: str, pas_jours: int = mh.PAS_ECHANTILLON) -> dict:
     """Taux de réussite (rendement relatif à 6 mois > 0, c'est-à-dire mieux que la médiane) quand le signal est favorable,
-    puis défavorable. Intervalle de confiance à 95 % sur la série des taux par date, avec les périodes indépendantes."""
+    puis défavorable. Intervalle de confiance à 95 % sur la série des taux par date : Student à ν degrés, erreur-type EWC
+    (les périodes de 6 mois se chevauchent ; METHODE § 4.82)."""
     d = data.dropna(subset=["rel"])
     if caract not in d:
         return {}
@@ -49,12 +51,11 @@ def stats_signal(data: pd.DataFrame, caract: str, sens: str, pas_jours: int = mh
         t = _taux_par_date(d, masque & d[caract].notna())
         if len(t) < 3:
             continue
-        n_eff = max(1.0, len(t) * pas_jours / H)
-        m, sd = float(t.mean()), float(t.std(ddof=1))
-        demi = 1.96 * sd / np.sqrt(n_eff)
+        bas, haut, r = inf.intervalle_moyenne(t.values, H / pas_jours)
+        m = r["ecart"]
         ecart = float(d.loc[masque & d[caract].notna(), "rel"].median())
-        out[nom] = {"taux": m, "ic_bas": m - demi, "ic_haut": m + demi, "n_dates": int(len(t)), "n_eff": round(n_eff, 1),
-                    "ecart_median": ecart, "different_du_hasard": bool(m - demi > 0.5 or m + demi < 0.5)}
+        out[nom] = {"taux": m, "ic_bas": bas, "ic_haut": haut, "n_dates": int(len(t)), "n_eff": round(r["n_effectif"], 1),
+                    "ecart_median": ecart, "different_du_hasard": bool(bas > 0.5 or haut < 0.5)}
     return out
 
 

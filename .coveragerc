@@ -1,0 +1,6 @@
+# Couverture des tests Python (revue de décembre 2026, § D5) : mesurée en CI, sans seuil imposé.
+[run]
+source = .
+omit =
+    tests/*
+    mobile/*

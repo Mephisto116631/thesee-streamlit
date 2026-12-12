@@ -215,8 +215,8 @@ function FiabiliteRisque() {
           <p class="verdict"><span class={`badge ${r.verdict === "probant" ? "good" : r.verdict === "non probant" || r.verdict === VERDICT_MOINS_BON ? "bad" : "neutral"}`}>{r.verdict}</span>{" "}
             {r.n_dates} prévisions hebdomadaires jugées 6 mois plus tard (jusqu'au {dateFr(r.derniere_date_jugee)}).</p>
           {r.verdict === "pas encore assez de recul" && r.conclusion_possible && <p class="hint">Ces chiffres ne concluent rien encore :
-            des prévisions à 6 mois faites chaque semaine se chevauchent, et il faut 8 périodes de 6 mois indépendantes. Première conclusion
-            possible vers <b>{moisAn(r.conclusion_possible)}</b>.</p>}
+            il faut environ 7 ans de prévisions hebdomadaires. Des prévisions à 6 mois faites chaque semaine se chevauchent, et le test doit
+            rester juste même quand le risque évolue par vagues. Première conclusion possible vers <b>{moisAn(r.conclusion_possible)}</b>.</p>}
           <div class="stats">
             <Stat label="IA" value={corr(r.ic_ia)} sub="IC réel" />
             <Stat label="Référence" value={corr(r.ic_reference)} sub="IC réel" />
@@ -228,7 +228,8 @@ function FiabiliteRisque() {
         <p class="hint" style={{ marginTop: 0 }}>{r?.premiere_prevision
           ? <>Prévisions enregistrées chaque semaine depuis le {dateFr(r.premiere_prevision)}. Premier bilan possible le <b>{dateFr(r.premier_bilan)}</b>
             {" "}(il faut attendre 6 mois pour connaître le risque réel)
-            {r.conclusion_possible && <>, première conclusion possible vers <b>{moisAn(r.conclusion_possible)}</b> (il faut 8 périodes de 6 mois indépendantes)</>}.
+            {r.conclusion_possible && <>, première conclusion possible vers <b>{moisAn(r.conclusion_possible)}</b> (il faut environ 7 ans de
+              prévisions hebdomadaires : elles se chevauchent, et le test doit rester juste même quand le risque évolue par vagues)</>}.
             {" "}En attendant, le test sur le passé ci-dessus fait foi.</>
           : "Le suivi commence à la prochaine synchronisation : la prévision de chaque titre sera enregistrée chaque semaine, puis comparée 6 mois plus tard au risque réellement observé."}</p>
       )}
@@ -239,6 +240,10 @@ function FiabiliteRisque() {
 }
 
 /** Examen approfondi : épreuves plus dures que le test habituel (règles fixées avant les tests). */
+/** UX § 55 : l'ancien libellé « bascule sur … » ne commandait rien (le niveau publié vient de HAR) ; même texte que le laboratoire. */
+export const libelleReferences = (v: string) =>
+  v.startsWith("bascule sur ") ? `l'IA ne bat pas ${v.slice("bascule sur ".length)} (meilleure référence en moyenne)` : v;
+
 function ExamenApprofondi() {
   const r = useData(api.examen);
   const eu = lireMarche() === "eu";
@@ -264,10 +269,12 @@ function ExamenApprofondi() {
         avant de lancer les essais (journal : docs/METHODE.md).{eu && <> Europe : épreuves européennes, sur les grandes valeurs
         d'aujourd'hui seulement (survivants).</>}</p>
       <ul class="liste-labo">
-        {ligne("examen_references", "Contre les méthodes reconnues", (v) => (v.startsWith("l'IA") ? "good" : "bad"), (d) => <>
+        {ligne("examen_references", "Contre les méthodes reconnues", (v) => (v === "l'IA reste" ? "good" : "neutral"), (d) => <>
           Perte QLIKE (plus bas = mieux) : IA {q(d.qlike?.ia)} · EWMA {q(d.qlike?.ewma)} · GARCH {q(d.qlike?.garch)} · HAR {q(d.qlike?.har)} ·
           volatilité 3 mois {q(d.qlike?.vol_3m)}. Contre la meilleure ({String(d.meilleure_reference ?? "").toUpperCase()}) :
-          force de la preuve <b>{pct(d.dm?.[d.meilleure_reference]?.force, 0, false)}</b> du seuil.</>)}
+          force de la preuve <b>{pct(d.dm?.[d.meilleure_reference]?.force, 0, false)}</b> du seuil.
+          {d.meilleure_reference && d.meilleure_reference !== "har" && <> Le niveau publié vient de HAR (hybride) : l'écart entre HAR et la
+            meilleure référence n'est pas distinguable du hasard (MCS, plus bas).</>}</>, libelleReferences)}
         {ligne("examen_hybride", "Hybride : ordre par l'IA, niveau par HAR", (v) => (v === "publié" ? "good" : "neutral"), (d) => <>
           QLIKE : hybride {q(d.qlike?.hybride)} · HAR {q(d.qlike?.har)} · IA {q(d.qlike?.ia)}. IC : hybride {pct(d.ic?.hybride, 1, false)} contre
           {" "}{pct(d.ic?.vol_3m, 1, false)} pour la volatilité 3 mois (force de la preuve {pct(d.force_ic, 0, false)} du seuil).

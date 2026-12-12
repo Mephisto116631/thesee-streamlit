@@ -95,6 +95,10 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
     `exclus` : {date: titres écartés} pour la base « sp500_sans_detresse » (METHODE § 4.52) ; à chaque date de
     rééquilibrage, on prend la dernière date de `exclus` qui ne la dépasse pas (aucune information future).
     Base « sp500_plafond_secteur » : mêmes titres que « sp500 », au plus pf.PLAFOND_SECTEUR par secteur (`secteurs`, § 4.53).
+    Base « sp500_capm_seul » : mêmes titres que « sp500 », rendement attendu sans la part historique (§ 4.79).
+    Bases « sp500_blume » et « sp500_lw_cc » : mêmes titres, bêtas de Blume, ou Ledoit-Wolf vers la corrélation constante (§ 4.81).
+    Chaque ligne porte aussi `disp_capm` et `disp_hist` : écart-type entre titres de la part CAPM et de la part historique du
+    rendement attendu (constat du § 4.79).
     `n_max_lignes` (§ 4.72) : une frontière par nombre maximal de lignes ; les portefeuilles s'appellent alors « {nom}_n{n} »
     (IA entraînée une seule fois). Sans lui : le nombre de l'appli, noms inchangés."""
     rf = pf.RF if rf is None else rf
@@ -147,7 +151,13 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
             if len(cand) < 10:
                 continue
             R = passe[cand]
-            mu, cov_hist = pf.estimations(R, marche.reindex(R.index), rf=rf)
+            p_hist = 0.0 if base == "sp500_capm_seul" else pf.POIDS_HISTORIQUE
+            mu, cov_hist = pf.estimations(R, marche.reindex(R.index), rf=rf, poids_historique=p_hist,
+                                          beta_blume=base == "sp500_blume",
+                                          cible_cov="correlation_constante" if base == "sp500_lw_cc" else "identite")
+            b = pf.betas(R, pf.rendements_marche(R, marche.reindex(R.index)))
+            disp = {"disp_capm": float((1 - p_hist) * pf.PRIME_RISQUE * np.std(b)),
+                    "disp_hist": float(p_hist * np.std(R.mean().values * pf.JOURS))}
             sd_hist = np.sqrt(np.diag(cov_hist))
             corr = cov_hist / np.outer(sd_hist, sd_hist)
             vols = {
@@ -187,7 +197,7 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
                                    "vol_prevue": float(np.sqrt(pf.variance(B, D, wv))),
                                    "rendement": float(np.prod(1 + r) - 1), "n_lignes": int((wv > 1e-6).sum()),
                                    "poids_secteur_max": float(poids_sect.max()) if len(poids_sect) else None,
-                                   "rendement_attendu": float(wv @ mu),
+                                   "rendement_attendu": float(wv @ mu), **disp,
                                    **({"poids": {cand[k]: float(wv[k]) for k in np.flatnonzero(wv > 1e-6)}}
                                       if garder_poids else {})})
         # Référence : l'indice lui-même (SPY) sur le même mois
@@ -312,7 +322,8 @@ LIQUIDITES = "_liquidites"   # argent vendu par un stop (§ 4.58), rémunéré a
 def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: str = "ia", base: str = "sp500",
                   capital: float = CAPITAL, derive_max: float = DERIVE_MAX, revision_mois: int = 1,
                   seuil_ligne: float = SEUIL_LIGNE, impot: float = 0.0, stop: dict | None = None,
-                  rf_jour: pd.Series | None = None, garder_serie: bool = False) -> dict:
+                  rf_jour: pd.Series | None = None, garder_serie: bool = False,
+                  impot_dividendes: float = 0.0, px_prix: pd.DataFrame | None = None) -> dict:
     """Rejoue jour par jour un portefeuille du backtest (lignes avec `poids`), frais déduits.
     revision_mois = 1 : on suit chaque nouvelle recommandation (si la composition change ou si une ligne dérive
     de plus de `derive_max`). revision_mois = 6 ou 12 : la cible n'est révisée qu'à ces dates ; entre deux,
@@ -325,12 +336,17 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
     {"type": "portefeuille", "seuil": 0.15} (valeur 15 % sous celle de la révision) ou {"type": "titre_tenu", "jours": 10,
     "seuils": {"calme": .., "moyenne": .., "agitee": ..}} (§ 4.59 : cours 10 séances d'affilée sous le seuil de sa classe). Seuil constaté à la clôture, vente à la clôture
     du jour suivant, argent en liquidités (rf_jour : taux quotidien) jusqu'à la révision suivante, jamais racheté avant.
-    garder_serie : ajoute `_valeurs` (valeur nette chaque jour, pd.Series) pour les comparaisons ; à retirer avant d'enregistrer."""
+    garder_serie : ajoute `_valeurs` (valeur nette chaque jour, pd.Series) pour les comparaisons ; à retirer avant d'enregistrer.
+    impot_dividendes > 0 (§ 4.80) : part de chaque dividende perdue (compte-titres : retenue américaine + prélèvements sociaux) ;
+    le dividende du jour est l'écart entre la rentabilité de `px` (cours ajustés) et celle de `px_prix` (cours de clôture). Le
+    dividende net, réinvesti dans la ligne, augmente son prix de revient."""
     g = res[(res["portefeuille"] == nom_pf) & (res["variante"] == variante) & (res["base"] == base)]
     g = g.dropna(subset=["poids"]).sort_values("date") if "poids" in g else g.iloc[0:0]
     if g.empty:
         return {}
     ret = px.pct_change().fillna(0.0)
+    ret_div = (dividendes_quotidiens(px, px_prix) if impot_dividendes > 0 and px_prix is not None else None)
+    impot_div_total = 0.0
     cibles = {pd.Timestamp(d): p for d, p in zip(g["date"], g["poids"])}
     if revision_mois > 1:
         garder = set(dates_revision(cibles, revision_mois))
@@ -414,7 +430,18 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
                         seuils = {k: float(stop["seuil"]) for k in croissance}
         rc = float(rf_j.at[jour]) if rf_j is not None else 0.0
         r = sum(wi * ret.at[jour, s] for s, wi in w.items() if s in ret.columns) + w.get(LIQUIDITES, 0.0) * rc
+        if ret_div is not None and w and jour in ret_div.index:          # § 4.80 : impôt sur les dividendes du jour
+            divs = {s: wi * valeur * float(ret_div.at[jour, s]) for s, wi in w.items() if s in ret_div.columns}
+            du = impot_dividendes * sum(divs.values())
+            if impot > 0:
+                for s, d_ in divs.items():
+                    if d_ > 0 and s in fisc.base:
+                        fisc.base[s] += d_ * (1 - impot_dividendes)
+        else:
+            du = 0.0
         valeur *= 1 + r
+        valeur -= du
+        impot_div_total += du
         if w:
             def facteur(s):
                 return 1 + (rc if s == LIQUIDITES else ret.at[jour, s])
@@ -465,6 +492,8 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
         final = valeur - fisc.liquider(valeur, w)
         out.update({"impot": impot, "rendement_apres_impot": float((max(final, 0.0) / capital) ** (1 / annees) - 1),
                     "impot_en_route_par_an": fisc.paye / capital / annees, "impot_final": (valeur - final) / capital})
+    if ret_div is not None and annees:
+        out["impot_dividendes_par_an"] = impot_div_total / capital / annees
     if actif_stop and annees:
         out.update({"ventes_stop_par_an": n_ventes_stop / annees, "part_liquidites": part_liq / max(len(jours), 1)})
     v = pd.Series(dict(valeurs))
@@ -480,6 +509,54 @@ def backtest_reel(res: pd.DataFrame, px: pd.DataFrame, nom_pf: str, variante: st
         out["part_semestres_au_dessus"] = float((sem > limite).mean())
         out["rapport_reel_limite_median"] = float((sem / limite).median())
         out["n_semestres"] = int(len(sem))
+    return out
+
+
+def dividendes_quotidiens(px: pd.DataFrame, px_prix: pd.DataFrame) -> pd.DataFrame:
+    """Dividende de chaque jour, en part de la valeur de la ligne (§ 4.80) : (1 + r ajusté) / (1 + r de clôture) − 1, jamais négatif.
+    Titre sans cours de clôture : 0."""
+    ra = px.pct_change()
+    rp = px_prix.reindex(index=px.index, columns=px.columns).pct_change()
+    d = ((1 + ra) / (1 + rp) - 1).clip(lower=0.0)
+    return d.replace([np.inf, -np.inf], np.nan).fillna(0.0)
+
+
+# ETF S&P 500 (§ 4.80) : frais de gestion, part des dividendes retenue (indice « net »), impôt à la sortie
+FRAIS_ETF = 0.0015
+RETENUE_DIVIDENDES_ETF = 0.15
+PRELEVEMENTS_SOCIAUX = 0.186
+FLAT_TAX = 0.314
+IMPOT_DIVIDENDES_CTO = 0.15 + PRELEVEMENTS_SOCIAUX     # retenue américaine + prélèvements sociaux (crédit d'impôt = impôt sur le revenu)
+
+
+def etf_reel(px: pd.DataFrame, px_prix: pd.DataFrame | None, indice: str, debut: str, fin: str, impot_final: float,
+             capital: float = CAPITAL, frais_gestion: float = FRAIS_ETF, retenue: float = RETENUE_DIVIDENDES_ETF,
+             frais_ordre: float = FRAIS_ORDRE, ecart: float = ECART_PRIX) -> dict:
+    """Un ETF qui suit l'indice `indice` (§ 4.80), acheté en une fois le premier jour après `debut`, gardé jusqu'à `fin` :
+    rentabilité dividendes compris, moins `retenue` des dividendes, moins `frais_gestion` par an ; un ordre au départ ; à la fin,
+    `impot_final` sur le gain (PEA de plus de 5 ans : prélèvements sociaux ; compte-titres : flat tax). Mêmes mesures que
+    backtest_reel."""
+    if indice not in px:
+        return {}
+    s = px[indice]
+    jours = s.index[(s.index > pd.Timestamp(debut)) & (s.index <= pd.Timestamp(fin))]
+    if len(jours) < 2:
+        return {}
+    r = s.pct_change().reindex(jours).fillna(0.0)
+    if px_prix is not None and indice in px_prix:
+        r = r - retenue * dividendes_quotidiens(px[[indice]], px_prix[[indice]])[indice].reindex(jours).fillna(0.0)
+    r = r - frais_gestion / 252
+    depart = capital - frais_ordre - ecart * capital
+    v = depart * (1 + r).cumprod()
+    annees = len(r) / 252
+    gain = float(v.iloc[-1]) - capital
+    final = float(v.iloc[-1]) - impot_final * max(0.0, gain)
+    out = {"rendement_net": float((float(v.iloc[-1]) / capital) ** (1 / annees) - 1),
+           "rendement_apres_impot": float((max(final, 0.0) / capital) ** (1 / annees) - 1),
+           "volatilite": float(r.std() * np.sqrt(252)), "ordres_par_an": 1 / annees, "annees": annees,
+           "impot": impot_final, "frais_gestion": frais_gestion, "retenue_dividendes": retenue}
+    out.update(courbe_mensuelle(v / capital * 100.0))
+    out.pop("courbe", None)
     return out
 
 
@@ -1355,11 +1432,13 @@ HORIZONS_SUIVI = (21, 63, 126)       # 1, 3 et 6 mois de bourse
 PORTEFEUILLES_SUIVI = ("sharpe_max", "risque_12", "risque_15")
 
 
-def ecart_suivi(px: pd.DataFrame, poids: dict, d, h: int, indice: str = mh.INDICE,
+def ecart_suivi(px: pd.DataFrame, poids: dict, d, h: int, indice: str | None = None,
                 jours: int = pf.JOURS_ESTIMATION) -> dict | None:
     """Portefeuille acheté à la clôture de d et gardé tel quel h séances : rentabilité réelle contre l'attendu vu l'indice.
     attendu = β_p r_indice (taux sans risque pris à 0 au laboratoire) ; zone ± Z σ_propre √t ; β_p, σ_p et σ_indice sur les
-    3 ans précédant d (rentabilités quotidiennes du portefeuille de la date). Comme l'appli (§ 4.44)."""
+    3 ans précédant d (rentabilités quotidiennes du portefeuille de la date). Comme l'appli (§ 4.44).
+    `indice` : par défaut l'indice du passage, lu à l'appel (et non figé à l'import : revue § D2)."""
+    indice = indice or mh.INDICE
     d = pd.Timestamp(d)
     if indice not in px or d not in px.index:
         return None
@@ -1391,9 +1470,10 @@ def ecart_suivi(px: pd.DataFrame, poids: dict, d, h: int, indice: str = mh.INDIC
 
 
 def couverture_suivi(res: pd.DataFrame, px: pd.DataFrame, variante: str = "hybride", base: str = "sp500",
-                     portefeuilles=PORTEFEUILLES_SUIVI, horizons=HORIZONS_SUIVI, indice: str = mh.INDICE) -> dict:
+                     portefeuilles=PORTEFEUILLES_SUIVI, horizons=HORIZONS_SUIVI, indice: str | None = None) -> dict:
     """Part des dates où l'écart réel tombe dans la zone habituelle (attendu : 90 %), par portefeuille et par horizon,
     au-dessus et en dessous, demi-largeur médiane de la zone ; moyennes des portefeuilles par horizon (§ 4.44)."""
+    indice = indice or mh.INDICE
     g = res[(res["variante"] == variante) & (res["base"] == base) & res["portefeuille"].isin(portefeuilles)]
     g = g.dropna(subset=["poids"]) if "poids" in g else g.iloc[0:0]
     parts, dessus, dessous, n, demi = {}, {}, {}, {}, {}

@@ -2,6 +2,7 @@
 # ==============================================================================
 # PIPELINE ETL — Yahoo Finance + Alpha Vantage -> Supabase (exécuté par le cron, cron_sync.py)
 # ==============================================================================
+import math
 import time
 import requests
 import pandas as pd
@@ -9,16 +10,18 @@ import yfinance as yf
 
 import db
 import utils
+from journal import log
 
 CLE_ALPHA_VANTAGE = db._get_secret("ALPHA_VANTAGE_KEY")
+URL_ALPHA_VANTAGE = "https://www.alphavantage.co/query"
 
 
 def _info(msg: str) -> None:
-    print(f"[PIPELINE] {msg}")
+    log.info(f"[PIPELINE] {msg}")
 
 
 def _avert(msg: str) -> None:
-    print(f"[PIPELINE][WARN] {msg}")
+    log.warning(f"[PIPELINE][WARN] {msg}")
 
 
 # ------------------------------------------------------------------------------
@@ -135,34 +138,42 @@ def _av_message(data) -> str:
 #    D = Capitalisation boursière / Total passifs
 #    E = Chiffre d'affaires / Total actifs
 # ------------------------------------------------------------------------------
-def _safe_get(d: dict, key: str, default: float = 0.0) -> float:
+def _safe_get(d: dict, key: str) -> float | None:
+    """Ligne de bilan en nombre ; absente ou illisible : None, jamais 0 (METHODE § 4.83)."""
     v = d.get(key)
     if v in (None, "None", "-", ""):
-        return default
+        return None
     try:
-        return float(v)
+        x = float(v)
     except (TypeError, ValueError):
-        return default
+        return None
+    return x if math.isfinite(x) else None
 
 
-def ratios_depuis_bilans(bs0: dict, inc0: dict, prix: float) -> dict | None:
+def _somme(*v: float | None) -> float | None:
+    return None if any(x is None for x in v) else float(sum(v))
+
+
+def ratios_depuis_bilans(bs0: dict, inc0: dict, prix: float | None) -> dict | None:
     """Z-Score Altman + fondamentaux calculés depuis le dernier exercice annuel.
 
     L'endpoint OVERVIEW d'Alpha Vantage (ROE, marge, EV/EBITDA
     « TTM ») est désormais réservé aux offres payantes. BALANCE_SHEET et INCOME_STATEMENT
     restent gratuits : on recalcule les mêmes ratios à partir du dernier
     exercice annuel (et non des 12 derniers mois glissants).
+    Une composante inconnue rend le ratio inconnu (None), jamais 0 (METHODE § 4.83).
     Retourne None si le bilan est inexploitable.
     """
     total_assets = _safe_get(bs0, "totalAssets")
-    if total_assets <= 0:
+    if total_assets is None or total_assets <= 0:
         return None
     total_liabilities = _safe_get(bs0, "totalLiabilities")
     equity = _safe_get(bs0, "totalShareholderEquity")
     shares_out = _safe_get(bs0, "commonStockSharesOutstanding")
     cash = _safe_get(bs0, "cashAndCashEquivalentsAtCarryingValue")
-    dette = _safe_get(bs0, "shortLongTermDebtTotal") or (
-        _safe_get(bs0, "longTermDebt") + _safe_get(bs0, "shortTermDebt"))
+    dette = _safe_get(bs0, "shortLongTermDebtTotal")
+    if dette is None:
+        dette = _somme(_safe_get(bs0, "longTermDebt"), _safe_get(bs0, "shortTermDebt"))
 
     revenue = _safe_get(inc0, "totalRevenue")
     ebit = _safe_get(inc0, "ebit")
@@ -170,24 +181,27 @@ def ratios_depuis_bilans(bs0: dict, inc0: dict, prix: float) -> dict | None:
     net_income = _safe_get(inc0, "netIncome")
     operating_income = _safe_get(inc0, "operatingIncome")
 
-    market_cap = (prix or 0.0) * shares_out
-
-    A = (_safe_get(bs0, "totalCurrentAssets") - _safe_get(bs0, "totalCurrentLiabilities")) / total_assets
-    B = _safe_get(bs0, "retainedEarnings") / total_assets
-    C = ebit / total_assets
-    D = market_cap / total_liabilities if total_liabilities > 0 else 0.0
-    E = revenue / total_assets
-    z = 1.2 * A + 1.4 * B + 3.3 * C + 0.6 * D + 1.0 * E
+    market_cap = prix * shares_out if prix and prix > 0 and shares_out and shares_out > 0 else None
 
     def ratio(num, den):
-        return round(num / den, 4) if den and den > 0 else None
+        return round(num / den, 4) if num is not None and den is not None and den > 0 else None
 
+    actif_courant, passif_courant = _safe_get(bs0, "totalCurrentAssets"), _safe_get(bs0, "totalCurrentLiabilities")
+    fonds_roulement = None if actif_courant is None or passif_courant is None else actif_courant - passif_courant
+    retenus = _safe_get(bs0, "retainedEarnings")
+    composantes = [fonds_roulement, retenus, ebit, market_cap, revenue]
+    z = None
+    if all(c is not None for c in composantes) and total_liabilities and total_liabilities > 0:
+        z = round(1.2 * fonds_roulement / total_assets + 1.4 * retenus / total_assets + 3.3 * ebit / total_assets
+                  + 0.6 * market_cap / total_liabilities + 1.0 * revenue / total_assets, 3)
+
+    ev = None if market_cap is None or dette is None or cash is None else market_cap + dette - cash
     return {
-        "z_score": round(z, 3),
+        "z_score": z,
         "roe": ratio(net_income, equity),                        # fraction (0.25 = 25 %)
         "margin": ratio(operating_income, revenue),              # fraction
         "debt_eq": ratio(dette, equity),                         # multiple
-        "ev_ebitda": ratio(market_cap + dette - cash, ebitda) if market_cap > 0 else None,
+        "ev_ebitda": ratio(ev, ebitda),
     }
 
 
@@ -221,12 +235,13 @@ def sync_bilans(tickers: list[str], prix_actuels: dict) -> tuple[pd.DataFrame, p
     for i, t in enumerate(a_rafraichir):
         _info(f"Bilans : {i}/{total} — {t}...")
         try:
-            url_bs = f"https://www.alphavantage.co/query?function=BALANCE_SHEET&symbol={t}&apikey={CLE_ALPHA_VANTAGE}"
-            bs = requests.get(url_bs, timeout=10).json()
+            # Clé passée en paramètre, jamais écrite dans une URL qu'une erreur pourrait afficher (revue de décembre, § D6)
+            bs = requests.get(URL_ALPHA_VANTAGE, params={"function": "BALANCE_SHEET", "symbol": t, "apikey": CLE_ALPHA_VANTAGE},
+                              timeout=10).json()
             time.sleep(13)  # Rate limit Alpha Vantage (plan gratuit : 5 req/min)
 
-            url_is = f"https://www.alphavantage.co/query?function=INCOME_STATEMENT&symbol={t}&apikey={CLE_ALPHA_VANTAGE}"
-            inc = requests.get(url_is, timeout=10).json()
+            inc = requests.get(URL_ALPHA_VANTAGE, params={"function": "INCOME_STATEMENT", "symbol": t, "apikey": CLE_ALPHA_VANTAGE},
+                               timeout=10).json()
             time.sleep(13)
 
             if not bs.get("annualReports") or not inc.get("annualReports"):
@@ -237,16 +252,18 @@ def sync_bilans(tickers: list[str], prix_actuels: dict) -> tuple[pd.DataFrame, p
             r = ratios_depuis_bilans(bs["annualReports"][0], inc["annualReports"][0], prix_actuels.get(t, 0.0))
             if r is None:
                 continue
-            z_records.append({"symbol": t, "z_score": r["z_score"], "last_updated": aujourdhui})
+            if r["z_score"] is not None:   # Z-Score : seulement si ses cinq composantes sont connues (§ 4.83)
+                z_records.append({"symbol": t, "z_score": r["z_score"], "last_updated": aujourdhui})
             fonda_records.append({"symbol": t, "roe": r["roe"], "margin": r["margin"],
                                   "debt_eq": r["debt_eq"], "ev_ebitda": r["ev_ebitda"],
                                   "last_updated": aujourdhui})
         except Exception as e:
             _avert(f"Erreur Alpha Vantage sur {t} : {e}")
 
-    if z_records:
-        _info(f"{len(z_records)} bilan(s) mis à jour (fondamentaux + Z-Score)")
-        db.upsert_zscore_data(z_records)
+    if fonda_records:
+        _info(f"{len(fonda_records)} bilan(s) mis à jour, dont {len(z_records)} avec un Z-Score")
+        if z_records:
+            db.upsert_zscore_data(z_records)
         db.upsert_fonda_data(fonda_records)
 
     return db.fetch_fonda_data(tickers), db.fetch_zscore_data(tickers)

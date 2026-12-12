@@ -7,6 +7,7 @@
 import pandas as pd
 import requests
 from io import StringIO
+from journal import log
 
 _HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
@@ -104,7 +105,7 @@ def get_sp500_tickers() -> pd.DataFrame:
             df["indice"] = "S&P 500"
             return df
         except Exception as e_wiki:
-            print(
+            log.warning(
                 "[UNIVERS][WARN] "
                 f"Impossible de charger la liste S&P 500 (CSV: {e_csv} / Wikipedia: {e_wiki}) "
                 "— repli sur liste statique réduite."
@@ -146,7 +147,7 @@ def get_nasdaq100_tickers() -> pd.DataFrame:
         out["indice"] = "Nasdaq-100"
         return out
     except Exception as e:
-        print(f"[UNIVERS] Liste Nasdaq-100 Wikipedia indisponible ({e}) — repli sur la liste statique (101 titres).")
+        log.warning(f"[UNIVERS] Liste Nasdaq-100 Wikipedia indisponible ({e}) — repli sur la liste statique (101 titres).")
         return pd.DataFrame({
             "symbol": FALLBACK_NASDAQ100,
             "nom": FALLBACK_NASDAQ100,
@@ -219,7 +220,7 @@ def completer_yahoo(df: pd.DataFrame, infos=None) -> pd.DataFrame:
         if SECTEURS_GICS.get(d.get("secteur_yahoo")) and df.at[i, "secteur"] == "Inconnu":
             df.at[i, "secteur"] = SECTEURS_GICS[d["secteur_yahoo"]]
             n_sect += 1
-    print(f"[UNIVERS] § 4.67 : {len(a_faire)} titres sans nom ou sans secteur ; Yahoo a donné {n_nom} noms et {n_sect} secteurs.")
+    log.info(f"[UNIVERS] § 4.67 : {len(a_faire)} titres sans nom ou sans secteur ; Yahoo a donné {n_nom} noms et {n_sect} secteurs.")
     return df
 
 

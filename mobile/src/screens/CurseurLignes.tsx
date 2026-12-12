@@ -24,7 +24,8 @@ export function CurseurLignes({ n, eu }: { n: number; eu: boolean }) {
           <p class="hint">Essai du labo{eu ? ", mesuré aux États-Unis (pas encore en Europe)" : ""} : 200 € tous les 2 mois de 2006
             à 2026, 1 € par ordre.
             <Info>Chaque cran rejoue la méthode avec au plus ce nombre de lignes. Moins de lignes passe moins d'ordres, mais l'écart de
-              rendement pèse bien plus que les frais économisés. Une part des écarts vient du hasard des titres retenus.
+              rendement pèse bien plus que les frais économisés. Une part des écarts vient du hasard des titres retenus. Il manque environ
+              39 % des membres de 2008 (faillis, rachetés) : ces rendements sont flattés ; l'écart entre les crans compte plus que leur niveau.
               {choix === 12 ? " Aucun nombre plus petit n'a passé la règle du labo : 12 reste le réglage par défaut." : ""}</Info></p>
           {m ? <LigneMesure n={n} m={m} /> : <p class="hint">{n} lignes : pas mesuré.</p>}
           {n !== 12 && <LigneMesure n={12} m={ref} defaut />}
