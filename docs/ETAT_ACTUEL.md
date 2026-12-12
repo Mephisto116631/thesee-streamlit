@@ -54,6 +54,17 @@ Les hypothèses chiffrées (taux sans risque, prime de risque, contraintes, rév
 
 ---
 
+## 3 bis. Pistes gardées en mémoire (non lancées)
+
+Notes du propriétaire : rien n'est testé ni changé, mais la piste reste visible ici pour un jour.
+
+| Piste | Pourquoi la garder | Pourquoi ne pas la lancer maintenant | Où le lire |
+|---|---|---|---|
+| **GARCH à la place de HAR pour le niveau de risque** (dans l'hybride : ordre par l'IA, niveau par GARCH) | Depuis l'ajout des anciens membres, GARCH a la perte moyenne la plus basse des méthodes classiques (QLIKE 0,383 contre 0,396 pour HAR) | L'écart n'est pas distinguable du hasard (HAR et GARCH tous deux dans l'ensemble des meilleures, MCS) ; ce serait un essai compté dans le budget annuel. Décision du 12/12/2026 : pas d'essai pour l'instant | METHODE § 58.3 |
+| **ETF S&P 500 dans un PEA plutôt que des actions américaines sur un compte-titres** | Sur 2006-2026, l'ETF dans un PEA a fait 9,7 %/an après impôt, contre 7,2 % pour le conseil `sharpe_max` sur un compte-titres (−2,5 points). La fiscalité y pèse beaucoup, comme le note le propriétaire | Décomposition des 2,5 points : **0,8 point** vient de l'enveloppe PEA elle-même (ETF dans un PEA contre ETF sur un compte-titres : 9,7 contre 8,9 %) ; **1,7 point** se perd déjà sur un même compte-titres (ETF 8,9 % contre conseil 7,2 %), du fait de l'impôt payé à chaque révision, de l'impôt sur les dividendes et de la méthode elle-même, que ces chiffres ne permettent pas de séparer. Garder ou non un conseil titre par titre reste une décision du propriétaire | METHODE § 56 ; carte « Et un simple ETF ? » (UX § 49) |
+
+---
+
 ## 4. Limites connues
 
 - **Biais du survivant** : le laboratoire ne retrouve qu'une partie des membres passés du S&P 500 (§ 19) et seulement les titres

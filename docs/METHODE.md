@@ -4836,6 +4836,10 @@ Run n° 47675618971 : 31 minutes pour les 8 essais, sous la limite de 3 heures. 
 - **Ce que cela change** : rien dans le calcul du conseil ; l'appli dit, en tête de la carte, qu'un ETF S&P 500 dans un PEA a fait au
   moins aussi bien, plus simplement. La question de fond (garder un conseil titre par titre sur un compte-titres) revient à
   l'utilisateur.
+- **Note du propriétaire (12/12/2026)** : l'ETF dans un PEA allège la fiscalité par rapport aux actions seules. Décomposition des
+  2,5 points : 0,8 point vient de l'enveloppe PEA (B contre C) ; 1,7 point se perd déjà sur un même compte-titres (C contre A), par
+  l'impôt payé à chaque révision, l'impôt sur les dividendes et la méthode elle-même, que ces chiffres ne séparent pas. Piste gardée
+  en mémoire (ETAT_ACTUEL § 3 bis).
 
 ## 57. Résultat : bêtas de Blume et covariance à corrélation constante (§ 4.81 ; lot du 11/12/2026 20:10 UTC, run n° 48865949139, PR #132)
 
@@ -4928,3 +4932,5 @@ consigné pour les autres. Le run n° 48886292199 (même code, quelques minutes 
   interdit. Remplacer HAR par GARCH dans l'hybride serait un **essai compté**, avec son protocole écrit avant ; il n'est pas lancé.
 - **Correction de texte** : le verdict « bascule sur … » de cet examen ne commande rien ; il se lit désormais « meilleure référence
   en moyenne », et la page d'état le dit (ETAT_ACTUEL § 3).
+- **Note du propriétaire (12/12/2026)** : pas d'essai pour l'instant ; la piste « GARCH à la place de HAR pour le niveau » est gardée
+  en mémoire (ETAT_ACTUEL § 3 bis).
