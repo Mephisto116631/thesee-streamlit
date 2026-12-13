@@ -1,6 +1,6 @@
 # Univers « Europe · PEA » (docs/METHODE.md § 4.40)
 
-Construit le 2026-12-12 : **255 titres retenus**, 9 exclus, 3 doublons de cotation, 14 trop peu échangés (moins de 1 M€ par jour), 0 sans symbole trouvé.
+Construit le 2026-12-13 : **255 titres retenus**, 9 exclus, 3 doublons de cotation, 14 trop peu échangés (moins de 1 M€ par jour), 0 sans symbole trouvé.
 
 ## Pages lues
 - **CAC 40** (40 membres attendus) : 20 tableaux
@@ -105,7 +105,7 @@ Construit le 2026-12-12 : **255 titres retenus**, 9 exclus, 3 doublons de cotati
 - PHR.LS (Pharol, S.A.) : 0.11 M€ par jour
 - POST.VI (Österreichische Post AG) : 0.89 M€ par jour
 - SBO.VI (SBO AG) : 0.69 M€ par jour
-- SEM.LS (Semapa - Sociedade de Investimento e Gestão, SGPS, S.A.) : 0.36 M€ par jour
+- SEM.LS (Semapa - Sociedade de Investimento e Gestão, SGPS, S.A.) : 0.37 M€ par jour
 
 ## Symboles corrigés
 - Aperam (BEL 20) : APAM.BR -> APAM.AS
