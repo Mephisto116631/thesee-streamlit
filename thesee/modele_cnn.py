@@ -67,11 +67,11 @@ class CNN:
 
 def construire_courbes(market_raw: pd.DataFrame, symboles: list[str], data: pd.DataFrame) -> np.ndarray:
     """Tableau (lignes de data, 2 canaux, SEQ jours), sans information future (fenêtre finissant à la date)."""
-    m = market_raw[market_raw["symbol"].isin(set(symboles) | {mh.INDICE})]
+    m = market_raw[market_raw["symbol"].isin(set(symboles) | {mh.indice()})]
     px = m.pivot_table(index="date", columns="symbol", values="close").sort_index().ffill(limit=5)
     vol = m.pivot_table(index="date", columns="symbol", values="volume").sort_index().reindex(px.index)
     ret = px.pct_change()
-    exc = ret.sub(ret[mh.INDICE], axis=0) if mh.INDICE in ret else ret
+    exc = ret.sub(ret[mh.indice()], axis=0) if mh.indice() in ret else ret
     sigma = ret.rolling(SEQ).std()
     lvol = np.log((vol / vol.rolling(SEQ).mean()).replace(0, np.nan))
     pos = {d: i for i, d in enumerate(px.index)}
@@ -107,8 +107,8 @@ def entrainer_cnn(market_raw: pd.DataFrame, symboles: list[str], nom: str,
         X = mh.filtrer_couverture(X, market_raw, symboles, couverture_min)
     dates = np.sort(X["date"].unique())[::PAS_DATES]
     X = X[X["date"].isin(dates)]
-    tr = mh.cours_ajustes(market_raw, set(symboles) | {mh.INDICE}).reindex(px.index).ffill(limit=5)   # § 4.28
-    serie_m = tr[mh.INDICE] if mh.INDICE in tr else pd.Series(dtype=float)
+    tr = mh.cours_ajustes(market_raw, set(symboles) | {mh.indice()}).reindex(px.index).ffill(limit=5)   # § 4.28
+    serie_m = tr[mh.indice()] if mh.indice() in tr else pd.Series(dtype=float)
     Y = mh.cible(tr.reindex(columns=px.columns), pd.DatetimeIndex(dates), h, cible_mode,
                  serie_m if not serie_m.empty else None, secteurs)
     data = X.merge(Y, on=["date", "symbol"]).dropna(subset=mh.FEATURES + ["y"])

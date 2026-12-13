@@ -10,6 +10,7 @@ import yfinance as yf
 
 from thesee import db
 from thesee import utils
+from thesee import passage
 from thesee.journal import log
 
 CLE_ALPHA_VANTAGE = db._get_secret("ALPHA_VANTAGE_KEY")
@@ -30,7 +31,6 @@ def _avert(msg: str) -> None:
 HISTORIQUE_DEBUT = "2020-01-01"       # stocké dans Supabase (appli, indicateurs, portefeuille)
 HISTORIQUE_LONG_DEBUT = "2005-01-01"  # téléchargé à chaque passage mais NON stocké : sert seulement à
                                       # évaluer les modèles « horizon » (6 mois / 1 an) sur assez d'années
-_HISTORIQUE_LONG: dict[str, pd.DataFrame] = {}
 MARGE_JOURS = 5          # on ré-écrit les derniers jours (corrections Yahoo, jours fériés)
 
 
@@ -104,13 +104,13 @@ def _sync_incremental(tickers: list[str], table: str, cle_long: str | None = Non
     out["date"] = pd.to_datetime(out["date"])
     out = out.sort_values(["symbol", "date"]).reset_index(drop=True)
     # Le reste du calcul garde l'historique habituel ; le long historique est mis de côté pour les modèles horizon.
-    _HISTORIQUE_LONG[cle_long or table] = out
+    passage.courant().historique_long[cle_long or table] = out   # appartient au passage (revue § D2)
     return out[out["date"] >= pd.Timestamp(HISTORIQUE_DEBUT)].reset_index(drop=True)
 
 
 def historique_long(table: str = "market_data") -> pd.DataFrame | None:
     """Historique depuis HISTORIQUE_LONG_DEBUT téléchargé pendant ce passage du cron (None sinon)."""
-    return _HISTORIQUE_LONG.get(table)
+    return passage.courant().historique_long.get(table)
 
 
 # ------------------------------------------------------------------------------

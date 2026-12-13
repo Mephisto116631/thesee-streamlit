@@ -58,12 +58,12 @@ def test_vue_europeenne_avec_le_credit_de_la_zone_euro():
 
 
 def test_credit_europe_absent_avertit(monkeypatch):
-    publish.AVERTISSEMENTS.clear()
+    publish.avertissements().clear()
     monkeypatch.setattr(fred, "spread_europe", lambda: pd.DataFrame())
     assert publish_europe.credit_europe() is None
     monkeypatch.setattr(fred, "spread_europe", lambda: (_ for _ in ()).throw(RuntimeError("400 Bad Request")))
     assert publish_europe.credit_europe() is None
-    assert sum("BAMLHE00EHYIOAS" in a for a in publish.AVERTISSEMENTS) == 2
+    assert sum("BAMLHE00EHYIOAS" in a for a in publish.avertissements()) == 2
     monkeypatch.setattr(fred, "spread_europe", lambda: _serie())
     assert len(publish_europe.credit_europe()) > 800
 

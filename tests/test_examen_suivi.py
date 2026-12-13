@@ -71,13 +71,14 @@ def test_couverture_basse_quand_le_risque_propre_change_de_niveau():
 
 
 def test_indice_par_defaut_lu_a_l_appel():
-    """Revue § D2 : l'indice par défaut suit indice_marche (passage européen), il n'est pas figé à « SPY » à l'import."""
-    from thesee import modele_horizon as mh
+    """Revue § D2 : l'indice par défaut suit le marché du calcul (passage européen), il n'est pas figé à « SPY » à l'import."""
+    from thesee import marches
+    from thesee.marches import EU
     px, _ = _px()
     d = px.index[pf.JOURS_ESTIMATION + 10]
     assert bt.ecart_suivi(px, {"T0": 1.0}, d, 21) is not None              # SPY, indice par défaut des États-Unis
-    with mh.indice_marche("EXSI.DE"):
+    with marches.sur_le_marche(EU):
         assert bt.ecart_suivi(px, {"T0": 1.0}, d, 21) is None              # indice du passage absent des cours : rien
     px_eu = px.rename(columns={"SPY": "EXSI.DE"})
-    with mh.indice_marche("EXSI.DE"):
+    with marches.sur_le_marche(EU):
         assert bt.ecart_suivi(px_eu, {"T0": 1.0}, d, 21) == bt.ecart_suivi(px, {"T0": 1.0}, d, 21, indice="SPY")

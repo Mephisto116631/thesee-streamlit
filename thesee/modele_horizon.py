@@ -32,7 +32,6 @@
 #     Limite restante : Yahoo n'a plus les cours des titres disparus (faillites,
 #     rachats), ils manquent encore — les résultats restent un peu optimistes.
 # ==============================================================================
-from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -40,13 +39,13 @@ import pandas as pd
 
 from thesee import fondamentaux_sec as fsec
 from thesee import inference as inf
+from thesee import marches
 
 HORIZONS = {"court": 21, "6m": 126, "1a": 252}
 FICHIER_COMPOSITION = Path(__file__).resolve().parents[1] / "data" / "sp500_historique.csv"
 MIN_MEMBRES = 50             # en dessous, la date est ignorée (classement peu représentatif)
 PAS_ECHANTILLON = 5          # une observation par titre et par semaine
 N_FENETRES = 4               # nombre de périodes de test (walk-forward)
-INDICE = "SPY"
 FEATURES = ["mom_12_1", "mom_6_1", "rev_1m", "vol_3m", "ecart_mm200",
             "rsi_14", "dist_plus_haut", "beta_1a", "tendance_volume",
             # Facteurs long terme documentés (ajoutés après les premiers tests sur 20 ans)
@@ -106,23 +105,16 @@ def cours_ajustes(market_raw: pd.DataFrame, symboles=None) -> pd.DataFrame:
     return ajuste
 
 
-@contextmanager
-def indice_marche(symbole: str):
-    """Indice de marché du passage (bêta des caractéristiques, CAPM du backtest, courbe de comparaison). Remis à la fin, même en
-    cas d'erreur : le passage européen ne doit jamais laisser EXSI.DE à la place de SPY (§ 4.47, § 4.49)."""
-    global INDICE
-    avant = INDICE
-    INDICE = symbole
-    try:
-        yield
-    finally:
-        INDICE = avant
+def indice() -> str:
+    """Symbole de l'indice de marché du calcul en cours (SPY, ou EXSI.DE dans `marches.sur_le_marche(EU)`), lu à chaque appel."""
+    return marches.courant().indice
+
 
 def caracteristiques(market_raw: pd.DataFrame, symboles: list[str],
                      secteurs: dict[str, str] | None = None, derniere_date: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Retourne (tableau large des cours, caractéristiques empilées par date et titre).
     Une date par semaine ; `derniere_date` ajoute le dernier jour de cours (prévision du jour, METHODE § 4.20)."""
-    m = market_raw[market_raw["symbol"].isin(set(symboles) | {INDICE})]
+    m = market_raw[market_raw["symbol"].isin(set(symboles) | {indice()})]
     px = m.pivot_table(index="date", columns="symbol", values="close").sort_index().ffill(limit=5)
     vol = m.pivot_table(index="date", columns="symbol", values="volume").sort_index().reindex(px.index)
     ret = px.pct_change()
@@ -137,8 +129,8 @@ def caracteristiques(market_raw: pd.DataFrame, symboles: list[str],
         "dist_plus_haut": px / px.rolling(252).max() - 1,
         "tendance_volume": vol.rolling(20).mean() / vol.rolling(120).mean(),
     }
-    if INDICE in ret.columns:
-        rm = ret[INDICE]
+    if indice() in ret.columns:
+        rm = ret[indice()]
         f["beta_1a"] = ret.rolling(252).cov(rm).div(rm.rolling(252).var(), axis=0)
         # Volatilité propre : variance totale - part expliquée par le marché (3 mois)
         cov63, var_m63 = ret.rolling(63).cov(rm), rm.rolling(63).var()
@@ -160,7 +152,7 @@ def caracteristiques(market_raw: pd.DataFrame, symboles: list[str],
     dates = px.index[252::PAS_ECHANTILLON]
     if derniere_date and len(px.index) > 252 and dates[-1] != px.index[-1]:
         dates = dates.append(px.index[-1:])
-    cols = [c for c in px.columns if c != INDICE and c in symboles]
+    cols = [c for c in px.columns if c != indice() and c in symboles]
     blocs = []
     for nom, tab in f.items():
         t = tab.reindex(index=dates, columns=cols)
@@ -571,8 +563,8 @@ def entrainer_horizon(market_raw: pd.DataFrame, symboles: list[str], nom: str,
         X[fsec.FEATURES_FD] = X[fsec.FEATURES_FD].fillna(0.5)
         feats += [f for f in fsec.FEATURES_FD if f not in (exclure or [])]
     # Rentabilités futures dividendes compris (§ 4.28) ; les caractéristiques restent sur le cours de clôture
-    tr = cours_ajustes(market_raw, set(symboles) | {INDICE}).reindex(px.index).ffill(limit=5)
-    serie_m = tr[INDICE] if INDICE in tr else pd.Series(dtype=float)
+    tr = cours_ajustes(market_raw, set(symboles) | {indice()}).reindex(px.index).ffill(limit=5)
+    serie_m = tr[indice()] if indice() in tr else pd.Series(dtype=float)
     Y = cible(tr.reindex(columns=px.columns), pd.DatetimeIndex(X["date"].unique()), h, cible_mode,
               serie_m if not serie_m.empty else None, secteurs)
     data = X.merge(Y, on=["date", "symbol"]).dropna(subset=FEATURES + ["y"])

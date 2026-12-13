@@ -31,6 +31,7 @@ from labo import monte_carlo_verif as mcv
 from labo import faisceau as fa
 from thesee import portefeuille as pf
 from thesee import universe
+from thesee import marches
 from thesee.marches import EU
 from thesee.publish import _clean
 
@@ -203,7 +204,7 @@ DEBUT_EUROPE = "2005-01-01"              # cours chargés ; l'indice EXSI.DE com
 DEBUT_BACKTEST_EUROPE = "2011-01-03"     # 3 ans d'estimation complets avec l'indice (§ 4.47)
 
 
-indice_marche = mh.indice_marche   # partagé avec publish_europe (§ 4.49)
+sur_le_marche = marches.sur_le_marche   # partagé avec publish_europe (§ 4.49, revue § D2)
 
 
 def _eurusd(debut: str) -> pd.Series:
@@ -409,7 +410,7 @@ def _examen_sensibilite(ctx: Contexte, nom: str):
 def _examen_midcap(ctx: Contexte, nom: str):
     cli, lot, data = ctx.cli, ctx.lot, ctx.data
     m = universe.get_sp400_tickers()
-    raw_m, _ = charger_cours(sorted(set(m["symbol"]) | {mh.INDICE}), debut=DEBUT_EXAMEN)
+    raw_m, _ = charger_cours(sorted(set(m["symbol"]) | {mh.indice()}), debut=DEBUT_EXAMEN)
     data_m, _ = ex.preparer(raw_m, m["symbol"].tolist(), None)
     c = ex.autre_marche(data, data_m)
     _inserer(cli, lot, nom, "même résultat" if c["gain"] > 0 else "ne se généralise pas", c,
@@ -500,7 +501,7 @@ def _examen_harx(ctx: Contexte, nom: str):
     rep = None
     if c["regles"].get(ex.H, {}).get("2abc"):      # règle 2 (d), calculée seulement si (a) à (c) tiennent
         m = universe.get_sp400_tickers()
-        raw_m, _ = charger_cours(sorted(set(m["symbol"]) | {mh.INDICE}), debut=DEBUT_EXAMEN)
+        raw_m, _ = charger_cours(sorted(set(m["symbol"]) | {mh.indice()}), debut=DEBUT_EXAMEN)
         data_m, _ = ex.preparer(raw_m, m["symbol"].tolist(), None)
         beta_m = ex.beta_depuis_cours(raw_m, m["symbol"].tolist())
         rep = ex.replication_harx(ex.walk_forward_harx(ex.ajouter_x_vix(data_m, beta_m, vix)))
@@ -527,7 +528,7 @@ def _examen_har_etendu(ctx: Contexte, nom: str):
     rep = None
     if c["regles"]["2abcd"] and c["regles"]["3_placebo_ne_bat_pas_m1"]:     # règle 2 (e), conditionnelle
         m = universe.get_sp400_tickers()
-        raw_m, _ = charger_cours(sorted(set(m["symbol"]) | {mh.INDICE}), debut=DEBUT_EXAMEN)
+        raw_m, _ = charger_cours(sorted(set(m["symbol"]) | {mh.indice()}), debut=DEBUT_EXAMEN)
         data_m, _ = ex.preparer(raw_m, m["symbol"].tolist(), None)
         dm_, mod_m = ex.modeles_etendus(ex.ajouter_etendu(data_m, ex.variables_cours(raw_m, m["symbol"].tolist()), vix, macro))
         rep = ex.replication_etendu(ex.walk_forward_lineaire(dm_, mod_m))
@@ -541,7 +542,7 @@ def _examen_harx_1m(ctx: Contexte, nom: str):
     cli, lot, raw, compo, secteurs = ctx.cli, ctx.lot, ctx.raw, ctx.compo, ctx.secteurs
     vix = _vix(DEBUT_EXAMEN)
     m = universe.get_sp400_tickers()
-    raw_m, _ = charger_cours(sorted(set(m["symbol"]) | {mh.INDICE}), debut=DEBUT_EXAMEN)
+    raw_m, _ = charger_cours(sorted(set(m["symbol"]) | {mh.indice()}), debut=DEBUT_EXAMEN)
     c_mid = ex.essai_harx_1m(raw_m, m["symbol"].tolist(), vix)
     c_sp = ex.essai_harx_1m(raw, ctx.symboles, vix, compo, secteurs)
     v, cond = ex.verdict_harx_1m(c_mid)
@@ -556,7 +557,7 @@ def _examen_harx_1m_v2(ctx: Contexte, nom: str):
     cli, lot, raw, compo, secteurs = ctx.cli, ctx.lot, ctx.raw, ctx.compo, ctx.secteurs
     vix = _vix(DEBUT_EXAMEN)
     m = universe.get_sp400_tickers()
-    raw_m, _ = charger_cours(sorted(set(m["symbol"]) | {mh.INDICE}), debut=DEBUT_EXAMEN)
+    raw_m, _ = charger_cours(sorted(set(m["symbol"]) | {mh.indice()}), debut=DEBUT_EXAMEN)
     c_mid = ex.essai_harx_1m(raw_m, m["symbol"].tolist(), vix, nettoyage=True)
     c_sp = ex.essai_harx_1m(raw, ctx.symboles, vix, compo, secteurs, nettoyage=True,
                             winsor=c_mid["etape"] == 2)      # même étape que les midcaps (§ 4.17)
@@ -606,7 +607,7 @@ def _examen_faisceau(ctx: Contexte, nom: str):
     faits = None
     if not europe:
         try:
-            faits = fsec.telecharger([s for s in ctx.symboles if s != mh.INDICE])
+            faits = fsec.telecharger([s for s in ctx.symboles if s != mh.indice()])
         except Exception as e:
             print(f"[LABO][WARN] SEC indisponible pour le faisceau (valorisation et rentabilité neutres) : {e}")
     noms = fa.SIGNAUX_COURS if europe else None
@@ -656,7 +657,7 @@ def calculer_marges(raw: pd.DataFrame, symboles, compo, secteurs, debut: str = "
             c["courbes"][nom_pf] = {k: r.get(k) for k in ("courbe", "perte_max", "rendement_net", "volatilite", "debut", "fin")}
     ref = c["courbes"].get("sharpe_max") or c["courbes"].get("risque_15")
     if ref:
-        c["courbes"]["indice"] = bt.courbe_indice(px, ref["debut"], ref["fin"], mh.INDICE)
+        c["courbes"]["indice"] = bt.courbe_indice(px, ref["debut"], ref["fin"], mh.indice())
     # Règle 5 : loi de Student à 5 degrés (90 % des scénarios dans ±2,015 σ), revérifiée
     c["couverture"]["hybride_student5"] = bt.couverture_fourchette(res, px, "sharpe_max", "hybride", z=2.015)
     c["debut"] = str(pd.Timestamp(res["date"].min()).date())
@@ -708,11 +709,11 @@ def decision_marge(actuel: dict, nettoye: dict) -> dict:
 
 def _examen_marge_verif(ctx: Contexte, nom: str):
     """Vérification du § 4.30 : marge actuelle, sur les seuls survivants, et sans les pics aberrants. N'écrit pas la marge publiée."""
-    actuels = sorted(set(ctx.snap["symbol"]) | {mh.INDICE})
+    actuels = sorted(set(ctx.snap["symbol"]) | {mh.indice()})
     calculs = {}
     calculs["actuel"] = resume_marge(calculer_marges(ctx.raw, ctx.symboles, ctx.compo, ctx.secteurs)[0])
     raw_s = ctx.raw[ctx.raw["symbol"].isin(actuels)]
-    calculs["survivants"] = resume_marge(calculer_marges(raw_s, [s for s in actuels if s != mh.INDICE], ctx.compo, ctx.secteurs)[0])
+    calculs["survivants"] = resume_marge(calculer_marges(raw_s, [s for s in actuels if s != mh.indice()], ctx.compo, ctx.secteurs)[0])
     raw_n, pics = ex.nettoyer_pics(ctx.raw)
     calculs["nettoye"] = resume_marge(calculer_marges(raw_n, ctx.symboles, ctx.compo, ctx.secteurs)[0])
     d = decision_marge(calculs["actuel"], calculs["nettoye"])
@@ -755,13 +756,13 @@ def decision_change(parts: dict, seuil: float = SEUIL_CHANGE) -> dict:
 
 def constats_change(raw: pd.DataFrame, v: pd.Series, debut: str = "2006-01-01") -> dict:
     """Constats du § 4.43 (ne décident de rien) : S&P 500 en dollars et en euros, corrélation avec le dollar, crises."""
-    px = mh.cours_ajustes(raw, [mh.INDICE])[mh.INDICE].dropna()
+    px = mh.cours_ajustes(raw, [mh.indice()])[mh.indice()].dropna()
     px = px[px.index >= pd.Timestamp(debut)]
     vv = pf.aligner_change(v, px.index)
     r_usd, f = px.pct_change(), vv.pct_change()
     r_eur = (px * vv).pct_change()
     hebdo = pd.DataFrame({"r": px, "v": vv}).resample("W-FRI").last().pct_change()
-    ch = pf.chocs_historiques(raw[raw["symbol"] == mh.INDICE], [mh.INDICE], indice=mh.INDICE) or {"crises": []}
+    ch = pf.chocs_historiques(raw[raw["symbol"] == mh.indice()], [mh.indice()], indice=mh.indice()) or {"crises": []}
     fx = pf.change_crises(ch, v)
     crises = [{"nom": c["nom"], "debut": c["debut"], "fin": c["fin"], "usd": c["marche"],
                "dollar_en_euros": x, "eur": (1 + c["marche"]) * (1 + x) - 1 if x is not None else None}
@@ -884,7 +885,7 @@ def _examen_capm_seul(ctx: Contexte, nom: str):
     res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut=ctx.debut_backtest, base=["sp500", "sp500_capm_seul"],
                       variantes=["hybride"], secteurs=ctx.secteurs, portefeuilles=pfs, garder_poids=True, rf=ctx.rf)
     px = mh.cours_ajustes(ctx.raw)
-    indice = mh.INDICE
+    indice = mh.indice()
     cas = {}
     for nom_pf in pfs:
         cas[nom_pf] = {}
@@ -942,8 +943,8 @@ def _examen_etf(ctx: Contexte, nom: str):
         debut, fin = a.get("debut"), a.get("fin")
         if not debut or not fin:
             continue
-        b = bt.etf_reel(px, px_prix, mh.INDICE, debut, fin, impot_final=bt.PRELEVEMENTS_SOCIAUX)
-        c = bt.etf_reel(px, px_prix, mh.INDICE, debut, fin, impot_final=TAUX_FLAT_TAX)
+        b = bt.etf_reel(px, px_prix, mh.indice(), debut, fin, impot_final=bt.PRELEVEMENTS_SOCIAUX)
+        c = bt.etf_reel(px, px_prix, mh.indice(), debut, fin, impot_final=TAUX_FLAT_TAX)
         garde = ("rendement_net", "rendement_apres_impot", "volatilite", "perte_max", "ordres_par_an", "annees", "debut", "fin",
                  "impot_en_route_par_an", "impot_dividendes_par_an", "impot_final")
         cas[nom_pf] = {k: {x: v.get(x) for x in garde if x in v} for k, v in (("A", a), ("B", b), ("C", c))}
@@ -1045,8 +1046,8 @@ def _examen_estimateurs(ctx: Contexte, nom: str):
             cas[nom_pf][cle] = {k: r.get(k) for k in ("rendement_net", "volatilite", "perte_max", "ordres_par_an", "annees",
                                                       "debut", "fin")}
     ret = px.pct_change()
-    marche = ret[mh.INDICE] if mh.INDICE in ret else ret.mean(axis=1).rename(mh.INDICE)
-    prec = precision_betas(ret.drop(columns=[mh.INDICE], errors="ignore"), marche, res["date"].unique())
+    marche = ret[mh.indice()] if mh.indice() in ret else ret.mean(axis=1).rename(mh.indice())
+    prec = precision_betas(ret.drop(columns=[mh.indice()], errors="ignore"), marche, res["date"].unique())
     ecarts = erreur_risque(res, {"sp500": "S", "sp500_lw_cc": "C"}, pfs)
     d = decision_estimateurs(cas, prec, ecarts)
     c = {"decision": d, "cas": cas, "precision_beta": prec, "erreur_risque": ecarts, "tolerances": TOLERANCES_PLAFOND,
@@ -1083,7 +1084,7 @@ def _examen_stop_loss(ctx: Contexte, nom: str):
                       secteurs=ctx.secteurs, portefeuilles=pfs, garder_poids=True)
     px = mh.cours_ajustes(ctx.raw)
     rc, source_rf = _rf_quotidien_us()
-    indice = px[mh.INDICE] if mh.INDICE in px else None
+    indice = px[mh.indice()] if mh.indice() in px else None
     refs, cas, constats = {}, {}, {}
     for nom_pf in pfs:
         r = bt.backtest_reel(res, px, nom_pf, "hybride", revision_mois=6, rf_jour=rc, garder_serie=True)
@@ -1237,7 +1238,7 @@ def _examen_patterns_resultats(ctx: Contexte, nom: str):
     """METHODE § 4.62 : réaction aux résultats (8-K 2.02) puis dérive sur 5, 21 et 63 séances, 12 patterns."""
     from labo import patterns as pa
     prep, source_rf = _preparer_patterns(ctx)
-    annonces = fsec.annonces_resultats([s for s in (ctx.symboles or []) if s != mh.INDICE])
+    annonces = fsec.annonces_resultats([s for s in (ctx.symboles or []) if s != mh.indice()])
     ev, infos = pa.evenements_resultats(prep, annonces)
     _juger_famille(ctx, nom, ev, infos.get("exclus_qualite", 0), pa.CELLULES_RESULTATS, pa.libelle_resultats,
                    {"annonces": infos}, source_rf)
@@ -1269,7 +1270,7 @@ def _examen_explorateur(ctx: Contexte, nom: str):
     evf, _ = pa.evenements_signaux(prep, pa.signaux_graphique(prep))
     exemples += pa.exemples_signaux(prep, evf, "figures", 0)
     try:
-        annonces = fsec.annonces_resultats([s for s in (ctx.symboles or []) if s != mh.INDICE])
+        annonces = fsec.annonces_resultats([s for s in (ctx.symboles or []) if s != mh.indice()])
         evr, _ = pa.evenements_resultats(prep, annonces)
         exemples += pa.exemples_signaux(prep, evr, "resultats", 1)
     except Exception as e:                      # sans la SEC, le reste de l'explorateur reste utile
@@ -1295,7 +1296,7 @@ def _examen_poche_risquee(ctx: Contexte, nom: str):
     for nom_p, sym in (("nasdaq100", "QQQ"), ("petites_capi", "IWM")):
         if sym in px2:
             poches[nom_p] = px2[sym].pct_change()
-    indice = px[mh.INDICE] if mh.INDICE in px else None
+    indice = px[mh.indice()] if mh.indice() in px else None
     rf_an = float(((1 + rc.reindex(v_base.index).fillna(0)).prod()) ** (252 / len(v_base)) - 1) if rc is not None else 0.0
 
     def mesurer(v):
@@ -1677,7 +1678,7 @@ def _constats_detresse(z: pd.DataFrame, exclus: dict, res: pd.DataFrame, compo: 
 
 def _examen_detresse(ctx: Contexte, nom: str):
     """METHODE § 4.52 : filtre de détresse (Z-Score SEC < 1,81 hors finance) contre aucun filtre. Aucun essai compté."""
-    titres = [s for s in ctx.symboles if s != mh.INDICE]
+    titres = [s for s in ctx.symboles if s != mh.indice()]
     faits = fsec.telecharger(titres)
     px_close = ctx.raw.pivot_table(index="date", columns="symbol", values="close").sort_index()
     grille = px_close.index[px_close.index >= pd.Timestamp(DEBUT_DETRESSE) - pd.Timedelta(days=40)][::5]   # chaque semaine
@@ -1961,7 +1962,7 @@ def lancer_examen(cli, lot: str, noms: list[str]) -> list[str]:
     compo = mh.charger_composition()
     # § 4.22 : titres actuels ET tous les anciens membres du S&P 500 (moins de biais du survivant)
     titres = symboles_examen(snap["symbol"], compo)
-    raw, splits = charger_cours(sorted(set(titres) | {mh.INDICE}), debut=DEBUT_EXAMEN)
+    raw, splits = charger_cours(sorted(set(titres) | {mh.indice()}), debut=DEBUT_EXAMEN)
     data, ret = ex.preparer(raw, titres, compo, secteurs, couverture_min=ex.COUVERTURE_MIN)
     print(f"[LABO] Examen : {data['symbol'].nunique()} titres ({len(titres)} demandés dont {len(titres) - snap['symbol'].nunique()} "
           f"anciens membres), {data['date'].nunique()} dates depuis {pd.Timestamp(data['date'].min()).date()}")
@@ -1994,11 +1995,11 @@ def lancer_europe(cli, lot: str, noms: list[str], deja: list[dict]) -> list[str]
     snap = pd.DataFrame(cli.table(EU.table("titres_snapshot")).select("symbol,secteur").execute().data)
     secteurs = dict(zip(snap["symbol"], snap["secteur"]))
     titres = sorted(set(snap["symbol"]) - {EU.indice})
-    with indice_marche(EU.indice):
+    with sur_le_marche(EU):
         raw, splits = charger_cours(sorted(set(titres) | {EU.indice}), debut=DEBUT_EUROPE)
         data, ret = ex.preparer(raw, titres, None, secteurs, couverture_min=ex.COUVERTURE_MIN)
         print(f"[LABO][EUROPE] {data['symbol'].nunique()} titres (survivants seulement), {data['date'].nunique()} dates "
-              f"depuis {pd.Timestamp(data['date'].min()).date()}, indice {mh.INDICE}")
+              f"depuis {pd.Timestamp(data['date'].min()).date()}, indice {mh.indice()}")
         ctx = Contexte(cli=cli, lot=lot, snap=snap, secteurs=secteurs, raw=raw, compo=None, data=data, ret=ret, symboles=titres,
                        splits=splits, suffixe=EU.suffixe, debut_backtest=DEBUT_BACKTEST_EUROPE, rf=EU.taux_repli)
         besoin_t = [n for n in noms if n in EXAMENS_EUROPE and EXAMENS_EUROPE[n][1]]
@@ -2100,7 +2101,7 @@ def lancer_audit(cli, lot: str, noms: list[str], deja: list[dict]) -> list[str]:
     secteurs = dict(zip(snap["symbol"], snap["secteur"]))
     compo = mh.charger_composition()
     titres = symboles_examen(snap["symbol"], compo)              # § 4.22 : anciens membres compris
-    raw, splits = charger_cours(sorted(set(titres) | {mh.INDICE}))
+    raw, splits = charger_cours(sorted(set(titres) | {mh.indice()}))
     cov = ex.COUVERTURE_MIN
 
     def ecrire(nom, h, b, verdict):
@@ -2127,7 +2128,7 @@ def lancer_audit(cli, lot: str, noms: list[str], deja: list[dict]) -> list[str]:
     if "audit_ensemble" in rendement:
         faits = None
         try:
-            faits = fsec.telecharger([s for s in titres if s != mh.INDICE])
+            faits = fsec.telecharger([s for s in titres if s != mh.indice()])
         except Exception as e:
             print(f"[LABO][WARN] SEC indisponible pour l'ensemble : {e}")
         for h in HORIZONS_TEST:
@@ -2195,7 +2196,7 @@ def lancer_confirmation(cli, lot: str, deja: list[dict]) -> list[str]:
         m = universe.get_sp400_tickers()
         titres = am.titres_inedits(m["symbol"], compo)
         secteurs = dict(zip(m["symbol"], m["secteur"]))
-        raw, splits = charger_cours(sorted(set(titres) | {mh.INDICE}))
+        raw, splits = charger_cours(sorted(set(titres) | {mh.indice()}))
         titres = sorted(set(titres) & set(raw["symbol"]))
         faits = fsec.telecharger(titres)
         print(f"[LABO] {nom} : {len(m)} midcaps, {len(titres)} jamais membres du S&P 500, "
@@ -2286,7 +2287,7 @@ def main(noms: list[str]):
         return
 
     snap = pd.DataFrame(cli.table("titres_snapshot").select("symbol,secteur").execute().data)
-    symboles = sorted(set(snap["symbol"]) | {mh.INDICE})
+    symboles = sorted(set(snap["symbol"]) | {mh.indice()})
     compo = mh.charger_composition()
     # § 4.29 : la famille « risque » (dont le re-test mensuel) inclut aussi les anciens membres, comme l'examen (§ 4.22)
     titres_risque = symboles_examen(snap["symbol"], compo) if any(n in EXPERIENCES_RISQUE for n in noms) else None
@@ -2297,7 +2298,7 @@ def main(noms: list[str]):
     if any((n in EXPERIENCES and len(EXPERIENCES[n]) > 3 and EXPERIENCES[n][3])
            or (n in EXPERIENCES_RISQUE and len(EXPERIENCES_RISQUE[n]) > 2 and EXPERIENCES_RISQUE[n][2]) for n in noms):
         t1 = time.time()
-        faits_sec = fsec.telecharger([s for s in symboles if s != mh.INDICE])
+        faits_sec = fsec.telecharger([s for s in symboles if s != mh.indice()])
         print(f"[LABO] SEC : {len(faits_sec)} chiffres publiés, {faits_sec['symbol'].nunique()} entreprises, "
               f"{time.time() - t1:.0f} s")
     secteurs = dict(zip(snap["symbol"], snap["secteur"]))

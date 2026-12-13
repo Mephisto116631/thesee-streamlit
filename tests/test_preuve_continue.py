@@ -210,7 +210,7 @@ def test_bilan_puis_garde_fou(monkeypatch):
     def panne(*a, **k):
         raise RuntimeError("base injoignable")
     monkeypatch.setattr(publish, "suivre_volatilite", panne)
-    avant = len(publish.AVERTISSEMENTS)
+    avant = len(publish.avertissements())
     assert publish.bilan_puis_garde_fou(None, None, "2031-04-01", fiab, suffixe="_eu") is fiab   # la publication continue
-    assert len(publish.AVERTISSEMENTS) == avant + 1 and "Europe" in publish.AVERTISSEMENTS[-1]
-    del publish.AVERTISSEMENTS[avant:]
+    assert len(publish.avertissements()) == avant + 1 and "Europe" in publish.avertissements()[-1]
+    del publish.avertissements()[avant:]

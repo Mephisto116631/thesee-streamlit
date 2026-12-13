@@ -9,6 +9,7 @@ import httpx
 import pandas as pd
 from datetime import date, timedelta
 from supabase import create_client, Client
+from thesee import passage
 from thesee.journal import log
 
 
@@ -260,26 +261,23 @@ def delete_in(table: str, column: str, valeurs: list[str]):
         client.table(table).delete().in_(column, valeurs[i:i + TICKER_BATCH]).execute()
 
 
-_LOG_ID: int | None = None  # passage en cours (pour progression())
-
-
 def progression(pct: int, etape: str):
     """Note l'avancement du passage en cours (barre de progression de l'appli). Ne bloque jamais."""
-    if _LOG_ID is None:
+    log_id = passage.courant().log_id   # ligne du passage en cours (revue de décembre 2026, § D2)
+    if log_id is None:
         return
     try:
         get_client().table("sync_log").update({"progression": int(max(0, min(100, pct))), "etape": etape[:120]}) \
-            .eq("id", _LOG_ID).execute()
+            .eq("id", log_id).execute()
     except Exception as e:
         log.warning(f"[DB][WARN] progression non enregistrée : {e}")
 
 
 def sync_log_start() -> int | None:
-    global _LOG_ID
     try:
         res = get_client().table("sync_log").insert({"status": "running", "progression": 0, "etape": "Démarrage"}).execute()
-        _LOG_ID = res.data[0]["id"] if res.data else None
-        return _LOG_ID
+        passage.courant().log_id = res.data[0]["id"] if res.data else None
+        return passage.courant().log_id
     except Exception as e:  # la table peut ne pas encore exister : ne bloque pas la sync
         log.warning(f"[DB][WARN] sync_log indisponible : {e}")
         return None

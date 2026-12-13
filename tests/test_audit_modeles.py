@@ -100,7 +100,7 @@ def test_audit_regime_vrai_signal_et_placebo():
 def test_titres_inedits_exclut_tout_ancien_membre_du_sp500():
     compo = pd.DataFrame({"symbol": ["AAA", "BBB"], "debut": pd.to_datetime(["2000-01-01", "2005-01-01"]),
                           "fin": pd.to_datetime([None, "2010-01-01"])})
-    assert am.titres_inedits(["AAA", "BBB", "CCC", mh.INDICE, "DDD"], compo) == ["CCC", "DDD"]
+    assert am.titres_inedits(["AAA", "BBB", "CCC", mh.indice(), "DDD"], compo) == ["CCC", "DDD"]
     assert am.titres_inedits(["CCC"], None) == ["CCC"]
 
 

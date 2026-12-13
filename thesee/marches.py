@@ -4,6 +4,8 @@
 # La méthode est la même ; seuls changent l'univers, l'indice de marché, le taux sans risque, la volatilité implicite
 # et les tables où l'on écrit. Le marché américain garde exactement ses noms de tables et de clés d'avant.
 # ==============================================================================
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -44,6 +46,29 @@ US = Marche(code="us", nom="États-Unis", indice="SPY", indice_crises="SPY", lib
 EU = Marche(code="eu", nom="Europe (zone euro, PEA)", indice="EXSI.DE", indice_crises="^STOXX50E", libelle_indice="zone euro",
             filtre_indice=None, reco_id=2, suffixe="_eu", serie_taux="ECBESTRVOLWGTTRMDMNRT", taux_repli=0.02,
             vol_implicite="^VIX", plafond_secteur=0.30)
+
+# Marché du calcul en cours (revue de décembre 2026, § D2). Autrefois une variable globale `modele_horizon.INDICE`,
+# réécrite puis remise à la main ; c'est désormais l'objet `Marche` entier, porté par une variable de contexte : `sur_le_marche`
+# le remet à la fin même en cas d'erreur, et un calcul lancé dans un autre fil d'exécution garde son propre marché.
+_COURANT: ContextVar[Marche] = ContextVar("marche", default=US)
+
+
+def courant() -> Marche:
+    """Marché du calcul en cours : les États-Unis, sauf dans un `with sur_le_marche(EU)`."""
+    return _COURANT.get()
+
+
+@contextmanager
+def sur_le_marche(marche: Marche):
+    """Calcule sur `marche` (indice du bêta, du CAPM et de la courbe de comparaison) le temps du bloc. Le marché précédent est
+    rétabli à la sortie, même en cas d'erreur : le passage européen ne doit jamais laisser EXSI.DE à la place de SPY
+    (§ 4.47, § 4.49)."""
+    jeton = _COURANT.set(marche)
+    try:
+        yield marche
+    finally:
+        _COURANT.reset(jeton)
+
 
 FICHIER_ZONE_EURO = RACINE / "data" / "zone_euro.csv"
 

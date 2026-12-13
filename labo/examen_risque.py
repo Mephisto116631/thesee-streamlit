@@ -763,16 +763,16 @@ N_ESSAIS_ETENDU = 11
 
 def variables_cours(market_raw: pd.DataFrame, symboles: list[str]) -> dict[str, pd.DataFrame]:
     """Tables larges (date × titre), passé seulement : v126, v252, semivariance négative 22 j, β̂² × variance du SPY 22 j, β̂."""
-    m = market_raw[market_raw["symbol"].isin(set(symboles) | {mh.INDICE})]
+    m = market_raw[market_raw["symbol"].isin(set(symboles) | {mh.indice()})]
     px = m.pivot_table(index="date", columns="symbol", values="close").sort_index().ffill(limit=5)
     ret = px.pct_change()
     beta = beta_brut(ret)
     r2 = ret.pow(2)
-    var_m22 = r2[mh.INDICE].rolling(22).mean()
+    var_m22 = r2[mh.indice()].rolling(22).mean()
     out = {"v126": r2.rolling(126).mean(), "v252": r2.rolling(252).mean(),
            "rsm22": r2.where(ret < 0, 0.0).where(ret.notna()).rolling(22).mean(),
            "x_beta": beta.pow(2).mul(var_m22, axis=0), "beta": beta}
-    return {k: v.drop(columns=[mh.INDICE]) for k, v in out.items()}
+    return {k: v.drop(columns=[mh.indice()]) for k, v in out.items()}
 
 
 def ajouter_etendu(data: pd.DataFrame, tables: dict[str, pd.DataFrame], vix: pd.Series, macro: pd.DataFrame,
@@ -1059,9 +1059,9 @@ def essai_asymetrie(data: pd.DataFrame, market_raw: pd.DataFrame, melange: bool 
             regles[k] = bool(abs(ic) >= IC_MIN_SENS and ok and meme_signe)
     out["regles"] = regles
     # Constat : marché seul (SPY), part baissière passée contre rendement futur à 126 jours
-    if mh.INDICE in px.columns:
-        m = pd.DataFrame({"passe": parts_baisse(px[[mh.INDICE]], FENETRE_ASYM)[mh.INDICE],
-                          "ret": px[mh.INDICE].shift(-126) / px[mh.INDICE] - 1}).reindex(dates).dropna()
+    if mh.indice() in px.columns:
+        m = pd.DataFrame({"passe": parts_baisse(px[[mh.indice()]], FENETRE_ASYM)[mh.indice()],
+                          "ret": px[mh.indice()].shift(-126) / px[mh.indice()] - 1}).reindex(dates).dropna()
         out["marche_spy"] = {"correlation_rang": float(m["passe"].rank().corr(m["ret"].rank())) if len(m) > 30 else None,
                              "n_dates": int(len(m)), "semestres_independants": int(len(m) * mh.PAS_ECHANTILLON / 126)}
     out["n_essais_total"] = N_ESSAIS_ASYM

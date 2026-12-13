@@ -32,12 +32,12 @@ class _Cli:
 
 
 def test_indice_remis_meme_en_cas_d_erreur():
-    assert mh.INDICE == "SPY"
+    assert mh.indice() == "SPY"
     with pytest.raises(RuntimeError):
-        with xp.indice_marche(EU.indice):
-            assert mh.INDICE == "EXSI.DE"
+        with xp.sur_le_marche(EU):
+            assert mh.indice() == "EXSI.DE"
             raise RuntimeError("échec au milieu du passage")
-    assert mh.INDICE == "SPY"
+    assert mh.indice() == "SPY"
 
 
 def test_noms_europeens_connus_et_dans_toutes():
@@ -77,7 +77,7 @@ def test_lancer_europe_contexte_europeen(monkeypatch):
     cli = _Cli({"titres_snapshot_eu": snap})
 
     def charger(symboles, debut=None):
-        vus["charger"] = (sorted(symboles), debut, mh.INDICE)
+        vus["charger"] = (sorted(symboles), debut, mh.indice())
         return pd.DataFrame(), pd.DataFrame()
 
     monkeypatch.setattr(xp, "charger_cours", charger)
@@ -87,11 +87,11 @@ def test_lancer_europe_contexte_europeen(monkeypatch):
     monkeypatch.setattr(xp.ex, "walk_forward", lambda data, ret: pd.DataFrame({"date": [pd.Timestamp("2015-01-02")]}))
 
     def examen(ctx, nom):
-        vus[nom] = (ctx.suffixe, ctx.rf, ctx.debut_backtest, ctx.compo, mh.INDICE, ctx.t is not None)
+        vus[nom] = (ctx.suffixe, ctx.rf, ctx.debut_backtest, ctx.compo, mh.indice(), ctx.t is not None)
 
     monkeypatch.setattr(xp, "EXAMENS_EUROPE", {k: (examen, besoin) for k, (_, besoin) in xp.EXAMENS_EUROPE.items()})
     monkeypatch.setattr(xp.mr, "entrainer_risque", lambda raw, titres, h, genre, compo, couverture_min=None: {
-        "t_stat": 1.0, "n_effectif": 20.0, "ic_moyen": 0.3, "ic_base": 0.25, "gain": 0.05, "indice": mh.INDICE, "compo": compo})
+        "t_stat": 1.0, "n_effectif": 20.0, "ic_moyen": 0.3, "ic_base": 0.25, "gain": 0.05, "indice": mh.indice(), "compo": compo})
     jugement = {}
     monkeypatch.setattr(xp, "juger_famille", lambda cli, attente, famille, n: jugement.update(attente=attente, famille=famille, n=n))
 
@@ -104,7 +104,7 @@ def test_lancer_europe_contexte_europeen(monkeypatch):
     assert set(jugement["famille"]) == {"risque_volatilite_eu"} and jugement["n"] == 2    # Holm entre ses 2 essais
     assert all(a["ligne"]["diagnostics"]["survivants_seulement"] and a["ligne"]["diagnostics"]["indice"] == "EXSI.DE"
                for a in jugement["attente"])
-    assert mh.INDICE == "SPY"
+    assert mh.indice() == "SPY"
 
 
 def test_main_envoie_les_noms_europeens_au_laboratoire_europeen(monkeypatch):

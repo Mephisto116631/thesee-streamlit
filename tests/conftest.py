@@ -37,3 +37,11 @@ def _sans_reseau(monkeypatch):
         return
     for nom in ("download", "Ticker", "Tickers"):
         monkeypatch.setattr(yf, nom, _yfinance_coupe)
+
+
+@pytest.fixture(autouse=True)
+def _passage_neuf():
+    """Chaque test a son propre passage (avertissements, caches) : rien ne fuit d'un test à l'autre (revue § D2)."""
+    from thesee import passage
+    with passage.nouveau() as p:
+        yield p

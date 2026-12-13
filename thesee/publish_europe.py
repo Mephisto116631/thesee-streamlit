@@ -14,7 +14,6 @@ from thesee import data_pipeline as dp
 from thesee import db
 from thesee import fred
 from thesee import marches
-from thesee import modele_horizon as mh
 from thesee import modele_risque
 from thesee import portefeuille
 from thesee import publish
@@ -211,7 +210,7 @@ def publier_volatilite_europe(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: p
     vol_publiee = None
     try:
         fiab = publish.source_volatilite(EU.suffixe)
-        with mh.indice_marche(EU.indice):
+        with marches.sur_le_marche(EU):
             vol = modele_risque.predire_volatilite(raw_long, snap["symbol"].tolist(), None, niveaux="har",
                                                    exclus={EU.indice})
         fiab = publish.bilan_puis_garde_fou(vol, raw, snap["date"].max(), fiab, suffixe=EU.suffixe, prefixe="[EUROPE]")

@@ -12,6 +12,7 @@ import time
 from thesee import data_pipeline as dp
 from thesee import db
 from thesee import fred
+from thesee import passage
 from thesee import publish
 from thesee import publish_europe
 from thesee import universe
@@ -56,7 +57,7 @@ def main(log_id):
         resume["europe"] = publish_europe.publier_europe(data["macro_data_raw"])
     except Exception as e:
         publish.avertir(f"Europe non publiée : {e}")
-    resume["avertissements"] = list(publish.AVERTISSEMENTS)
+    resume["avertissements"] = list(publish.avertissements())
 
     duree = time.time() - t0
     statut, msg = statut_passage(n_prix, resume, duree)
@@ -74,13 +75,18 @@ def statut_passage(n_prix: int, resume: dict, duree: float) -> tuple[str, str]:
     return "partiel", f"{msg} — {len(avert)} avertissement(s) : " + " | ".join(avert)
 
 
+def lancer() -> None:
+    with passage.nouveau():   # avertissements, caches et ligne de sync_log de ce passage seulement (revue § D2)
+        log_id = db.sync_log_start()
+        try:
+            main(log_id)
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            db.sync_log_end(log_id, "error", f"{type(e).__name__}: {e}")
+            log.error(f"[CRON] ERREUR FATALE : {e}")
+            sys.exit(1)
+
+
 if __name__ == "__main__":
-    log_id = db.sync_log_start()
-    try:
-        main(log_id)
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        db.sync_log_end(log_id, "error", f"{type(e).__name__}: {e}")
-        log.error(f"[CRON] ERREUR FATALE : {e}")
-        sys.exit(1)
+    lancer()

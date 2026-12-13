@@ -48,8 +48,8 @@ def test_medianes_publiees_meme_sans_la_colonne(monkeypatch):
     monkeypatch.setattr(publish.db, "upsert_rows", upsert)
     import pandas as pd
     med = pd.DataFrame([{"secteur": "Tech", "per": 30.0, "poids_indice": 0.3}])
-    avant = len(publish.AVERTISSEMENTS)
+    avant = len(publish.avertissements())
     publish.publier_medianes_secteurs(med)
     assert len(appels) == 2 and "poids_indice" not in appels[1][0]
-    assert "V21" in publish.AVERTISSEMENTS[-1]
-    del publish.AVERTISSEMENTS[avant:]
+    assert "V21" in publish.avertissements()[-1]
+    del publish.avertissements()[avant:]

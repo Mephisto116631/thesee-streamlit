@@ -52,12 +52,12 @@ def preparer(px: pd.DataFrame, composition: pd.DataFrame | None, rf_jour: pd.Ser
     """Matrices partagées : celles des achats au hasard (cours, membres du jour, volatilité 1 an, liquidités cumulées), plus
     l'indice, les rendements d'un jour et le bêta sur l'année précédente (au moins 120 séances, borné entre 0 et 3), décalé
     d'un jour."""
-    if mh.INDICE not in px.columns:
-        raise ValueError(f"indice {mh.INDICE} absent des cours")
+    if mh.indice() not in px.columns:
+        raise ValueError(f"indice {mh.indice()} absent des cours")
     px = px.sort_index()
     base = bt.preparer_achats(px, composition, rf_jour=rf_jour)
     ret = px[base["cols"]].pct_change(fill_method=None)
-    rm = px[mh.INDICE].pct_change(fill_method=None)
+    rm = px[mh.indice()].pct_change(fill_method=None)
     y = pd.DataFrame(np.broadcast_to(rm.to_numpy(float)[:, None], ret.shape), index=ret.index, columns=ret.columns)
     x = ret + 0 * y                       # jours où le titre ET l'indice ont un rendement
     y = y + 0 * ret
@@ -67,7 +67,7 @@ def preparer(px: pd.DataFrame, composition: pd.DataFrame | None, rf_jour: pd.Ser
 
     var = moy(y * y) - moy(y) ** 2
     beta = ((moy(x * y) - moy(x) * moy(y)) / var.where(var > 0)).shift(1).clip(BETA_MIN, BETA_MAX)
-    return {**base, "indice": px[mh.INDICE].to_numpy(float), "r1": ret.to_numpy(float), "beta": beta.to_numpy(float)}
+    return {**base, "indice": px[mh.indice()].to_numpy(float), "r1": ret.to_numpy(float), "beta": beta.to_numpy(float)}
 
 
 def evenements(prep: dict, chutes=CHUTES, durees=DUREES, horizons=HORIZONS, debut: str = "2006-01-01",

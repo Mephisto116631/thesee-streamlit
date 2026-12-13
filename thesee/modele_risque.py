@@ -306,7 +306,7 @@ def niveaux_harx_1m_du_jour(market_raw: pd.DataFrame, symboles: list[str], vix: 
     d = d[np.isfinite(d[cols + ["brut"]]).all(axis=1) & (d["brut"] > 0)]
     coef = har._mco(d, cols)
     coef_har = har._mco(d, har.COLS_HAR)              # HAR seul, mêmes lignes : référence du suivi réel (§ 4.18)
-    m = market_raw[market_raw["symbol"].isin(set(symboles) | {mh.INDICE})]
+    m = market_raw[market_raw["symbol"].isin(set(symboles) | {mh.indice()})]
     px = m.pivot_table(index="date", columns="symbol", values="close").sort_index().ffill(limit=5)
     entrees = har.har_entrees(px.pct_change())
     v = vix.dropna()

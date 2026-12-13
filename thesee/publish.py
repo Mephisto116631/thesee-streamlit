@@ -20,6 +20,7 @@ from thesee import fondamentaux_sec as fsec
 from thesee import fred
 from thesee import modele_horizon
 from thesee import modele_risque
+from thesee import passage
 from thesee import portefeuille
 from thesee.marches import EU, US
 from thesee import universe
@@ -31,7 +32,9 @@ from thesee.journal import log
 # ------------------------------------------------------------------------------
 # Étapes « bonus » qui ont échoué pendant ce passage : la publication continue, mais le passage est
 # marqué « partiel » dans sync_log (au lieu de « success ») pour qu'une panne ne passe pas inaperçue.
-AVERTISSEMENTS: list[str] = []
+# La liste appartient au passage en cours (thesee/passage.py, revue de décembre 2026, § D2).
+def avertissements() -> list[str]:
+    return passage.courant().avertissements
 
 
 # Erreurs qui signalent un bug du code plutôt qu'une panne de données ou de réseau (revue de décembre 2026, § D3) : l'étape
@@ -49,7 +52,7 @@ def avertir(msg: str, e: BaseException | None = None) -> None:
         else:
             msg = f"{msg} : {e}"
     log.warning(f"[PUBLISH][WARN] {msg}")
-    AVERTISSEMENTS.append(str(msg)[:300])
+    avertissements().append(str(msg)[:300])
 
 
 def date_recule(date_nouvelle, reco_id: int) -> str | None:
@@ -238,15 +241,12 @@ def change_long(debut: str = "2003-01-01") -> pd.Series:
     return v
 
 
-_CHANGE_DU_PASSAGE: dict = {}
-
-
 def change_ou_rien() -> pd.Series | None:
     """change_long(), ou None si Yahoo ne répond pas (ajouter_change réessaie et avertit). Gardé pour le reste du passage
     (vue d'ensemble, § 4.46)."""
     try:
-        _CHANGE_DU_PASSAGE["v"] = change_long()
-        return _CHANGE_DU_PASSAGE["v"]
+        passage.courant().change_eurusd = change_long()
+        return passage.courant().change_eurusd
     except Exception as e:
         log.warning(f"[PUBLISH] Change EUR/USD illisible : {e}")
         return None
@@ -261,7 +261,7 @@ def ajouter_lien_us(reco: dict, raw_eu: pd.DataFrame) -> None:
         if not u or us is None or us.empty:
             log.info("[PUBLISH] Lien États-Unis / Europe : historique américain absent de ce passage")
             return
-        eurusd = _CHANGE_DU_PASSAGE.get("v")
+        eurusd = passage.courant().change_eurusd
         if eurusd is None:
             eurusd = change_long()
         spy = modele_horizon.cours_ajustes(us, [US.indice])
@@ -648,13 +648,13 @@ def publier(data: dict, univers_df: pd.DataFrame, spreads: dict) -> dict:
     """Calcule et écrit toutes les tables d'affichage, étape par étape. Seules les tables de base
     (instantané, médianes, vue d'ensemble) sont indispensables ; une étape suivante qui échoue est notée
     dans `avertissements` (passage « partiel ») sans arrêter les autres. Retourne un résumé (logs)."""
-    AVERTISSEMENTS.clear()
+    avertissements().clear()
     raw = data["market_data_raw"]
     snap = construire_snapshot(data, univers_df)
     if not snap.empty and (publiee := date_recule(snap["date"].max(), 1)):
         avertir_recul(snap["date"].max(), publiee, "États-Unis")
         return {"snapshot": 0, "secteurs": 0, "portefeuille": 0, "scores_horizon": 0, "date_reculee": publiee,
-                "avertissements": list(AVERTISSEMENTS)}
+                "avertissements": list(avertissements())}
     med = construire_medianes(snap) if not snap.empty else pd.DataFrame()
     publier_tables_de_base(snap, med, ligne_overview(data["macro_data_raw"], snap, spreads))
 
@@ -674,7 +674,7 @@ def publier(data: dict, univers_df: pd.DataFrame, spreads: dict) -> dict:
     vol_publiee = publier_volatilite(raw, raw_horizon, snap, composition)
     n_lignes = publier_portefeuille(raw, raw_horizon, snap, composition, vol_publiee)
     return {"snapshot": len(snap), "secteurs": len(med), "portefeuille": n_lignes,
-            "scores_horizon": n_scores, "avertissements": list(AVERTISSEMENTS)}
+            "scores_horizon": n_scores, "avertissements": list(avertissements())}
 
 
 def publier_tables_de_base(snap: pd.DataFrame, med: pd.DataFrame, overview: dict, suffixe: str = "") -> None:

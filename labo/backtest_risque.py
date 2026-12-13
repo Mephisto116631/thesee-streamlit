@@ -121,9 +121,9 @@ def backtest(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
     frontieres = {}
 
     # Rentabilités réalisées dividendes compris (METHODE § 4.28) ; le risque (HAR, IA) reste sur le cours de clôture
-    tr = mh.cours_ajustes(market_raw, set(symboles) | {mh.INDICE}).reindex(px_tout.index).ffill(limit=5)
+    tr = mh.cours_ajustes(market_raw, set(symboles) | {mh.indice()}).reindex(px_tout.index).ffill(limit=5)
     ret = tr.reindex(columns=px_tout.columns).pct_change()
-    marche = tr[mh.INDICE].pct_change() if mh.INDICE in tr else pd.Series(dtype=float)
+    marche = tr[mh.indice()].pct_change() if mh.indice() in tr else pd.Series(dtype=float)
     lignes = []
     cles_exclus = sorted(exclus) if exclus else []
     for d in dates_rebal:
@@ -742,7 +742,7 @@ def fenetres_stop(px: pd.DataFrame, composition: pd.DataFrame | None, debut: str
     lignes = []
     for d0, d1 in zip(debuts[:-1], debuts[1:]):
         membres = mh.membres_du_jour(composition, d0, px.columns)
-        membres = [s for s in pf.une_ligne_par_societe(list(membres)) if s != mh.INDICE]
+        membres = [s for s in pf.une_ligne_par_societe(list(membres)) if s != mh.indice()]
         fen = px.loc[d0:d1, membres]
         depart = fen.iloc[0]
         membres = [s for s in membres if np.isfinite(depart[s]) and depart[s] > 0]
@@ -865,7 +865,7 @@ def preparer_achats(px: pd.DataFrame, composition: pd.DataFrame | None, rf_jour:
     """Matrices partagées par tous les tirages : cours, appartenance au S&P 500 chaque jour (une ligne par société),
     volatilité 1 an avant chaque jour, liquidités cumulées."""
     px = px.sort_index()
-    cols = [c for c in px.columns if c != mh.INDICE]
+    cols = [c for c in px.columns if c != mh.indice()]
     idx = px.index
     pos = {c: i for i, c in enumerate(cols)}
     membre = np.zeros((len(idx), len(cols)), bool)
@@ -1149,7 +1149,7 @@ def serie_volatiles(px: pd.DataFrame, composition: pd.DataFrame | None, index: p
     out = pd.Series(0.0, index=index)
     revs = dates_revision(index, revision_mois)
     for d0, d1 in zip(revs, revs[1:] + [index[-1] + pd.Timedelta(days=1)]):
-        membres = [s for s in mh.membres_du_jour(composition, d0, px.columns) if s != mh.INDICE]
+        membres = [s for s in mh.membres_du_jour(composition, d0, px.columns) if s != mh.indice()]
         if d0 not in vol.index:
             continue
         v0 = vol.loc[d0, membres].dropna()
@@ -1438,7 +1438,7 @@ def ecart_suivi(px: pd.DataFrame, poids: dict, d, h: int, indice: str | None = N
     attendu = β_p r_indice (taux sans risque pris à 0 au laboratoire) ; zone ± Z σ_propre √t ; β_p, σ_p et σ_indice sur les
     3 ans précédant d (rentabilités quotidiennes du portefeuille de la date). Comme l'appli (§ 4.44).
     `indice` : par défaut l'indice du passage, lu à l'appel (et non figé à l'import : revue § D2)."""
-    indice = indice or mh.INDICE
+    indice = indice or mh.indice()
     d = pd.Timestamp(d)
     if indice not in px or d not in px.index:
         return None
@@ -1473,7 +1473,7 @@ def couverture_suivi(res: pd.DataFrame, px: pd.DataFrame, variante: str = "hybri
                      portefeuilles=PORTEFEUILLES_SUIVI, horizons=HORIZONS_SUIVI, indice: str | None = None) -> dict:
     """Part des dates où l'écart réel tombe dans la zone habituelle (attendu : 90 %), par portefeuille et par horizon,
     au-dessus et en dessous, demi-largeur médiane de la zone ; moyennes des portefeuilles par horizon (§ 4.44)."""
-    indice = indice or mh.INDICE
+    indice = indice or mh.indice()
     g = res[(res["variante"] == variante) & (res["base"] == base) & res["portefeuille"].isin(portefeuilles)]
     g = g.dropna(subset=["poids"]) if "poids" in g else g.iloc[0:0]
     parts, dessus, dessous, n, demi = {}, {}, {}, {}, {}

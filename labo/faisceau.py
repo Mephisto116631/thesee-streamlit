@@ -99,7 +99,7 @@ def preparer(raw: pd.DataFrame, titres: list[str], composition: pd.DataFrame | N
         if f in auj:
             auj[f] = auj[f].rank(pct=True)
     # Historique : rendement futur dividendes compris, rangs recalculés parmi les membres de chaque date
-    tr = mh.cours_ajustes(raw, set(titres) | {mh.INDICE}).reindex(px.index).ffill(limit=5)
+    tr = mh.cours_ajustes(raw, set(titres) | {mh.indice()}).reindex(px.index).ffill(limit=5)
     Y = mh.cible(tr.reindex(columns=px.columns), pd.DatetimeIndex(X["date"].unique()), H, "relatif", None, secteurs)
     data = X.merge(Y[["date", "symbol", "brut"]], on=["date", "symbol"]).dropna(subset=["brut"])
     if composition is not None:

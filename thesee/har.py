@@ -100,15 +100,15 @@ def preparer(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
 
 def beta_brut(ret: pd.DataFrame, rm: pd.Series | None = None) -> pd.DataFrame:
     """Bêta sur 1 an (252 jours) de chaque titre contre le marché, valeurs brutes (pas des rangs), passé seulement."""
-    rm = ret[mh.INDICE] if rm is None else rm
+    rm = ret[mh.indice()] if rm is None else rm
     return ret.rolling(252).cov(rm).div(rm.rolling(252).var(), axis=0)
 
 
 def beta_depuis_cours(market_raw: pd.DataFrame, symboles: list[str]) -> pd.DataFrame:
     """Bêta brut sur 1 an à partir des cours bruts (les rendements de `preparer` n'ont pas l'indice)."""
-    m = market_raw[market_raw["symbol"].isin(set(symboles) | {mh.INDICE})]
+    m = market_raw[market_raw["symbol"].isin(set(symboles) | {mh.indice()})]
     px = m.pivot_table(index="date", columns="symbol", values="close").sort_index().ffill(limit=5)
-    return beta_brut(px.pct_change()).drop(columns=[mh.INDICE])
+    return beta_brut(px.pct_change()).drop(columns=[mh.indice()])
 
 
 def ajouter_x_vix(data: pd.DataFrame, beta: pd.DataFrame, vix: pd.Series, decalage: int = 0) -> pd.DataFrame:

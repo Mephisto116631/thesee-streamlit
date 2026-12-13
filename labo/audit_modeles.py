@@ -151,7 +151,7 @@ def verdict_audit_regime(b: dict) -> str:
 def titres_inedits(candidats, composition: pd.DataFrame | None) -> list[str]:
     """Titres qui ne sont ni ne furent membres du S&P 500 : jamais utilisés pour juger l'ensemble."""
     deja_vus = set(composition["symbol"]) if composition is not None else set()
-    return sorted(set(candidats) - deja_vus - {mh.INDICE})
+    return sorted(set(candidats) - deja_vus - {mh.indice()})
 
 
 def verdict_confirmation(b: dict) -> tuple[str, dict]:
