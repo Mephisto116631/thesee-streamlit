@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-import backtest_risque as bt
+from labo import backtest_risque as bt
 
 CAS = json.loads((Path(__file__).resolve().parent.parent / "mobile" / "src" / "fixtures" / "apports-cas.json")
                  .read_text(encoding="utf-8"))["cas"]

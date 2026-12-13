@@ -14,16 +14,16 @@ import traceback
 import numpy as np
 import pandas as pd
 
-import data_pipeline as dp
-import db
-import fondamentaux_sec as fsec
-import fred
-import modele_horizon
-import modele_risque
-import portefeuille
-from marches import EU, US
-import universe
-from journal import log
+from thesee import data_pipeline as dp
+from thesee import db
+from thesee import fondamentaux_sec as fsec
+from thesee import fred
+from thesee import modele_horizon
+from thesee import modele_risque
+from thesee import portefeuille
+from thesee.marches import EU, US
+from thesee import universe
+from thesee.journal import log
 
 
 # ------------------------------------------------------------------------------

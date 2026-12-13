@@ -2,8 +2,8 @@
 # ==============================================================================
 # MODÈLE HAR DE VOLATILITÉ (Corsi, 2009) ET SA PRÉPARATION — code de PRODUCTION
 #
-# Sorti de examen_risque.py (revue de décembre 2026, § D1) : la publication (modele_risque) n'importe plus le
-# laboratoire. Le laboratoire réimporte ces fonctions telles quelles (`from har import ...` dans examen_risque),
+# Sorti de labo/examen_risque.py (revue de décembre 2026, § D1) : la publication (modele_risque) n'importe plus le
+# laboratoire. Le laboratoire réimporte ces fonctions telles quelles (`from thesee.har import ...` dans labo/examen_risque),
 # si bien que production et laboratoire calculent toujours avec le même code (fidélité, docs/METHODE.md § 4.20).
 #   - entrées HAR (variances réalisées 1, 5, 22, 63 jours), ajustement et prévision ;
 #   - HAR-X : bêta brut et variance « marché » tirée du VIX (§ 4.13) ;
@@ -13,8 +13,8 @@
 import numpy as np
 import pandas as pd
 
-import modele_horizon as mh
-import modele_risque as mr
+from thesee import modele_horizon as mh
+from thesee import modele_risque as mr
 
 H = mh.HORIZONS["6m"]          # 126 jours de bourse
 LAMBDA_EWMA = 0.94             # RiskMetrics (J.P. Morgan, 1996)

@@ -3,8 +3,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import modele_horizon as mh
-import portefeuille as pf
+from thesee import modele_horizon as mh
+from thesee import portefeuille as pf
 
 
 def _brut(jours=400):
@@ -46,7 +46,7 @@ def test_rendements_du_portefeuille_dividendes_compris():
 
 # --- § 4.29 : re-test aligné, rendement hebdomadaire, CNN et régime en sommeil ------------------------------
 def test_cnn_et_regime_en_sommeil_par_defaut():
-    import experiences
+    from labo import experiences
     tous = experiences.choisir_experiences("toutes")
     assert "cnn" not in tous and "regime_logistique" not in tous and "audit_cnn" not in tous
     assert "risque_volatilite" in tous and "reference" in tous
@@ -56,7 +56,7 @@ def test_cnn_et_regime_en_sommeil_par_defaut():
 
 
 def test_modeles_de_rendement_hebdomadaires(monkeypatch):
-    import publish
+    from thesee import publish
 
     class Requete:
         def __init__(self, data): self.data = data
@@ -81,7 +81,7 @@ def test_modeles_de_rendement_hebdomadaires(monkeypatch):
 
 # --- § 4.30 : pics aberrants et règle de la marge ---------------------------------------------------------
 def test_pics_aberrants_mais_pas_les_vrais_krachs():
-    import examen_risque as ex
+    from labo import examen_risque as ex
     dates = pd.bdate_range("2015-01-01", periods=30)
     pic = pd.Series([10.0] * 10 + [25.0] + [10.1] * 19, index=dates)                  # +150 % effacé le lendemain
     krach = pd.Series([10.0] * 10 + [3.0] * 20, index=dates)                           # −70 % durable : vrai krach
@@ -97,7 +97,7 @@ def test_pics_aberrants_mais_pas_les_vrais_krachs():
 
 
 def test_regle_de_la_marge():
-    import experiences
+    from labo import experiences
     base = {"hybride": {"15": {"marge": 0.70}}}
     assert experiences.decision_marge(base, {"hybride": {"15": {"marge": 0.80}}})["nettoyage_adopte"]
     assert not experiences.decision_marge(base, {"hybride": {"15": {"marge": 0.74}}})["nettoyage_adopte"]

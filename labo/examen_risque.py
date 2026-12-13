@@ -16,12 +16,12 @@
 import numpy as np
 import pandas as pd
 
-import inference as inf
-from har import (  # noqa: F401  (réexportés : le laboratoire et ses tests les appellent ex.xxx)
+from thesee import inference as inf
+from thesee.har import (  # noqa: F401  (réexportés : le laboratoire et ses tests les appellent ex.xxx)
     COLS_HAR, COURS_MIN_NETTOYAGE, COUVERTURE_MIN, H_MOIS, LAMBDA_EWMA, SAUT_MAX_NETTOYAGE, SEUIL_COUVERTURE, _mco, _prevoir,
     ajouter_x_vix, beta_brut, beta_depuis_cours, couverture_cours, ewma, har_ajuster, har_entrees, har_prevoir, nettoyer,
     preparer, qlike)
-import modele_horizon as mh
+from thesee import modele_horizon as mh
 
 H = mh.HORIZONS["6m"]          # 126 jours de bourse
 REFERENCES = ["vol_3m", "ewma", "garch", "har"]

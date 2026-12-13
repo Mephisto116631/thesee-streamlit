@@ -22,9 +22,9 @@ import bisect
 import numpy as np
 import pandas as pd
 
-import modele_horizon as mh
-import modele_risque as mr
-import portefeuille as pf
+from thesee import modele_horizon as mh
+from thesee import modele_risque as mr
+from thesee import portefeuille as pf
 
 VARIANTES = ["hist_3a", "naif_3m", "ia"]   # + "hybride" (rang IA, niveaux HAR) sur demande
 PORTEFEUILLES = {"variance_min": np.nan, "sharpe_max": None}   # cible passée à pf.optimiser
@@ -56,7 +56,7 @@ def _predictions_ia(data: pd.DataFrame, dates_rebal: list, h: int) -> pd.DataFra
 def _niveaux_har(data: pd.DataFrame, ret: pd.DataFrame, dates_rebal: list, h: int) -> pd.DataFrame:
     """Niveau de volatilité prévu par HAR à chaque date de rééquilibrage, régression réajustée chaque
     1er janvier sur le passé seulement (cible connue : volatilité réalisée `brut`)."""
-    import examen_risque as ex
+    from labo import examen_risque as ex
     entrees = ex.har_entrees(ret)
     dates = pd.DatetimeIndex(sorted(set(pd.to_datetime(data["date"].unique())) | set(pd.to_datetime(dates_rebal))))
     tab = None
@@ -1036,7 +1036,7 @@ def melange_meme_pire(g: np.ndarray, rf: np.ndarray, cible: float) -> float:
 def juger_regle_tenue(r: pd.DataFrame, h: int) -> dict:
     """B1 : gain moyen de la règle contre le mélange de même pire risque (5 % pires achats), pour tous les achats et par
     classe ; t EWC sur l'écart moyen par mois d'achat (chevauchement de l'horizon pris en compte)."""
-    import inference as inf
+    from thesee import inference as inf
 
     def bloc(g):
         if len(g) < 200:
@@ -1063,7 +1063,7 @@ def decision_seuils_horizon(b1: dict, b2: dict | None, alpha: float = 0.05) -> d
     """§ 4.59 : B1 retient la règle à un horizon si l'écart est positif, significatif après Holm sur les horizons, et
     positif dans les 3 classes ; option de l'appli seulement si B1 la retient à 6 mois et que B2 passe (S1 et S2 du
     § 4.58 sur 2016-2026, deux portefeuilles)."""
-    import inference as inf
+    from thesee import inference as inf
     p = {k: v["toutes"].get("p_bilatere") for k, v in b1.items()}
     holm = inf.holm({k: x for k, x in p.items() if x is not None}, alpha) if p else {}
     horizons = {}

@@ -9,13 +9,13 @@
 import sys
 import time
 
-import data_pipeline as dp
-import db
-import fred
-import publish
-import publish_europe
-import universe
-from journal import log
+from thesee import data_pipeline as dp
+from thesee import db
+from thesee import fred
+from thesee import publish
+from thesee import publish_europe
+from thesee import universe
+from thesee.journal import log
 
 
 def main(log_id):

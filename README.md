@@ -22,22 +22,24 @@ Elle reste dans l'historique git : `git checkout b4ce74f -- app.py pages theme.p
 
 | Dossier / fichier | Rôle |
 |---|---|
-| `cron_sync.py` | Point d'entrée du cron : synchro incrémentale, modèles, publication |
-| `data_pipeline.py`, `fred.py`, `universe.py` | Collecte : Yahoo depuis 2005, Alpha Vantage, FRED (spreads de crédit, taux sans risque du jour) |
-| `publish.py` | Tables pour l'appli : `titres_snapshot`, `sector_medians`, `model_runs`, `market_overview`, `portefeuille_recommande`, `suivi_volatilite` |
-| `portefeuille.py` | Portefeuille conseillé : Markowitz sur tout le S&P 500, covariance factorielle, même optimiseur que l'appli |
+| `thesee/` | **Production** : tout ce que le cron et les présentations exécutent ; n'importe jamais `labo/` (ruff et un test le vérifient) |
+| `labo/` | **Laboratoire** : examens et essais, lancés par `python -m labo.experiences` ; importe la production pour tester le même code |
+| `thesee/cron_sync.py` | Point d'entrée du cron (`python -m thesee.cron_sync`) : synchro incrémentale, modèles, publication |
+| `thesee/data_pipeline.py`, `fred.py`, `universe.py` | Collecte : Yahoo depuis 2005, Alpha Vantage, FRED (spreads de crédit, taux sans risque du jour) |
+| `thesee/publish.py` | Tables pour l'appli : `titres_snapshot`, `sector_medians`, `model_runs`, `market_overview`, `portefeuille_recommande`, `suivi_volatilite` |
+| `thesee/portefeuille.py` | Portefeuille conseillé : Markowitz sur tout le S&P 500, covariance factorielle, même optimiseur que l'appli |
 | `docs/METHODE.md` | **Journal de la méthode** : chaque choix, ses hypothèses, ses tests et leurs résultats |
 | `docs/ETAT_ACTUEL.md` | **État actuel** : ce qui est publié et sur quelle preuve, règles du laboratoire, essais en attente, limites, index du journal |
 | `docs/REVUE_2026-11.md` | **Revue de code de novembre 2026** : points relevés, corrections, ce qui reste à décider |
 | `docs/REVUE_2026-12.md` | **Revue de décembre 2026** : méthode, code et spécificités de la finance (constats, suites proposées et suite donnée) |
 | `docs/ENTRETIEN.md` | **Entretien** : ce qui peut casser sans qu'on touche à rien (actions GitHub, Yahoo, Alpha Vantage…), comment le voir, et quoi demander pour réparer |
 | `requirements-lock.txt` | Versions figées de toutes les dépendances Python (contrainte des workflows) |
-| `modele_risque.py` | **IA de volatilité à 6 mois** (seul modèle probant), bilan en conditions réelles |
-| `har.py` | Modèle HAR (et HAR-X), préparation et nettoyage des données : code de production, réimporté par le laboratoire |
-| `journal.py` | Journal du cron par le module `logging` : même texte qu'avant, niveau par message, réglable par `THESEE_JOURNAL` |
-| `modele_horizon.py` | Modèles de rendement 1 mois / 6 mois / 1 an (en test, non probants) |
-| `fondamentaux_sec.py` | Comptes officiels SEC (EDGAR) : facteurs du laboratoire et valorisation de l'appli (PER, ROE…) |
-| `experiences.py`, `backtest_risque.py`, `modele_regime.py`, `modele_cnn.py` | **Laboratoire** : essais de variantes, jugés avec un seuil corrigé du nombre d'essais |
+| `thesee/modele_risque.py` | **IA de volatilité à 6 mois** (seul modèle probant), bilan en conditions réelles |
+| `thesee/har.py` | Modèle HAR (et HAR-X), préparation et nettoyage des données : code de production, réimporté par le laboratoire |
+| `thesee/journal.py` | Journal du cron par le module `logging` : même texte qu'avant, niveau par message, réglable par `THESEE_JOURNAL` |
+| `thesee/modele_horizon.py`, `modele_cnn.py` | Modèles de rendement 1 mois / 6 mois / 1 an (en test, non probants) |
+| `thesee/fondamentaux_sec.py` | Comptes officiels SEC (EDGAR) : facteurs du laboratoire et valorisation de l'appli (PER, ROE…) |
+| `labo/experiences.py`, `examen_risque.py`, `backtest_risque.py`, `modele_regime.py` | **Laboratoire** : essais de variantes, jugés avec un seuil corrigé du nombre d'essais |
 | `data/sp500_historique.csv` | Composition historique du S&P 500 (pas de biais du survivant) |
 | `ranges.json` | **Fourchettes d'interprétation** (RSI, ROE, Z-Score…), partagées par le cron et l'appli |
 | `supabase_schema.sql` | Schéma complet + sécurité RLS (lecture seule pour la clé publique) |

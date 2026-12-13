@@ -4,10 +4,10 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-import fred
-import publish
-import publish_europe
-from marches import EU
+from thesee import fred
+from thesee import publish
+from thesee import publish_europe
+from thesee.marches import EU
 from tests.test_europe import _zone_euro
 
 

@@ -4,9 +4,9 @@ import pandas as pd
 import pytest
 from scipy.optimize import minimize
 
-import backtest_risque as bt
-import experiences as xp
-import portefeuille as pf
+from labo import backtest_risque as bt
+from labo import experiences as xp
+from thesee import portefeuille as pf
 
 
 def _reference(v, cap, groupes, plafond, mn=None):
@@ -203,9 +203,9 @@ def test_frontiere_plafond_impossible_ignore():
 # --- Mise en œuvre en Europe (§ 4.53, résultats du 07/12/2026) -------------------------------------------------------
 from types import SimpleNamespace
 
-import publish
-import publish_europe
-from marches import EU, US
+from thesee import publish
+from thesee import publish_europe
+from thesee.marches import EU, US
 
 
 def test_plafond_adopte_en_europe_seulement():

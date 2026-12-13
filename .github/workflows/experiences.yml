@@ -4,12 +4,12 @@ name: Laboratoire — essais du modèle
 # table `experiences`, sans toucher aux scores publiés dans l'appli.
 # Lancé à la main (onglet Actions), automatiquement sur une PR qui modifie le modèle, et
 # chaque mois pour RE-TESTER l'IA de volatilité : l'appli ne la montre que si le dernier
-# test est probant (garde-fou dans publish.py).
+# test est probant (garde-fou dans thesee/publish.py).
 on:
   schedule:
     - cron: "17 4 2 * *"   # le 2 de chaque mois, 4 h 17 UTC
   pull_request:
-    paths: ["requirements-lock.txt", "experiences.py", "examen_risque.py", "modele_horizon.py", "modele_risque.py", "backtest_risque.py", "modele_regime.py", "modele_cnn.py", "fondamentaux_sec.py", "inference.py", ".github/workflows/experiences.yml"]
+    paths: ["requirements-lock.txt", "labo/**", "thesee/modele_horizon.py", "thesee/modele_risque.py", "thesee/har.py", "thesee/modele_cnn.py", "thesee/fondamentaux_sec.py", "thesee/inference.py", ".github/workflows/experiences.yml"]
   workflow_dispatch:
     inputs:
       experiences:
@@ -45,4 +45,4 @@ jobs:
           EXPERIENCES: ${{ inputs.experiences || 'risque_volatilite,examen_hybride,examen_ia_contre_har,examen_mcs,examen_harx_1m_v2,examen_audit_biais,risque_volatilite_eu,examen_hybride_eu,examen_ia_contre_har_eu,examen_mcs_eu' }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
-        run: python experiences.py
+        run: python -m labo.experiences

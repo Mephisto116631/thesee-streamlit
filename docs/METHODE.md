@@ -6,6 +6,9 @@ Il complète l'historique des versions du [README](../README.md) : le README dit
 Règle d'or : un chiffre ne sert à décider dans l'appli que s'il est **prouvé**. Sinon il est présenté comme une
 **hypothèse**, ou il reste au laboratoire.
 
+Noms de fichiers : depuis le 13/12/2026, le code de production est dans `thesee/` et le laboratoire dans `labo/`
+(revue de décembre 2026, § D1). Un fichier cité sans dossier (`publish.py`, `experiences.py`…) est dans l'un des deux.
+
 ---
 
 ## 1. Comment on juge un modèle
@@ -2178,7 +2181,7 @@ aucune période n'avait encore été jugée.*
       un peu généreux si les pertes réelles sont plus persistantes : c'est une raison de plus pour exiger deux mois de suite avant l'alerte ;
     - historique plus court, comme en Europe : 650 dates donnent 4,2 % et 89,1 %, 460 dates donnent 3,5 % et 91,2 %. La taille reste bonne, mais la
       puissance baisse : la méthode pire n'est éliminée que dans 75,8 % et 57,3 % des tirages.
-  - Reproduire : `python -c "import inference as inf; print(inf.simuler_taille())"` (paramètres `T`, `persistance`).
+  - Reproduire : `python -c "from thesee import inference as inf; print(inf.simuler_taille())"` (paramètres `T`, `persistance`).
 - **Puissance annoncée à l'avance (§ 4.12, règle 2)** : sur le niveau, l'ensemble sera probablement **large** (au § 10, l'écart minimal détectable était
   de l'ordre de 0,16 de QLIKE). Un ensemble qui contient presque toutes les méthodes est donc attendu : ce n'est pas un échec, c'est la limite des
   données déjà constatée. Sur l'ordre, les écarts d'IC entre méthodes sont plus nets : l'ensemble peut être plus étroit.

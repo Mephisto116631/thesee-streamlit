@@ -7,7 +7,7 @@
 import pandas as pd
 import requests
 from io import StringIO
-from journal import log
+from thesee.journal import log
 
 _HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 

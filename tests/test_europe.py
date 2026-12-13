@@ -6,14 +6,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import cron_sync
-import data_pipeline as dp
-import fred
-import marches
-import portefeuille as pf
-import publish
-import publish_europe
-from marches import EU, US
+from thesee import cron_sync
+from thesee import data_pipeline as dp
+from thesee import fred
+from thesee import marches
+from thesee import portefeuille as pf
+from thesee import publish
+from thesee import publish_europe
+from thesee.marches import EU, US
 
 
 # ------------------------------------------------------------------------------

@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 
-import publish
+from thesee import publish
 
 
 def _snap():

@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import patterns as pa
+from labo import patterns as pa
 
 
 def _marche(n_titres=25, graine=4):
@@ -63,8 +63,8 @@ def test_exemples_signaux_mesures_depuis_le_bon_jour():
 
 
 def test_examen_explorateur_remplace_les_tables(monkeypatch):
-    import experiences as ex
-    import modele_horizon as mh
+    from labo import experiences as ex
+    from thesee import modele_horizon as mh
 
     px, compo = _marche()
     monkeypatch.setattr(mh, "cours_ajustes", lambda raw: px)

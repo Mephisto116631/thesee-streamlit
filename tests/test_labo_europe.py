@@ -4,12 +4,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import backtest_risque as bt
-import experiences as xp
-import faisceau as fa
-import modele_horizon as mh
-import portefeuille as pf
-from marches import EU
+from labo import backtest_risque as bt
+from labo import experiences as xp
+from labo import faisceau as fa
+from thesee import modele_horizon as mh
+from thesee import portefeuille as pf
+from thesee.marches import EU
 
 
 class _Requete:

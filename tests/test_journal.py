@@ -2,7 +2,7 @@
 import importlib
 import logging
 
-import journal
+from thesee import journal
 
 
 def test_info_et_avertissement_sur_la_sortie_standard(capsys):

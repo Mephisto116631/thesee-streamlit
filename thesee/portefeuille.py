@@ -24,7 +24,7 @@
 import numpy as np
 import pandas as pd
 
-import modele_horizon as mh
+from thesee import modele_horizon as mh
 
 RF = 0.0435             # taux sans risque de repli et du laboratoire (le cron lit le taux du jour : METHODE § 2.1)
 N_CANDIDATS = 40        # ancienne présélection par momentum (gardée pour le backtest comparatif)

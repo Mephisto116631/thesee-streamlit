@@ -24,7 +24,7 @@ import time
 import numpy as np
 import pandas as pd
 import requests
-from journal import log
+from thesee.journal import log
 
 URL_TICKERS = "https://www.sec.gov/files/company_tickers.json"
 URL_FAITS = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"

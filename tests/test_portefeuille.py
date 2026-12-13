@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-import portefeuille as pf
+from thesee import portefeuille as pf
 
 
 def _marche(n_titres=30, jours=300, seed=0):
@@ -134,7 +134,7 @@ def test_z_score_ignore_pour_le_secteur_financier(monkeypatch):
 
 
 def test_chocs_historiques_trouve_sommet_creux_et_retour():
-    import portefeuille as pf
+    from thesee import portefeuille as pf
     jours = pd.bdate_range("2019-06-03", "2021-06-30")
     spy = pd.Series(100.0, index=jours)
     spy[(jours >= "2020-01-02") & (jours <= "2020-02-19")] = np.linspace(100, 110, ((jours >= "2020-01-02") & (jours <= "2020-02-19")).sum())
@@ -156,7 +156,7 @@ def test_chocs_historiques_trouve_sommet_creux_et_retour():
 
 
 def test_chocs_historiques_sans_indice():
-    import portefeuille as pf
+    from thesee import portefeuille as pf
     raw = pd.DataFrame({"symbol": ["AAA"], "date": [pd.Timestamp("2020-01-02")], "close": [1.0]})
     assert pf.chocs_historiques(raw, ["AAA"]) is None
 

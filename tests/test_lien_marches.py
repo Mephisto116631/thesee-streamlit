@@ -3,9 +3,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import data_pipeline as dp
-import portefeuille as pf
-import publish
+from thesee import data_pipeline as dp
+from thesee import portefeuille as pf
+from thesee import publish
 
 
 def _series(rho=0.6, jours=1000, seed=5):

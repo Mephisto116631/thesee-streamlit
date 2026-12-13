@@ -10,16 +10,16 @@
 import numpy as np
 import pandas as pd
 
-import data_pipeline as dp
-import db
-import fred
-import marches
-import modele_horizon as mh
-import modele_risque
-import portefeuille
-import publish
-from marches import EU
-from journal import log
+from thesee import data_pipeline as dp
+from thesee import db
+from thesee import fred
+from thesee import marches
+from thesee import modele_horizon as mh
+from thesee import modele_risque
+from thesee import portefeuille
+from thesee import publish
+from thesee.marches import EU
+from thesee.journal import log
 
 COLONNES_SANS_DONNEES = ["roe", "margin", "ev_ebitda", "debt_eq", "z_score", "rating_sp", "proba_hausse"]
 

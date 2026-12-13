@@ -9,7 +9,7 @@ import httpx
 import pandas as pd
 from datetime import date, timedelta
 from supabase import create_client, Client
-from journal import log
+from thesee.journal import log
 
 
 def _get_secret(key: str, default: str = "") -> str:

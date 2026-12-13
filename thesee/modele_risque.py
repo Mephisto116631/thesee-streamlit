@@ -14,9 +14,9 @@
 import numpy as np
 import pandas as pd
 
-import fondamentaux_sec as fsec
-import inference as inf
-import modele_horizon as mh
+from thesee import fondamentaux_sec as fsec
+from thesee import inference as inf
+from thesee import modele_horizon as mh
 
 CIBLES_RISQUE = {
     "volatilite": "volatilité réalisée sur l'horizon (écart-type des rendements quotidiens, annualisé)",
@@ -183,7 +183,7 @@ def predire_volatilite(market_raw: pd.DataFrame, symboles: list[str], compositio
 def niveaux_har_du_jour(px: pd.DataFrame, data: pd.DataFrame, symboles) -> pd.Series:
     """Volatilité prévue par HAR (Corsi) à la dernière date, régression ajustée sur toutes les dates
     dont la volatilité future est déjà connue (`data` contient la cible réalisée `brut`)."""
-    import har
+    from thesee import har
     entrees = har.har_entrees(px.pct_change())
     lignes = []
     for nom_e, t in entrees.items():
@@ -297,7 +297,7 @@ def niveaux_harx_1m_du_jour(market_raw: pd.DataFrame, symboles: list[str], vix: 
                             composition: pd.DataFrame | None = None) -> tuple[pd.Series, pd.Series, dict]:
     """Volatilité annuelle prévue pour les 22 prochaines séances, à la dernière date. HAR-X ajusté (moindres carrés) sur
     toutes les dates dont la volatilité future est connue, données nettoyées comme au laboratoire (§ 4.17)."""
-    import har
+    from thesee import har
     d = har.preparer(market_raw, symboles, composition, None, h=har.H_MOIS)[0]
     d, _ = har.nettoyer(d, market_raw)
     beta = har.beta_depuis_cours(market_raw, symboles)
@@ -327,7 +327,7 @@ MIN_DATES_REEL_MOIS = 26
 def bilan_reel_mois(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None) -> dict:
     """Prévisions ENREGISTRÉES (date, symbol, vol_harx, vol_har) jugées sur la volatilité réalisée des 22 séances suivantes.
     d_t = QLIKE(HAR-X) − QLIKE(HAR) par date ; règles du § 4.18."""
-    import har
+    from thesee import har
     from scipy import stats
     out = {"verdict": "en attente", "n_dates": 0, "min_dates": MIN_DATES_REEL_MOIS}
     if premiere is not None:

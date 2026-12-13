@@ -2,8 +2,8 @@
 import numpy as np
 import pandas as pd
 
-import faisceau as fa
-import inference as inf
+from labo import faisceau as fa
+from thesee import inference as inf
 
 
 def _donnees(lien: float, n_dates=120, n_titres=60, seed=0):

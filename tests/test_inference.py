@@ -1,6 +1,6 @@
 """Inférence des essais : EWC, Holm, maximum attendu, puissance."""
 import numpy as np
-import inference as inf
+from thesee import inference as inf
 
 
 def test_ewc_dimensionne_sous_chevauchement():

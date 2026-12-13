@@ -3,9 +3,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import backtest_risque as bt
-import experiences as ex
-import portefeuille as pf
+from labo import backtest_risque as bt
+from labo import experiences as ex
+from thesee import portefeuille as pf
 
 
 def _rendements_correles(n=40, t=300, rho=0.3, graine=0):

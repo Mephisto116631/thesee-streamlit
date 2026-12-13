@@ -1,6 +1,6 @@
 """Tests des ratios calculés depuis les bilans Alpha Vantage (sans réseau)."""
 
-import data_pipeline as dp
+from thesee import data_pipeline as dp
 
 BS = {
     "totalAssets": "1000", "totalLiabilities": "600", "totalShareholderEquity": "400",
@@ -55,7 +55,7 @@ def test_vrai_zero_garde():
 
 def test_zeros_anciens_seulement():
     import pandas as pd
-    import publish
+    from thesee import publish
     f = pd.DataFrame({"symbol": ["A", "B"], "roe": [0.0, 0.0], "margin": [0.1, 0.0], "ev_ebitda": [5.0, 5.0], "debt_eq": [0.0, 0.0]})
     g = publish.zeros_anciens_inconnus(f, pd.Series(["2026-12-01", "2026-12-20"]))
     assert g.loc[0, ["roe", "debt_eq"]].isna().all()           # ligne ancienne : 0 peut être une donnée manquante

@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import backtest_risque as bt
+from labo import backtest_risque as bt
 
 
 def _cas():
@@ -58,7 +58,7 @@ def test_fisc_pmp_report_des_moins_values_et_liquidation():
 
 
 def test_regle_de_decision_fiscale():
-    import experiences as ex
+    from labo import experiences as ex
     def cas(e):
         return {"6": {"rendement_apres_impot": 0.08}, "12": {"rendement_apres_impot": 0.08 + e}}
     d = ex.decision_fiscale({f"k{i}": cas(0.003) for i in range(4)})

@@ -15,7 +15,7 @@
 import numpy as np
 import pandas as pd
 
-import modele_horizon as mh
+from thesee import modele_horizon as mh
 
 SEQ = 252                # jours de bourse lus par le réseau
 PAS_DATES = 4            # une date d'échantillon sur 4 (toutes les 4 semaines) : mémoire raisonnable

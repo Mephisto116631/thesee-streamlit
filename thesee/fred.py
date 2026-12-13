@@ -6,8 +6,8 @@
 import requests
 import pandas as pd
 
-import db
-from journal import log
+from thesee import db
+from thesee.journal import log
 
 SERIE_HY = "BAMLH0A0HYM2"  # ICE BofA US High Yield Index Option-Adjusted Spread
 SERIE_IG = "BAMLC0A0CM"    # ICE BofA US Corporate Index Option-Adjusted Spread (proxy IG)

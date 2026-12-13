@@ -17,22 +17,22 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
-import data_pipeline as dp
-import db
-import fondamentaux_sec as fsec
-import modele_horizon as mh
-import modele_risque as mr
-import backtest_risque as bt
-import modele_regime as mreg
-import modele_cnn as mcnn
-import examen_risque as ex
-import audit_modeles as am
-import monte_carlo_verif as mcv
-import faisceau as fa
-import portefeuille as pf
-import universe
-from marches import EU
-from publish import _clean
+from thesee import data_pipeline as dp
+from thesee import db
+from thesee import fondamentaux_sec as fsec
+from thesee import modele_horizon as mh
+from thesee import modele_risque as mr
+from labo import backtest_risque as bt
+from labo import modele_regime as mreg
+from thesee import modele_cnn as mcnn
+from labo import examen_risque as ex
+from labo import audit_modeles as am
+from labo import monte_carlo_verif as mcv
+from labo import faisceau as fa
+from thesee import portefeuille as pf
+from thesee import universe
+from thesee.marches import EU
+from thesee.publish import _clean
 
 # nom -> (mode de cible, facteurs retirés, description[, fondamentaux SEC])
 EXPERIENCES = {
@@ -512,7 +512,7 @@ def _examen_harx(ctx: Contexte, nom: str):
 
 def _examen_har_etendu(ctx: Contexte, nom: str):
     cli, lot, data, raw = ctx.cli, ctx.lot, ctx.data, ctx.raw
-    import fred
+    from thesee import fred
     vix = _vix(DEBUT_EXAMEN)
     macro = pd.DataFrame({k: fred._fetch_fred_serie(sid, start_date=DEBUT_EXAMEN).set_index("date")["valeur"]
                           for k, sid in mreg.SERIES_FRED.items()})
@@ -1061,7 +1061,7 @@ def _examen_estimateurs(ctx: Contexte, nom: str):
 def _rf_quotidien_us() -> tuple[pd.Series | None, str]:
     """Taux des bons du Trésor à 3 mois, jour par jour (FRED DGS3MO) ; sans la série, liquidités à 0 % (écrit dans le résultat)."""
     try:
-        import fred
+        from thesee import fred
         f = fred._fetch_fred_serie(fred.SERIE_TAUX_3M, start_date="2005-01-01")
         if f.empty:
             raise ValueError("série vide")
@@ -1077,7 +1077,7 @@ def _mensuel(v: pd.Series) -> pd.Series:
 def _examen_stop_loss(ctx: Contexte, nom: str):
     """METHODE § 4.58 : 6 règles de stop rejouées sur la méthode en service (hybride, révision 6 mois), comparées au mélange
     de même perte ; constats (ventes, liquidités, compte-titres, crises, t EWC + Holm) ; seuil appris par action."""
-    import inference as inf
+    from thesee import inference as inf
     pfs = {"sharpe_max": None, "risque_15": 0.15}
     res = bt.backtest(ctx.raw, ctx.symboles, ctx.compo, debut="2006-01-01", base="sp500", variantes=["hybride"],
                       secteurs=ctx.secteurs, portefeuilles=pfs, garder_poids=True)
@@ -1180,7 +1180,7 @@ def _examen_seuils_horizon(ctx: Contexte, nom: str):
 def _examen_patterns_court_terme(ctx: Contexte, nom: str):
     """METHODE § 4.60 : 54 patterns après une chute (découverte avant 2016, confirmation après, frais), et constats de
     l'amendement (reprise moyenne, rebond en y jours, chance normale, reprise de l'indice)."""
-    import patterns as pa
+    from labo import patterns as pa
     px = mh.cours_ajustes(ctx.raw)
     rc, source_rf = _rf_quotidien_us()
     prep = pa.preparer(px, ctx.compo, rf_jour=rc)
@@ -1203,7 +1203,7 @@ def _juger_famille(ctx: Contexte, nom: str, ev: pd.DataFrame, exclus: int, cellu
                    source_rf: str):
     """Règles communes des §§ 4.60 à 4.63 : découverte avant 2016 (Holm sur la famille), confirmation après (unilatérale,
     Holm sur les candidats), 0,5 point de frais ; enregistre le résultat."""
-    import patterns as pa
+    from labo import patterns as pa
     coupe = pd.Timestamp(pa.FIN_DECOUVERTE)
     dec_ev = ev[ev["fin_fenetre"] < coupe] if not ev.empty else ev
     conf_ev = ev[ev["date"] >= coupe] if not ev.empty else ev
@@ -1218,7 +1218,7 @@ def _juger_famille(ctx: Contexte, nom: str, ev: pd.DataFrame, exclus: int, cellu
 
 
 def _preparer_patterns(ctx: Contexte):
-    import patterns as pa
+    from labo import patterns as pa
     px = mh.cours_ajustes(ctx.raw)
     rc, source_rf = _rf_quotidien_us()
     return pa.preparer(px, ctx.compo, rf_jour=rc), source_rf
@@ -1226,7 +1226,7 @@ def _preparer_patterns(ctx: Contexte):
 
 def _examen_patterns_hausses(ctx: Contexte, nom: str):
     """METHODE § 4.61 : 54 patterns après une hausse (mêmes règles que le § 4.60), reprises et hausses rendues."""
-    import patterns as pa
+    from labo import patterns as pa
     prep, source_rf = _preparer_patterns(ctx)
     ev, exclus = pa.evenements(prep, sens=1)
     _juger_famille(ctx, nom, ev, exclus, pa.CELLULES_HAUSSES, pa.libelle_hausse,
@@ -1235,7 +1235,7 @@ def _examen_patterns_hausses(ctx: Contexte, nom: str):
 
 def _examen_patterns_resultats(ctx: Contexte, nom: str):
     """METHODE § 4.62 : réaction aux résultats (8-K 2.02) puis dérive sur 5, 21 et 63 séances, 12 patterns."""
-    import patterns as pa
+    from labo import patterns as pa
     prep, source_rf = _preparer_patterns(ctx)
     annonces = fsec.annonces_resultats([s for s in (ctx.symboles or []) if s != mh.INDICE])
     ev, infos = pa.evenements_resultats(prep, annonces)
@@ -1245,7 +1245,7 @@ def _examen_patterns_resultats(ctx: Contexte, nom: str):
 
 def _examen_patterns_figures(ctx: Contexte, nom: str):
     """METHODE § 4.63 : cassures du plus haut ou du plus bas sur 52 semaines, croisements des moyennes 50 et 200 séances."""
-    import patterns as pa
+    from labo import patterns as pa
     prep, source_rf = _preparer_patterns(ctx)
     ev, exclus = pa.evenements_signaux(prep, pa.signaux_graphique(prep))
     par_signal = {s: int((ev["type"] == s).sum()) for s in pa.SIGNAUX_GRAPHIQUE} if not ev.empty else {}
@@ -1263,7 +1263,7 @@ def _remplacer(cli, table: str, lignes: list[dict], cle: str):
 
 def _examen_explorateur(ctx: Contexte, nom: str):
     """METHODE § 4.64 : statistiques par réglage et exemples (chutes, hausses, figures, résultats) pour l'appli."""
-    import patterns as pa
+    from labo import patterns as pa
     prep, source_rf = _preparer_patterns(ctx)
     lignes, exemples = pa.explorateur(prep)
     evf, _ = pa.evenements_signaux(prep, pa.signaux_graphique(prep))

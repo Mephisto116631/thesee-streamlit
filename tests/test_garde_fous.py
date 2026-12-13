@@ -8,12 +8,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import cron_sync
-import experiences
-import fred
-import modele_horizon as mh
-import portefeuille as pf
-import publish
+from thesee import cron_sync
+from labo import experiences
+from thesee import fred
+from thesee import modele_horizon as mh
+from thesee import portefeuille as pf
+from thesee import publish
 
 FIXTURE = Path(__file__).resolve().parent.parent / "mobile" / "src" / "fixtures" / "univers-test.json"
 

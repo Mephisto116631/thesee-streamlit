@@ -8,10 +8,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import audit_modeles as am        # noqa: E402
-import experiences                # noqa: E402
-import modele_horizon as mh       # noqa: E402
-import modele_regime as mreg      # noqa: E402
+from labo import audit_modeles as am  # noqa: E402
+from labo import experiences  # noqa: E402
+from thesee import modele_horizon as mh  # noqa: E402
+from labo import modele_regime as mreg  # noqa: E402
 from test_biais import _cours     # noqa: E402
 
 

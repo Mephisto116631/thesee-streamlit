@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import publish
+from thesee import publish
 
 
 @pytest.mark.parametrize("d, couvert", [

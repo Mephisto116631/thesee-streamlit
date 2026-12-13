@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-import backtest_risque as bt
+from labo import backtest_risque as bt
 
 
 def test_achats_argent_neuf_comme_l_appli():
@@ -57,7 +57,7 @@ def test_seuil_par_ligne_controle_aux_dates_de_recommandation():
 
 
 def test_decision_apports_regle_ecrite_avant():
-    import experiences as e
+    from labo import experiences as e
     a = {"total": {"volatilite": 0.12, "perte_max": -0.30, "rendement_net": 0.08},
          "moitie_1": {"volatilite": 0.13, "perte_max": -0.30, "rendement_net": 0.06},
          "moitie_2": {"volatilite": 0.11, "perte_max": -0.25, "rendement_net": 0.10}}
@@ -69,7 +69,7 @@ def test_decision_apports_regle_ecrite_avant():
 
 
 def test_decision_lignes_le_plus_petit_qui_passe():
-    import experiences as e
+    from labo import experiences as e
     base = {"total": {"volatilite": 0.27, "perte_max": -0.45, "rendement_net": 0.12},
             "moitie_1": {"volatilite": 0.35, "perte_max": -0.45, "rendement_net": 0.15},
             "moitie_2": {"volatilite": 0.19, "perte_max": -0.34, "rendement_net": 0.10}}
@@ -79,7 +79,7 @@ def test_decision_lignes_le_plus_petit_qui_passe():
 
 
 def test_frontiere_au_plus_n_lignes():
-    import portefeuille as pf
+    from thesee import portefeuille as pf
     rng = np.random.default_rng(0)
     n = 40
     B, D, mu = rng.normal(0, 0.1, (n, 3)), rng.uniform(0.01, 0.04, n), rng.uniform(0.02, 0.12, n)
@@ -173,7 +173,7 @@ def test_coupure_des_moities():
 
 
 def test_decision_k_lignes_le_plus_petit_qui_passe():
-    import experiences as e
+    from labo import experiences as e
     base = {"total": {"volatilite": 0.27, "perte_max": -0.45, "rendement_net": 0.12},
             "moitie_1": {"volatilite": 0.35, "perte_max": -0.45, "rendement_net": 0.15},
             "moitie_2": {"volatilite": 0.19, "perte_max": -0.34, "rendement_net": 0.10}}
@@ -187,7 +187,7 @@ def test_decision_k_lignes_le_plus_petit_qui_passe():
 
 
 def test_comparer_backtests_et_ia():
-    import experiences as e
+    from labo import experiences as e
     d = pd.to_datetime(["2020-01-01", "2020-02-01"])
     ra = pd.DataFrame({"date": d, "portefeuille": "p", "variante": "hybride", "poids": [{"A": 0.5, "B": 0.5}, {"A": 1.0}]})
     rb = ra.assign(poids=[{"A": 0.5, "B": 0.5}, {"A": 0.6, "B": 0.4}])
@@ -200,7 +200,7 @@ def test_comparer_backtests_et_ia():
 
 
 def test_decision_rythme_le_moins_d_ordres_qui_passe():
-    import experiences as e
+    from labo import experiences as e
     base = {"total": {"volatilite": 0.21, "perte_max": -0.38, "rendement_net": 0.22},
             "moitie_1": {"volatilite": 0.20, "perte_max": -0.27, "rendement_net": 0.10},
             "moitie_2": {"volatilite": 0.22, "perte_max": -0.38, "rendement_net": 0.36}}

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 
-RACINE = Path(__file__).resolve().parent
+RACINE = Path(__file__).resolve().parents[1]
 
 
 @dataclass(frozen=True)

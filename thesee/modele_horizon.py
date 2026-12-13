@@ -38,11 +38,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-import fondamentaux_sec as fsec
-import inference as inf
+from thesee import fondamentaux_sec as fsec
+from thesee import inference as inf
 
 HORIZONS = {"court": 21, "6m": 126, "1a": 252}
-FICHIER_COMPOSITION = Path(__file__).resolve().parent / "data" / "sp500_historique.csv"
+FICHIER_COMPOSITION = Path(__file__).resolve().parents[1] / "data" / "sp500_historique.csv"
 MIN_MEMBRES = 50             # en dessous, la date est ignorée (classement peu représentatif)
 PAS_ECHANTILLON = 5          # une observation par titre et par semaine
 N_FENETRES = 4               # nombre de périodes de test (walk-forward)
@@ -251,7 +251,7 @@ def _modele(config: str = CONFIG_DEFAUT):
     if config == "ensemble":
         return Ensemble()
     if config == "cnn":
-        from modele_cnn import CNN   # PyTorch : seulement pour le laboratoire
+        from thesee.modele_cnn import CNN   # PyTorch : seulement pour le laboratoire
         return CNN()
     c = CONFIGS[config]
     if config == "lineaire":

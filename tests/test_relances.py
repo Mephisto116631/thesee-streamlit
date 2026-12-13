@@ -2,7 +2,7 @@
 import httpx
 import pytest
 
-import db
+from thesee import db
 
 
 @pytest.fixture(autouse=True)

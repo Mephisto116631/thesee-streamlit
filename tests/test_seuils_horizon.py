@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import backtest_risque as bt
+from labo import backtest_risque as bt
 
 
 def _marche(n_titres=40, graine=5, debut="2005-01-03", fin="2021-12-31"):
@@ -155,9 +155,9 @@ def test_stop_titre_tenu_dans_backtest_reel():
 
 def test_examen_seuils_horizon_bout_en_bout(monkeypatch):
     import json
-    import experiences as ex
-    import modele_horizon as mh
-    from publish import _clean
+    from labo import experiences as ex
+    from thesee import modele_horizon as mh
+    from thesee.publish import _clean
 
     px, compo = _marche(n_titres=30)
     rows = [{"date": d, "variante": "hybride", "base": "sp500", "portefeuille": p,

@@ -7,9 +7,9 @@
 import numpy as np
 import pandas as pd
 
-import fondamentaux_sec as fsec
-import inference as inf
-import modele_horizon as mh
+from thesee import fondamentaux_sec as fsec
+from thesee import inference as inf
+from thesee import modele_horizon as mh
 
 H = 126                      # 6 mois de bourse
 TIERS = 1 / 3

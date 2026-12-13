@@ -11,9 +11,9 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-import backtest_risque as bt
-import inference as inf
-import modele_horizon as mh
+from labo import backtest_risque as bt
+from thesee import inference as inf
+from thesee import modele_horizon as mh
 
 CHUTES = (0.05, 0.10, 0.15)
 DUREES = (1, 5, 10)

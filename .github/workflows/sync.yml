@@ -48,7 +48,7 @@ jobs:
           # Comptes officiels SEC (valorisation, une fois par semaine) : contact exigé par la SEC
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
           SEC_FORCER: ${{ inputs.forcer_sec && '1' || '0' }}
-        run: python cron_sync.py
+        run: python -m thesee.cron_sync
 
   # GitHub désactive automatiquement les workflows planifiés après 60 jours sans
   # commit sur le dépôt (c'est ce qui a arrêté la synchro le 23/09/2026).

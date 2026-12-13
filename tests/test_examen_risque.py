@@ -3,8 +3,8 @@ import numpy as np
 import pytest
 import pandas as pd
 
-import backtest_risque as bt
-import examen_risque as ex
+from labo import backtest_risque as bt
+from labo import examen_risque as ex
 
 
 def _garch_simule(n_titres=40, jours=1500, a=0.08, b=0.9, graine=0):
@@ -174,7 +174,7 @@ def test_ia_contre_har_et_variante_har():
 def _echantillon_niveau(n_titres=60, n_dates=260, graine=0):
     """Panel synthétique : la volatilité future dépend du niveau passé ET d'un facteur de marché caché
     que les variables de niveau (médiane du jour) permettent de voir."""
-    import modele_horizon as mh
+    from thesee import modele_horizon as mh
     rng = np.random.default_rng(graine)
     dates = pd.bdate_range("1999-01-04", periods=n_dates * 5, freq="B")[::5][:n_dates]
     lignes = []
@@ -392,7 +392,7 @@ def test_etape_2_declenchee_par_le_seul_mde(monkeypatch):
 
 
 def test_risque_du_mois_du_jour():
-    import modele_risque as mr
+    from thesee import modele_risque as mr
     raw, syms = _donnees_examen()
     jours = pd.bdate_range("2007-01-01", "2017-12-31")
     vix = pd.Series(20 + np.random.default_rng(1).random(len(jours)) * 5, index=jours)
@@ -429,7 +429,7 @@ def _suivi_simule(n_dates: int, graine: int = 0):
 
 
 def test_bilan_reel_mois_en_attente_puis_verdict():
-    import modele_risque as mr
+    from thesee import modele_risque as mr
     suivi, px = _suivi_simule(10)
     b = mr.bilan_reel_mois(suivi, px, suivi["date"].min())
     assert b["verdict"] == "en attente" and b["n_dates"] < mr.MIN_DATES_REEL_MOIS and "premier_bilan" in b
@@ -445,8 +445,8 @@ def test_bilan_reel_mois_en_attente_puis_verdict():
 
 def test_bilan_reel_mois_avertit_si_le_mauvais_cas_est_trop_souvent_depasse():
     """§ 4.54 : couverture réelle au-dessus de 7,5 % après le premier verdict → avertissement ; avant, rien."""
-    import examen_risque as ex
-    import modele_risque as mr
+    from labo import examen_risque as ex
+    from thesee import modele_risque as mr
     suivi, px = _suivi_simule(45)
     b = mr.bilan_reel_mois(suivi, px)
     assert b["avertissement_couverture"] is (b["couverture_mauvais_cas"] > ex.SEUIL_COUVERTURE)

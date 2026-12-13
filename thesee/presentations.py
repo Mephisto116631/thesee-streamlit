@@ -4,7 +4,7 @@
 # Deux phrases de l'introduction Wikipédia en français (à défaut en anglais, signalé), sans parenthèses, 420 caractères au plus.
 # La page est trouvée par les liens des listes déjà lues pour l'univers (S&P 500 et Nasdaq-100 sur Wikipédia anglais, pages des
 # indices européens), puis par le lien de langue anglais -> français. Aucun nom n'est deviné : sans lien, pas de présentation.
-# Les ETF suivis ont une ligne écrite à la main. Lancé chaque mois par le workflow « Présentations » :  python presentations.py
+# Les ETF suivis ont une ligne écrite à la main. Lancé chaque mois par le workflow « Présentations » :  python -m thesee.presentations
 # ==============================================================================
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ API = "https://{lang}.wikipedia.org/w/api.php"
 WIKIDATA = "https://www.wikidata.org/w/api.php"
 N_RESULTATS = 5                                           # résultats de recherche examinés par titre (second passage)
 PAGES_US = ("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies", "https://en.wikipedia.org/wiki/Nasdaq-100")
-FICHIER_EU = Path(__file__).resolve().parent / "data" / "zone_euro.csv"
+FICHIER_EU = Path(__file__).resolve().parents[1] / "data" / "zone_euro.csv"
 MAX_CAR = 420
 MIN_CAR = 40
 MIN_TITRES = 300                                          # en dessous, la lecture des listes a échoué : rien n'est écrit
@@ -485,7 +485,7 @@ def a_supprimer(lignes: list[dict], cles_av_existantes: list[str]) -> tuple[list
 
 def lire_verdicts() -> list[dict]:
     """Verdicts de l'utilisateur (clé de service : la règle « propriétaire » ne s'applique pas au serveur). Vide si illisible."""
-    import db
+    from thesee import db
     try:
         return db.get_client().table("verdicts_presentations").select("symbol,titre,verdict").execute().data or []
     except Exception as e:
@@ -494,7 +494,7 @@ def lire_verdicts() -> list[dict]:
 
 
 def main() -> int:
-    import db
+    from thesee import db
     lignes, compte = construire(lire_verdicts())
     if compte["fr"] + compte["en"] < MIN_TITRES:          # pages mal lues : on n'écrit rien et le workflow passe au rouge
         print(f"[PRÉSENTATIONS][ERREUR] {compte['fr'] + compte['en']} présentations Wikipédia (attendu au moins {MIN_TITRES}) : "

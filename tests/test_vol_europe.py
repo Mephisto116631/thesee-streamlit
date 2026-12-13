@@ -5,11 +5,11 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-import modele_horizon as mh
-import modele_risque
-import publish
-import publish_europe
-from marches import EU
+from thesee import modele_horizon as mh
+from thesee import modele_risque
+from thesee import publish
+from thesee import publish_europe
+from thesee.marches import EU
 
 PROBANT = {"probant": True, "verdict": "probant", "t_stat": 4.8, "seuil": 2.4}
 

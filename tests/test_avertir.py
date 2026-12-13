@@ -1,5 +1,5 @@
 """Échecs non bloquants : une panne de données et un bug du code ne disent pas la même chose (revue de décembre 2026, § D3)."""
-import publish
+from thesee import publish
 
 
 def test_panne_de_donnees_message_inchange(capsys):

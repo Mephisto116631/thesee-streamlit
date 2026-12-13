@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import patterns as pa
+from labo import patterns as pa
 
 
 def _marche(planter: bool, n_titres: int = 60, graine: int = 7):
@@ -158,9 +158,9 @@ def test_reprise_indice():
 
 def test_examen_patterns_bout_en_bout(monkeypatch):
     import json
-    import experiences as ex
-    import modele_horizon as mh
-    from publish import _clean
+    from labo import experiences as ex
+    from thesee import modele_horizon as mh
+    from thesee.publish import _clean
 
     px, compo = _marche(planter=True, n_titres=30)
     monkeypatch.setattr(mh, "cours_ajustes", lambda raw: px)

@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-import portefeuille as pf
+from thesee import portefeuille as pf
 
 
 def _raw(vol_jour, jours=600, symbole="EXSI.DE", graine=0):

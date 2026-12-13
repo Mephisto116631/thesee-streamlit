@@ -4,7 +4,8 @@ Page de **référence**, courte : ce qui est en service aujourd'hui, sur quelle 
 [journal de la méthode](METHODE.md) reste la source : il dit *pourquoi*, dans l'ordre où les choses ont été décidées. Cette page en
 est un index ; elle est mise à jour avec chaque décision qui change ce qui est publié (revue de décembre 2026, § D7).
 
-Dernière mise à jour : 11/12/2026.
+Dernière mise à jour : 13/12/2026. Le code de production est dans `thesee/`, le laboratoire dans `labo/` (le premier
+n'importe jamais le second).
 
 ---
 

@@ -95,7 +95,7 @@ def main() -> int:
         if vchoix is None and len(x) and (auj - x.index[-1]).days <= 5:
             vchoix = s
     # § 4.71 : fichier historique publié par STOXX, puis le substitut (volatilité réelle de l'Euro Stoxx 50)
-    import publish_europe as pe
+    from thesee import publish_europe as pe
     sx = pe.serie_vstoxx()
     lignes.append("- fichier STOXX (h_v2tx.txt) : " + (f"{sx.iloc[-1]:.2f} au {sx.index[-1].date()}, depuis {sx.index[0].date()}"
                                                        if len(sx) else "illisible ou vide"))
@@ -113,7 +113,7 @@ def main() -> int:
     # 3. €STR
     lignes += ["## Taux sans risque (€STR)"]
     try:
-        import fred
+        from thesee import fred
         serie = fred._fetch_fred_serie(SERIE_ESTR, start_date=str((auj - pd.Timedelta(days=40)).date()))
         t = fred.choisir_taux(serie)
         lignes.append(f"- FRED {SERIE_ESTR} : " + (f"{t[0]:.3%} au {t[1]}" if t else f"non plausible ou trop ancien ({len(serie)} valeurs)"))

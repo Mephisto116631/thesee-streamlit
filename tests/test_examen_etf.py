@@ -3,8 +3,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import backtest_risque as bt
-import experiences as ex
+from labo import backtest_risque as bt
+from labo import experiences as ex
 
 
 def _dividende():

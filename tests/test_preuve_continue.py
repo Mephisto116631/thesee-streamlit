@@ -4,9 +4,9 @@ publication, valorisation SEC actuelle (PER, ROE...)."""
 import numpy as np
 import pandas as pd
 
-import fondamentaux_sec as fsec
-import modele_risque as mr
-import publish
+from thesee import fondamentaux_sec as fsec
+from thesee import modele_risque as mr
+from thesee import publish
 
 
 def _marche(n_titres=60, n_jours=520, graine=0):

@@ -6,7 +6,7 @@
 import numpy as np
 import pandas as pd
 
-import modele_horizon as mh
+from thesee import modele_horizon as mh
 
 SEUIL_PLACEBO = 2.0             # |t| du placebo au-delà duquel une fuite est suspectée
 FACTEUR_CONCENTRATION = 2.0     # IC des plus petites > 2 × IC global, alors que celui des plus grandes ≤ 0
@@ -95,7 +95,7 @@ def verdict_audit_rendement(b: dict) -> str:
 # ------------------------------------------------------------------------------
 def decaler_regime(m: pd.DataFrame, mois: int = MOIS_PLACEBO_REGIME) -> pd.DataFrame:
     """Placebo (règle C) : les indicateurs d'il y a `mois` mois, la cible du mois réel."""
-    import modele_regime as mreg
+    from labo import modele_regime as mreg
     out = m.copy()
     out[mreg.FEATURES] = out[mreg.FEATURES].shift(mois)
     return out.dropna(subset=mreg.FEATURES)
@@ -103,7 +103,7 @@ def decaler_regime(m: pd.DataFrame, mois: int = MOIS_PLACEBO_REGIME) -> pd.DataF
 
 def calibration_regime(t: pd.DataFrame) -> dict:
     """Constats E : Brier contre le taux de base, fréquence observée par quintile de probabilité, AUC sans 2008-2009."""
-    import modele_regime as mreg
+    from labo import modele_regime as mreg
     y, p, base = t["y"].values.astype(int), t["p"].values, t["base"].values
     brier, brier_base = float(np.mean((p - y) ** 2)), float(np.mean((base - y) ** 2))
     q = pd.qcut(pd.Series(p, index=t.index).rank(method="first"), 5, labels=False)

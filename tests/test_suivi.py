@@ -3,9 +3,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import db
-import portefeuille as pf
-import publish
+from thesee import db
+from thesee import portefeuille as pf
+from thesee import publish
 
 
 def _raw(jours=900, seed=3):

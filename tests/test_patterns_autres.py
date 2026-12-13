@@ -3,8 +3,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import fondamentaux_sec as fsec
-import patterns as pa
+from thesee import fondamentaux_sec as fsec
+from labo import patterns as pa
 
 
 def _marche(n_titres=50, graine=11, debut="2004-01-01", fin="2021-12-31"):
@@ -186,9 +186,9 @@ def test_annonces_resultats_lit_les_8k_202(monkeypatch):
 @pytest.mark.parametrize("nom", ["examen_patterns_hausses", "examen_patterns_resultats", "examen_patterns_figures"])
 def test_examens_bout_en_bout(monkeypatch, nom):
     import json
-    import experiences as ex
-    import modele_horizon as mh
-    from publish import _clean
+    from labo import experiences as ex
+    from thesee import modele_horizon as mh
+    from thesee.publish import _clean
 
     dates, rm, betas, r = _marche(n_titres=30)
     px, compo = _px(dates, rm, r)

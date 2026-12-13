@@ -3,8 +3,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import backtest_risque as bt
-import portefeuille as pf
+from labo import backtest_risque as bt
+from thesee import portefeuille as pf
 
 
 def _px(jours=3 * 252 + 900, n=8, seed=7, propre=0.01):
@@ -72,7 +72,7 @@ def test_couverture_basse_quand_le_risque_propre_change_de_niveau():
 
 def test_indice_par_defaut_lu_a_l_appel():
     """Revue § D2 : l'indice par défaut suit indice_marche (passage européen), il n'est pas figé à « SPY » à l'import."""
-    import modele_horizon as mh
+    from thesee import modele_horizon as mh
     px, _ = _px()
     d = px.index[pf.JOURS_ESTIMATION + 10]
     assert bt.ecart_suivi(px, {"T0": 1.0}, d, 21) is not None              # SPY, indice par défaut des États-Unis

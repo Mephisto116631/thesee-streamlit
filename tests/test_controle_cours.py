@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-import portefeuille as pf
+from thesee import portefeuille as pf
 from test_portefeuille import _marche
 
 

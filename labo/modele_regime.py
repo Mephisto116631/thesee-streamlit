@@ -22,7 +22,7 @@
 import numpy as np
 import pandas as pd
 
-import inference as inf
+from thesee import inference as inf
 
 HORIZON = 126            # jours de bourse (~6 mois)
 SEUIL_BAISSE = 0.10
@@ -41,7 +41,7 @@ EMBARGO_MOIS = 6
 def telecharger(debut: str = "1993-01-01") -> pd.DataFrame:
     """Série quotidienne : spx (SPY), vix, credit, pente. Rien n'est stocké."""
     import yfinance as yf
-    import fred
+    from thesee import fred
     d = yf.download(["SPY", "^VIX"], start=debut, progress=False, auto_adjust=True)["Close"]
     out = pd.DataFrame({"spx": d["SPY"], "vix": d["^VIX"]})
     out.index = pd.to_datetime(out.index).tz_localize(None)

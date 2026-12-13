@@ -1,7 +1,7 @@
 """METHODE § 4.67 : nom et secteur Yahoo pour les titres sans nom ni secteur (Nasdaq-100 hors S&P 500), sans réseau."""
 import pandas as pd
 
-import universe
+from thesee import universe
 
 
 def test_completer_yahoo():

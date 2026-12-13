@@ -5,10 +5,10 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 
-import db
-import fred
-import publish
-import publish_europe
+from thesee import db
+from thesee import fred
+from thesee import publish
+from thesee import publish_europe
 
 
 def _serie(debut="2023-07-24", fin="2026-12-04", seed=0):
