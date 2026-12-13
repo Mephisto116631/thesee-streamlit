@@ -264,6 +264,15 @@ def dates_revision(dates, revision_mois: int) -> list:
     return out
 
 
+def plus_value_vente(montant: float, valeur: float, base: float) -> float:
+    """Plus-value (négative : moins-value) réalisée en vendant `montant` d'une ligne de valeur `valeur` et de prix de revient
+    `base` (PMP, en valeur) : montant × (1 − base / valeur). Même calcul que l'appli (`fiscal.plusValueVente`), vérifié par
+    la fixture commune mobile/src/fixtures/impot-pmp-cas.json (revue de décembre 2026, § D4)."""
+    if not valeur > 0 or not montant > 0:
+        return 0.0
+    return min(montant, valeur) * (1 - base / valeur)
+
+
 class Fisc:
     """Compte-titres français (METHODE § 4.45) : prix de revient de chaque ligne (PMP, en valeur), plus-values nettes de
     l'année imposées au 31 décembre au taux `taux`, moins-values reportées sur les années suivantes."""
@@ -277,7 +286,7 @@ class Fisc:
             v, t = w.get(s, 0.0) * valeur, cible.get(s, 0.0) * valeur_apres
             b = self.base.get(s, 0.0)
             if v > t and v > 0:                                  # vente : plus-value au prorata du prix de revient
-                self.realise += (v - t) * (1 - b / v)
+                self.realise += plus_value_vente(v - t, v, b)
                 b *= t / v
             elif t > v:
                 b += t - v
@@ -1497,6 +1506,12 @@ def couverture_suivi(res: pd.DataFrame, px: pd.DataFrame, variante: str = "hybri
             "moyennes": moyennes, "z": Z_SUIVI, "variante": variante}
 
 
+def vol_en_euros(vol_usd: float, w: pd.Series, c: pd.Series, var_f: float) -> float:
+    """Risque vu d'euros (METHODE § 4.43) : √(σ²_$ + 2 Σ w_i c_i + σ_f²). Même calcul que l'appli (`change.vuDEuros`),
+    vérifié par la fixture commune mobile/src/fixtures/risque-euros-cas.json (revue de décembre 2026, § D4)."""
+    return float(np.sqrt(max(vol_usd ** 2 + 2 * float(w @ c) + var_f, 1e-12)))
+
+
 def points_en_euros(pts: list[dict], ret_usd: pd.DataFrame, f: pd.Series, d) -> list[dict] | None:
     """Risque prévu vu d'euros de chaque point de la frontière (METHODE § 4.43) : σ²_$ + 2 Σ w_i c_i + σ_f², avec σ_f et
     c_i mesurés sur les 3 ans précédant la révision d. None si le change manque sur plus de 10 % de ces jours."""
@@ -1512,8 +1527,7 @@ def points_en_euros(pts: list[dict], ret_usd: pd.DataFrame, f: pd.Series, d) -> 
     out = []
     for pt in pts:
         w = pd.Series(pt["poids"]).reindex(cols).fillna(0.0)
-        v2 = pt["volatilite"] ** 2 + 2 * float(w @ c) + var_f
-        out.append({**pt, "volatilite": float(np.sqrt(max(v2, 1e-12)))})
+        out.append({**pt, "volatilite": vol_en_euros(pt["volatilite"], w, c, var_f)})
     return out
 
 

@@ -1,0 +1,73 @@
+{
+ "_note": "Risque d'un portefeuille américain vu d'euros, √(σ²_$ + 2 Σ w_i c_i + σ_f²) : lu par pytest (backtest_risque.vol_en_euros) ET par vitest (change.vuDEuros). Le laboratoire et l'appli doivent faire le même calcul (METHODE § 4.43 ; revue de décembre 2026, § D4). Poids sommés à 1, covariance connue pour chaque ligne ; arrondi à 1e-6.",
+ "cas": [
+  {
+   "nom": "dollar qui baisse quand les titres baissent : risque accru",
+   "vol_usd": 0.16,
+   "poids": {
+    "AAA": 0.6,
+    "BBB": 0.4
+   },
+   "cov": {
+    "AAA": 0.002,
+    "BBB": 0.001
+   },
+   "vol_f": 0.08,
+   "attendu": {
+    "vol_euros": 0.187617,
+    "effet_cov": 0.0016
+   }
+  },
+  {
+   "nom": "dollar refuge : covariances négatives, risque réduit",
+   "vol_usd": 0.16,
+   "poids": {
+    "AAA": 0.6,
+    "BBB": 0.4
+   },
+   "cov": {
+    "AAA": -0.004,
+    "BBB": -0.002
+   },
+   "vol_f": 0.08,
+   "attendu": {
+    "vol_euros": 0.16,
+    "effet_cov": -0.0032
+   }
+  },
+  {
+   "nom": "trois lignes, covariances de signes opposés",
+   "vol_usd": 0.21,
+   "poids": {
+    "AAA": 0.5,
+    "BBB": 0.3,
+    "CCC": 0.2
+   },
+   "cov": {
+    "AAA": 0.003,
+    "BBB": -0.001,
+    "CCC": 0.0
+   },
+   "vol_f": 0.09,
+   "attendu": {
+    "vol_euros": 0.233666,
+    "effet_cov": 0.0012
+   }
+  },
+  {
+   "nom": "change sans covariance : σ² du dollar ajouté",
+   "vol_usd": 0.12,
+   "poids": {
+    "AAA": 1.0
+   },
+   "cov": {
+    "AAA": 0.0
+   },
+   "vol_f": 0.07,
+   "attendu": {
+    "vol_euros": 0.138924,
+    "effet_cov": 0.0
+   }
+  }
+ ]
+}

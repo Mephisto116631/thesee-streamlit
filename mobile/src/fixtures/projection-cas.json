@@ -1,0 +1,90 @@
+{
+ "_note": "Projection de l'appli (rendements composés, écarts de loi de Student à 5 degrés, échelle σ ; METHODE § 4.9, règle 5) : valeurs de référence calculées par scipy (stats.t, df = 5) et revérifiées par pytest, lues par vitest (strategy.projection). pytest vérifie aussi que le laboratoire juge la fourchette avec le même quantile (examen_risque.Z_STUDENT5_5PC). Revue de décembre 2026, § D4. Montants arrondis à 1e-4, probabilités à 1e-6.",
+ "cas": [
+  {
+   "nom": "1 an, portefeuille équilibré",
+   "capital": 10000,
+   "rendement": 0.07,
+   "volatilite": 0.16,
+   "annees": 1,
+   "cible": 0.02,
+   "confiance": 0.9,
+   "attendu": {
+    "z": 2.015048,
+    "bas": 7652.5276,
+    "median": 10563.9128,
+    "haut": 14582.9273,
+    "probPerte": 0.372822,
+    "probObjectif": 0.582382
+   }
+  },
+  {
+   "nom": "5 ans",
+   "capital": 10000,
+   "rendement": 0.07,
+   "volatilite": 0.16,
+   "annees": 5,
+   "cible": 0.02,
+   "confiance": 0.9,
+   "attendu": {
+    "z": 2.015048,
+    "bas": 6397.7906,
+    "median": 13156.0054,
+    "haut": 27053.1638,
+    "probPerte": 0.238946,
+    "probObjectif": 0.677537
+   }
+  },
+  {
+   "nom": "10 ans",
+   "capital": 10000,
+   "rendement": 0.07,
+   "volatilite": 0.16,
+   "annees": 10,
+   "cible": 0.02,
+   "confiance": 0.9,
+   "attendu": {
+    "z": 2.015048,
+    "bas": 6244.0486,
+    "median": 17308.0477,
+    "haut": 47976.6469,
+    "probPerte": 0.163874,
+    "probObjectif": 0.740371
+   }
+  },
+  {
+   "nom": "6 mois, titre risqué, fourchette à 80 %",
+   "capital": 2500,
+   "rendement": 0.03,
+   "volatilite": 0.35,
+   "annees": 0.5,
+   "cible": 0.0,
+   "confiance": 0.8,
+   "attendu": {
+    "z": 1.475884,
+    "bas": 1707.7598,
+    "median": 2460.6982,
+    "haut": 3545.6014,
+    "probPerte": 0.524285,
+    "probObjectif": 0.475715
+   }
+  },
+  {
+   "nom": "rendement négatif",
+   "capital": 1000,
+   "rendement": -0.02,
+   "volatilite": 0.2,
+   "annees": 3,
+   "cible": 0.02,
+   "confiance": 0.9,
+   "attendu": {
+    "z": 2.015048,
+    "bas": 441.0305,
+    "median": 886.3812,
+    "haut": 1781.4455,
+    "probPerte": 0.629052,
+    "probObjectif": 0.312739
+   }
+  }
+ ]
+}

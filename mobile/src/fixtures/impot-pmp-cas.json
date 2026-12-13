@@ -1,0 +1,215 @@
+{
+ "_note": "Impôt des ventes sur le compte-titres, prix de revient moyen pondéré (PMP) : lus par pytest (backtest_risque.plus_value_vente et la classe Fisc du backtest) ET par vitest (fiscal.impotVentes). Le laboratoire et l'appli doivent faire le même calcul (METHODE § 4.45 ; revue de décembre 2026, § D4). Montants en euros, arrondis à 1e-6.",
+ "cas": [
+  {
+   "nom": "une vente en plus-value",
+   "taux": 0.314,
+   "lignes": [
+    {
+     "symbol": "AAA",
+     "valeur": 1000,
+     "investi": 600
+    }
+   ],
+   "ventes": [
+    {
+     "symbol": "AAA",
+     "montant": 250
+    }
+   ],
+   "attendu": {
+    "plusValues": 100.0,
+    "moinsValues": 0.0,
+    "net": 100.0,
+    "impot": 31.4
+   }
+  },
+  {
+   "nom": "plus- et moins-values compensées",
+   "taux": 0.314,
+   "lignes": [
+    {
+     "symbol": "AAA",
+     "valeur": 1000,
+     "investi": 600
+    },
+    {
+     "symbol": "BBB",
+     "valeur": 800,
+     "investi": 1000
+    }
+   ],
+   "ventes": [
+    {
+     "symbol": "AAA",
+     "montant": 500
+    },
+    {
+     "symbol": "BBB",
+     "montant": 400
+    }
+   ],
+   "attendu": {
+    "plusValues": 200.0,
+    "moinsValues": 100.0,
+    "net": 100.0,
+    "impot": 31.4
+   }
+  },
+  {
+   "nom": "moins-values plus grandes : impôt nul",
+   "taux": 0.314,
+   "lignes": [
+    {
+     "symbol": "AAA",
+     "valeur": 1000,
+     "investi": 900
+    },
+    {
+     "symbol": "BBB",
+     "valeur": 500,
+     "investi": 1000
+    }
+   ],
+   "ventes": [
+    {
+     "symbol": "AAA",
+     "montant": 1000
+    },
+    {
+     "symbol": "BBB",
+     "montant": 500
+    }
+   ],
+   "attendu": {
+    "plusValues": 100.0,
+    "moinsValues": 500.0,
+    "net": -400.0,
+    "impot": 0.0
+   }
+  },
+  {
+   "nom": "vente plus grande que la ligne : plafonnée à sa valeur",
+   "taux": 0.314,
+   "lignes": [
+    {
+     "symbol": "AAA",
+     "valeur": 300,
+     "investi": 100
+    }
+   ],
+   "ventes": [
+    {
+     "symbol": "AAA",
+     "montant": 500
+    }
+   ],
+   "attendu": {
+    "plusValues": 200.0,
+    "moinsValues": 0.0,
+    "net": 200.0,
+    "impot": 62.8
+   }
+  },
+  {
+   "nom": "titre vendu absent des lignes : ignoré",
+   "taux": 0.314,
+   "lignes": [
+    {
+     "symbol": "AAA",
+     "valeur": 1000,
+     "investi": 600
+    }
+   ],
+   "ventes": [
+    {
+     "symbol": "ZZZ",
+     "montant": 100
+    },
+    {
+     "symbol": "AAA",
+     "montant": 100
+    }
+   ],
+   "attendu": {
+    "plusValues": 40.0,
+    "moinsValues": 0.0,
+    "net": 40.0,
+    "impot": 12.56
+   }
+  },
+  {
+   "nom": "ligne sans valeur : rien",
+   "taux": 0.314,
+   "lignes": [
+    {
+     "symbol": "AAA",
+     "valeur": 0,
+     "investi": 600
+    },
+    {
+     "symbol": "BBB",
+     "valeur": 400,
+     "investi": 200
+    }
+   ],
+   "ventes": [
+    {
+     "symbol": "AAA",
+     "montant": 100
+    },
+    {
+     "symbol": "BBB",
+     "montant": 200
+    }
+   ],
+   "attendu": {
+    "plusValues": 100.0,
+    "moinsValues": 0.0,
+    "net": 100.0,
+    "impot": 31.4
+   }
+  },
+  {
+   "nom": "prélèvements sociaux seuls (18,6 %)",
+   "taux": 0.186,
+   "lignes": [
+    {
+     "symbol": "AAA",
+     "valeur": 2000,
+     "investi": 1500
+    },
+    {
+     "symbol": "BBB",
+     "valeur": 1000,
+     "investi": 1200
+    },
+    {
+     "symbol": "CCC",
+     "valeur": 500,
+     "investi": 100
+    }
+   ],
+   "ventes": [
+    {
+     "symbol": "AAA",
+     "montant": 800
+    },
+    {
+     "symbol": "BBB",
+     "montant": 300
+    },
+    {
+     "symbol": "CCC",
+     "montant": 500
+    }
+   ],
+   "attendu": {
+    "plusValues": 600.0,
+    "moinsValues": 60.0,
+    "net": 540.0,
+    "impot": 100.44
+   }
+  }
+ ]
+}
