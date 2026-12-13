@@ -1,20 +1,20 @@
 # Vérification des données européennes (docs/METHODE.md § 4.40)
 
-Le 2026-12-12.
+Le 2026-12-13.
 
 ## Indice de marché
 | Candidat | Catégorie | Début | Fin | Part des jours | Ajusté / brut au début |
 |---|---|---|---|---|---|
-| EXSI.DE | 1 · ETF zone euro large | 2008-01-02 | 2026-12-10 | 97.3% | 0.674 |
-| CSEMU.MI | 1 · ETF zone euro large | 2010-03-09 | 2026-12-10 | 97.3% | 1.000 |
-| SXRV.DE | 1 · ETF zone euro large | 2010-05-07 | 2026-12-10 | 96.1% | 1.000 |
-| IQQM.DE | 1 · ETF zone euro large | 2008-12-22 | 2026-12-10 | 97.0% | 0.729 |
-| SMEA.MI | 1 · ETF zone euro large | 2010-01-18 | 2026-12-10 | 87.2% | 1.000 |
+| EXSI.DE | 1 · ETF zone euro large | 2008-01-02 | 2026-12-11 | 97.3% | 0.674 |
+| CSEMU.MI | 1 · ETF zone euro large | 2010-03-09 | 2026-12-11 | 97.3% | 1.000 |
+| SXRV.DE | 1 · ETF zone euro large | 2010-05-07 | 2026-12-11 | 96.1% | 1.000 |
+| IQQM.DE | 1 · ETF zone euro large | 2008-12-22 | 2026-12-11 | 97.0% | 0.729 |
+| SMEA.MI | 1 · ETF zone euro large | 2010-01-18 | 2026-12-11 | 87.2% | 1.000 |
 | CEMU.DE | 1 · ETF zone euro large | — | — | 0 % | — |
-| EXW1.DE | 2 · ETF EURO STOXX 50 | 2008-01-02 | 2026-12-10 | 97.4% | 0.650 |
+| EXW1.DE | 2 · ETF EURO STOXX 50 | 2008-01-02 | 2026-12-11 | 97.4% | 0.650 |
 | SX5EEX.DE | 2 · ETF EURO STOXX 50 | — | — | 0 % | — |
-| MSE.PA | 2 · ETF EURO STOXX 50 | 2008-01-02 | 2026-12-10 | 98.1% | 1.000 |
-| C50.PA | 2 · ETF EURO STOXX 50 | 2008-09-16 | 2026-12-10 | 98.0% | 1.000 |
+| MSE.PA | 2 · ETF EURO STOXX 50 | 2008-01-02 | 2026-12-11 | 98.1% | 1.000 |
+| C50.PA | 2 · ETF EURO STOXX 50 | 2008-09-16 | 2026-12-11 | 98.0% | 1.000 |
 | ^STOXX50E | 3 · indice EURO STOXX 50 | 2007-03-30 | 2026-12-11 | 96.1% | 1.000 |
 | ^STOXX | info · STOXX Europe 600 | 2004-12-01 | 2026-12-11 | 96.3% | 1.000 |
 
