@@ -3,6 +3,10 @@
 Page écrite le 12/12/2026 pour le propriétaire, qui ne fait pas l'entretien lui-même. Pour chaque point : ce qui casse, comment le voir,
 et la phrase à donner à Claude (ou à quiconque reprend le projet) pour le réparer. Rien ici ne demande d'agir aujourd'hui.
 
+**L'appli surveille elle-même les workflows** (Paramètres › « Surveillance des calculs », UX § 56). Au plus toutes les 6 heures, elle lit
+GitHub. Si un calcul a échoué, ne tourne plus, ou si GitHub annonce un abandon, une carte « À surveiller » apparaît en tête des
+**Nouveautés** (point orange sur l'onglet Analyse), avec **la phrase exacte à donner à Claude**. Il suffit de la copier.
+
 ---
 
 ## 1. Les actions GitHub (les briques des workflows)
@@ -13,7 +17,7 @@ publier l'APK… Il y a deux façons de les désigner.
 | Façon | Exemple | Mise à jour | Risque |
 |---|---|---|---|
 | **Étiquette** | `actions/checkout@v5` | Automatique : l'auteur déplace `v5` vers chaque correctif | Si le compte de l'auteur est piraté, le code piégé tourne chez nous au passage suivant, avec nos secrets (incident réel : `tj-actions/changed-files`, mars 2025) |
-| **Empreinte** | `softprops/action-gh-release@3bb1273…  # v2.6.2` | Aucune : le code est figé | Aucun piratage possible de ce côté ; en échange, l'action vieillit et finit par casser |
+| **Empreinte** | `softprops/action-gh-release@76df9a0…  # v3.0.6` | Aucune : le code est figé | Aucun piratage possible de ce côté ; en échange, l'action vieillit et finit par casser |
 
 ### Ce qui est en place (décision du 12/12/2026)
 
@@ -28,8 +32,8 @@ publier l'APK… Il y a deux façons de les désigner.
 
 | Quoi | Quand (estimation) | Comment on le voit | Effet | Réparation |
 |---|---|---|---|---|
-| `softprops/action-gh-release`, figée | Quand GitHub retirera la version de Node.js qui la fait tourner (Node 24 : fin de vie annoncée en avril 2028) | D'abord un **avertissement** jaune dans le journal du workflow « Appli mobile » à la publication d'une version ; plus tard, **échec** de cette seule étape | Plus de nouvelle version de l'APK publiée. Le cron, le labo, la PWA et l'appli déjà installée continuent de marcher | Dire : « Mets à jour l'empreinte de softprops/action-gh-release vers sa dernière version (docs/ENTRETIEN.md § 1) ». Deux minutes |
-| Une action de GitHub sur une **vieille étiquette majeure** (`@v4`, `@v5`…) | Quand GitHub arrête cette version majeure, en général 2 à 4 ans après la suivante (exemple : `upload-artifact@v3`, arrêtée le 30/01/2025) | Avertissement dans les journaux des workflows, puis échec du workflow concerné | Selon l'action : cron, labo, tests ou appli arrêtés jusqu'à la réparation | Dire : « Passe les actions GitHub à leur dernière version majeure (docs/ENTRETIEN.md § 1) » |
+| `softprops/action-gh-release`, figée | Quand GitHub retirera la version de Node.js qui la fait tourner (v3.0.6 tourne sur Node 24, dont la fin de vie est annoncée pour avril 2028) | D'abord un **avertissement** dans le workflow « Appli mobile », que l'appli affiche en « Entretien à prévoir » ; plus tard, **échec** de cette seule étape | Plus de nouvelle version de l'APK publiée. Le cron, le labo, la PWA et l'appli déjà installée continuent de marcher | Dire : « Mets à jour l'empreinte de softprops/action-gh-release vers sa dernière version (docs/ENTRETIEN.md § 1) ». Deux minutes |
+| Une action de GitHub sur une **vieille étiquette majeure** (`@v4`, `@v5`…) | Quand GitHub arrête cette version majeure, en général 2 à 4 ans après la suivante (exemple : `upload-artifact@v3`, arrêtée le 30/01/2025) | Avertissement d'abandon (« Entretien à prévoir » dans l'appli), puis échec du workflow concerné (« En panne ») | Selon l'action : cron, labo, tests ou appli arrêtés jusqu'à la réparation | Dire : « Passe les actions GitHub à leur dernière version majeure (docs/ENTRETIEN.md § 1) » |
 
 **À retenir** : les étiquettes ne suppriment pas l'entretien, elles en changent seulement le rythme. Dans les deux cas, il faut un jour
 quelqu'un pour changer une ligne. La seule différence pour `softprops` est **une** occasion de casse de plus, vers 2028, limitée à la
@@ -37,8 +41,8 @@ publication de l'APK.
 
 ### Si l'on veut revenir en arrière
 
-Remplacer, dans `.github/workflows/mobile.yml`, `softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # v2.6.2` par
-`softprops/action-gh-release@v2`. La mise à jour redevient automatique, et le risque de piratage décrit plus haut revient.
+Remplacer, dans `.github/workflows/mobile.yml`, `softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6` par
+`softprops/action-gh-release@v3`. La mise à jour redevient automatique, et le risque de piratage décrit plus haut revient.
 
 ### Pour ne plus avoir à y penser (non activé)
 
@@ -49,6 +53,14 @@ automatiques.
 
 ---
 
+### Historique
+
+- **13/12/2026** : premier entretien, signalé par la surveillance dès sa mise en place. Quatre actions du workflow de l'appli visaient
+  Node.js 20, abandonné par GitHub (elles tournaient encore, forcées sur Node.js 24) : `upload-artifact` v4 → v7, `download-artifact`
+  v5 → v8, `deploy-pages` v4 → v5, `upload-pages-artifact` v3 → v5, `softprops/action-gh-release` v2.6.2 → v3.0.6 (épinglée). Aucune
+  entrée utilisée ne change de sens (notes de version relues) ; le site ne contient aucun fichier caché, que la nouvelle version
+  exclut. Les autres workflows n'avaient aucun avertissement.
+
 ## 2. Autres points d'entretien connus
 
 | Quoi | Ce qui casse | Comment on le voit | Réparation |
@@ -56,4 +68,5 @@ automatiques.
 | **Yahoo Finance** (source non officielle, bibliothèque `yfinance`) | Yahoo change son site ; les cours ne se téléchargent plus | Passage « partiel » ou « erreur » dans l'appli (date de mise à jour figée), messages `[PIPELINE]` dans le journal du cron | « Mets à jour yfinance (requirements.txt) et vérifie le cron » |
 | **Alpha Vantage** (plan gratuit, 25 requêtes par jour) | Clé expirée ou offre modifiée | Avertissement « Clé Alpha Vantage absente » ou « premium » dans le journal du cron ; seuls les ratios des titres sans comptes SEC manquent | Nouvelle clé dans les secrets du dépôt (`ALPHA_VANTAGE_KEY`) |
 | **Fonction « Relancer le calcul »** (Supabase) | Refuse toute relance tant que le secret `RELANCE_EMAILS` n'est pas renseigné et la fonction redéployée (revue de décembre, S1) | Message « Relance non configurée » dans l'appli | Renseigner `RELANCE_EMAILS` dans Supabase, puis redéployer la fonction (README) |
+| **Tâches planifiées suspendues** | GitHub suspend les tâches planifiées d'un dépôt public sans aucune activité (commit) depuis 60 jours | « En panne » dans l'appli (plus de passage réussi depuis le délai) | Réactiver le workflow dans l'onglet Actions de GitHub (« Enable workflow »), ou demander à Claude de le faire |
 | **Versions Python figées** (`requirements*.txt`) | Une bibliothèque trop vieille finit par ne plus s'installer sur les machines de GitHub | Échec du workflow à l'étape d'installation | « Mets à jour les versions figées et relance les tests » |
