@@ -2,6 +2,7 @@
 // Règle : chaque PR qui change ce que l'on voit, ou la méthode, ajoute son entrée en tête de liste, dans la même PR.
 import { useEffect, useState } from "preact/hooks";
 import type { Marche } from "./marche";
+import { problemesNonVus } from "./surveillance";
 
 export interface Nouveaute {
   n: number;           // numéro croissant : ce qui a été vu se repère par le plus grand numéro lu
@@ -13,6 +14,8 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 50, date: "2026-12-12", titre: "L'appli surveille ses calculs", lien: "#/parametres",
+    texte: "Si un calcul tombe en panne sur GitHub ou annonce un abandon à venir, l'appli le signale ici, avec la phrase à donner pour réparer. Détail dans Paramètres › Surveillance des calculs." },
   { n: 49, date: "2026-12-11", titre: "Et si les actions rapportaient moins ?", lien: "#/portefeuille",
     texte: "Sous la probabilité d'être en gain, la même avec une prime de risque de 3 % au lieu de 5 % : le bas de la fourchette des études." },
   { n: 48, date: "2026-12-11", titre: "Des chiffres du passé flattés : l'appli le dit partout", lien: "#/parametres",
@@ -192,7 +195,9 @@ export function useNonVues(): number {
   useEffect(() => {
     const f = () => maj((x) => x + 1);
     addEventListener(EVENEMENT, f);
-    return () => removeEventListener(EVENEMENT, f);
+    addEventListener("thesee:surveillance", f);
+    return () => { removeEventListener(EVENEMENT, f); removeEventListener("thesee:surveillance", f); };
   }, []);
-  return nombreNonVues(lireVu());
+  // Un problème de calcul pas encore vu compte comme une nouveauté (UX § 56)
+  return nombreNonVues(lireVu()) + problemesNonVus();
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
+import { CarteSurveillance } from "./Surveillance";
 import { api } from "../api";
 import { Card, Details, Stat, useData } from "../components";
 import { dateFr, ilYA, num, pct } from "../format";
@@ -317,6 +318,8 @@ export function Settings() {
         <button class="link" onClick={() => { if (confirm("Remettre toutes les hypothèses par défaut ?")) ecrireParametres(null); }}>
           Remettre toutes les hypothèses par défaut</button>
       </Card>
+
+      <CarteSurveillance />
 
       <Card title="Relancer les calculs" repliable ouvert={false}>
         <Relance />

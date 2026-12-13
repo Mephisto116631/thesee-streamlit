@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { App as CapApp } from "@capacitor/app";
 import { configured, ecouterRetourGoogle } from "./api";
 import { reprogrammerAuLancement } from "./rappels";
+import { surveillerAuLancement } from "./surveillance";
 import { lireParametres } from "./settings";
 import { Home } from "./screens/Home";
 import { Market } from "./screens/Market";
@@ -51,7 +52,7 @@ export function App() {
   // Point sur l'onglet Analyse tant qu'il reste des nouveautés pas vues (UX § 25)
   const nonVues = useNonVues();
   // Mise à jour (APK uniquement) : vérifiée une fois par lancement, proposée dans une fenêtre
-  useEffect(() => { verifierAuLancement(); reprogrammerAuLancement(lireParametres().rythmeRevision ?? 6); }, []);
+  useEffect(() => { verifierAuLancement(); reprogrammerAuLancement(lireParametres().rythmeRevision ?? 6); surveillerAuLancement(); }, []);
   // Connexion Google dans l'APK : retour par com.thesee.app://login-callback
   useEffect(() => { ecouterRetourGoogle((m) => alert(`Connexion Google impossible : ${m}`)); }, []);
 
