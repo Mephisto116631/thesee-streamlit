@@ -100,8 +100,8 @@ def preparer(market_raw: pd.DataFrame, symboles: list[str], composition: pd.Data
 
 def beta_brut(ret: pd.DataFrame, rm: pd.Series | None = None) -> pd.DataFrame:
     """Bêta sur 1 an (252 jours) de chaque titre contre le marché, valeurs brutes (pas des rangs), passé seulement."""
-    rm = ret[mh.indice()] if rm is None else rm
-    return ret.rolling(252).cov(rm).div(rm.rolling(252).var(), axis=0)
+    marche: pd.Series = ret[mh.indice()] if rm is None else rm
+    return ret.rolling(252).cov(marche).div(marche.rolling(252).var(), axis=0)
 
 
 def beta_depuis_cours(market_raw: pd.DataFrame, symboles: list[str]) -> pd.DataFrame:

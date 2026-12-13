@@ -28,8 +28,8 @@ class CNN:
     feature_importances_ = np.array([1.0])
 
     def __init__(self, epoques: int = EPOQUES, graine: int = 42):
-        import torch
-        from torch import nn
+        import torch  # pyright: ignore[reportMissingImports]  (PyTorch optionnel : CNN en sommeil, § 4.29)
+        from torch import nn  # pyright: ignore[reportMissingImports]
         torch.manual_seed(graine)
         torch.set_num_threads(4)
         self.torch = torch

@@ -10,6 +10,7 @@
 import json
 import math
 import traceback
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -61,7 +62,7 @@ def date_recule(date_nouvelle, reco_id: int) -> str | None:
     if date_nouvelle is None or pd.isna(date_nouvelle):
         return None
     try:
-        d = (db.get_client().table("market_overview").select("date").eq("id", reco_id).limit(1).execute().data or [])
+        d = db.lignes(db.get_client().table("market_overview").select("date").eq("id", reco_id).limit(1).execute())
         publiee = d[0].get("date") if d else None
         if not publiee:
             return None
@@ -83,7 +84,7 @@ def dernier_essai(nom: str, colonnes: str, horizon: str | None = None) -> list[d
     q = db.get_client().table("experiences").select(colonnes).eq("nom", nom)
     if horizon is not None:
         q = q.eq("horizon", horizon)
-    return q.order("id", desc=True).limit(1).execute().data or []
+    return db.lignes(q.order("id", desc=True).limit(1).execute())
 
 
 # Au-delà de cette part de titres à retirer d'un coup, on suppose une panne (Yahoo, liste de l'indice
@@ -103,7 +104,7 @@ def titres_a_retirer(existants: list[str], a_garder: list[str], part_max: float 
     return retirer
 
 
-def _clean(obj):
+def _clean(obj: Any) -> Any:
     """Convertit récursivement numpy/pandas/NaN en types JSON natifs (NaN -> None)."""
     if isinstance(obj, dict):
         return {str(k): _clean(v) for k, v in obj.items()}
@@ -381,7 +382,7 @@ def suivre_volatilite(vol_ia: pd.Series, raw: pd.DataFrame, date_marche, fiabili
     cli = db.get_client()
     px = _cours(raw)
     date_marche = pd.Timestamp(date_marche)
-    derniere = cli.table(table).select("date").order("date", desc=True).limit(1).execute().data
+    derniere = db.lignes(cli.table(table).select("date").order("date", desc=True).limit(1).execute())
     if vol_ia is not None and not vol_ia.dropna().empty and (
             not derniere or (date_marche - pd.Timestamp(derniere[0]["date"])).days >= 7):
         vol_3m = px.pct_change().iloc[-63:].std() * np.sqrt(252)
@@ -391,7 +392,7 @@ def suivre_volatilite(vol_ia: pd.Series, raw: pd.DataFrame, date_marche, fiabili
         db.upsert_rows(table, lignes, on_conflict="date,symbol")
         log.info(f"[PUBLISH] Suivi réel : {len(lignes)} prévisions enregistrées au {date_marche.date()}")
     # Seules les prévisions de plus de ~6 mois peuvent être jugées : inutile de lire les autres
-    premiere = cli.table(table).select("date").order("date").limit(1).execute().data
+    premiere = db.lignes(cli.table(table).select("date").order("date").limit(1).execute())
     limite = str((date_marche - pd.Timedelta(days=170)).date())
     suivi = pd.DataFrame(db._select_all(lambda: cli.table(table).select("date,symbol,vol_prevue,vol_3m")
                                         .lte("date", limite).order("date").order("symbol")))
@@ -427,14 +428,14 @@ def suivre_risque_mois(vol_harx: pd.Series, vol_har: pd.Series, raw: pd.DataFram
     puis juge celles dont les 22 séances suivantes sont connues. Résultat -> model_runs (kind risque_mois_reel)."""
     cli = db.get_client()
     date_marche = pd.Timestamp(date_marche)
-    derniere = cli.table("suivi_risque_mois").select("date").order("date", desc=True).limit(1).execute().data
+    derniere = db.lignes(cli.table("suivi_risque_mois").select("date").order("date", desc=True).limit(1).execute())
     if not derniere or (date_marche - pd.Timestamp(derniere[0]["date"])).days >= 7:
         lignes = [{"date": str(date_marche.date()), "symbol": s, "vol_harx": float(x), "vol_har": float(vol_har[s])}
                   for s, x in vol_harx.dropna().items() if s in vol_har.index and pd.notna(vol_har[s])]
         if lignes:
             db.upsert_rows("suivi_risque_mois", lignes, on_conflict="date,symbol")
             log.info(f"[PUBLISH] Suivi réel du mois : {len(lignes)} prévisions enregistrées au {date_marche.date()}")
-    premiere = cli.table("suivi_risque_mois").select("date").order("date").limit(1).execute().data
+    premiere = db.lignes(cli.table("suivi_risque_mois").select("date").order("date").limit(1).execute())
     limite = str((date_marche - pd.Timedelta(days=32)).date())          # 22 séances ≈ 31 jours
     suivi = pd.DataFrame(db._select_all(lambda: cli.table("suivi_risque_mois").select("date,symbol,vol_harx,vol_har")
                                         .lte("date", limite).order("date").order("symbol")))
@@ -526,8 +527,8 @@ def publier_valorisation_sec(snap: pd.DataFrame, force: bool = False) -> int:
     cli = db.get_client()
     force = force or os.environ.get("SEC_FORCER") == "1"   # lancement manuel « forcer les comptes SEC »
     if not force:
-        d = cli.table("titres_snapshot").select("sec_maj").not_.is_("sec_maj", "null") \
-            .order("sec_maj", desc=True).limit(1).execute().data
+        d = db.lignes(cli.table("titres_snapshot").select("sec_maj").not_.is_("sec_maj", "null")
+                      .order("sec_maj", desc=True).limit(1).execute())
         if d and pd.Timestamp.now(tz="UTC") - pd.Timestamp(d[0]["sec_maj"]) < pd.Timedelta(days=6):
             return 0
     actions = snap[~snap["is_etf"]]["symbol"].tolist()
@@ -591,7 +592,7 @@ def enregistrer_revision(reco: dict, date_marche, table: str = "revisions_portef
     if not u:
         return False
     cli = db.get_client()
-    der = cli.table(table).select("date").order("date", desc=True).limit(1).execute().data
+    der = db.lignes(cli.table(table).select("date").order("date", desc=True).limit(1).execute())
     if der and not revision_due(der[0]["date"], date_marche):
         if semestre(der[0]["date"]) != semestre(date_marche):
             log.info(f"[PUBLISH] Pas de révision ce semestre ({table}) : la liste du {der[0]['date']}, de moins de 3 mois "
@@ -609,8 +610,8 @@ def plafond_en_vigueur(table: str, date_marche, plafond: float | None) -> float 
     ou si une nouvelle liste est enregistrée ce jour-là (elle le portera). Le portefeuille en cours ne change pas avant."""
     if not plafond:
         return None
-    der = (db.get_client().table(table).select("date,plafond:univers_facteurs->plafond_secteur")
-           .order("date", desc=True).limit(1).execute().data)
+    der = db.lignes(db.get_client().table(table).select("date,plafond:univers_facteurs->plafond_secteur")
+                    .order("date", desc=True).limit(1).execute())
     if not der or revision_due(der[0]["date"], date_marche):
         return plafond
     p = der[0].get("plafond")
@@ -624,7 +625,7 @@ def completer_revision_vol(vol_publiee: pd.Series | None, date_marche, table: st
     if vol_publiee is None or vol_publiee.dropna().empty:
         return False
     cli = db.get_client()
-    der = cli.table(table).select("date,univers_facteurs,titres").order("date", desc=True).limit(1).execute().data
+    der = db.lignes(cli.table(table).select("date,univers_facteurs,titres").order("date", desc=True).limit(1).execute())
     if not der or revision_due(der[0]["date"], date_marche):   # pas de liste en vigueur (§ 4.51)
         return False
     rev = der[0]
@@ -704,7 +705,7 @@ def modeles_rendement_a_jour() -> bool:
     import os
     if os.environ.get("SEC_FORCER") == "1":
         return False
-    d = db.get_client().table("model_runs").select("trained_at").eq("kind", "horizon_6m").limit(1).execute().data
+    d = db.lignes(db.get_client().table("model_runs").select("trained_at").eq("kind", "horizon_6m").limit(1).execute())
     return bool(d and d[0].get("trained_at") and pd.Timestamp.now(tz="UTC") - pd.Timestamp(d[0]["trained_at"])
                 < pd.Timedelta(days=JOURS_ENTRE_MODELES_RENDEMENT))
 
@@ -883,7 +884,7 @@ def ajouter_suivi(reco: dict, raw: pd.DataFrame, table: str, indice: str, eurusd
         u = reco.get("univers_facteurs")
         if not u:
             return
-        revs = db.get_client().table(table).select("date").order("date", desc=True).limit(2).execute().data or []
+        revs = db.lignes(db.get_client().table(table).select("date").order("date", desc=True).limit(2).execute())
         v = portefeuille.dollar_en_euros(eurusd) if eurusd is not None and len(eurusd) else None
         suivis = [x for r in revs if (x := portefeuille.suivi_depuis(raw, r["date"], indice, v))]
         if not suivis:

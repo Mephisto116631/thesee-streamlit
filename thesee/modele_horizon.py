@@ -33,6 +33,7 @@
 #     rachats), ils manquent encore — les résultats restent un peu optimistes.
 # ==============================================================================
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -280,7 +281,7 @@ def choisir_config(train: pd.DataFrame, h: int, feats: list[str] | None = None) 
         val["pred"] = _modele(nom).fit(fit[feats], fit["y"]).predict(val[feats])
         ic = _ic_par_date(val, "pred")
         scores[nom] = float(ic.mean()) if len(ic) else -1.0
-    return max(scores, key=scores.get), scores
+    return max(scores, key=lambda k: scores[k]), scores
 
 
 def _spearman(x: pd.Series, y: pd.Series) -> float:
@@ -317,7 +318,7 @@ def sens_facteurs(t: pd.DataFrame, feats: list[str] | None = None) -> dict:
     - ic_grandes / ic_petites : IC du modèle parmi la moitié la plus liquide (grandes valeurs,
       rarement disparues par faillite) et parmi l'autre moitié. Si le modèle ne marche que
       chez les petites, le biais du survivant restant est suspect."""
-    out = {"facteurs": {}}
+    out: dict[str, Any] = {"facteurs": {}}
     for f in sorted(set(FEATURES) | set(feats or [])):
         out["facteurs"][f] = {
             "modele": float(_corr_par_date(t, "pred", f).mean()),
@@ -600,7 +601,7 @@ def entrainer_horizon(market_raw: pd.DataFrame, symboles: list[str], nom: str,
     if ev:
         candidats = {"modele": ev.get("ic_moyen"), "momentum": ev.get("ic_momentum"),
                      "multifacteurs": ev.get("ic_multifacteurs")}
-        source = max(candidats, key=lambda k: candidats[k] if candidats[k] is not None else -9)
+        source = max(candidats, key=lambda k: v if (v := candidats[k]) is not None else -9)
     # Classement du jour comme au laboratoire (METHODE §§ 4.20 et 4.27 F) : dernier jour de cours, rangs parmi les
     # membres du S&P 500 du jour ; les autres titres sont placés parmi eux sans les déplacer.
     derniere = X["date"].max()

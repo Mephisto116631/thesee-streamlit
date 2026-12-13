@@ -79,7 +79,7 @@ def rapport_dm(d, h_dates: float, alpha: float = ALPHA) -> dict:
 
 def holm(p: dict[str, float], alpha: float = ALPHA) -> dict[str, dict]:
     """Holm (1979) : rejets pas-à-pas, même contrôle du FWER que Bonferroni, jamais moins puissant."""
-    ordre = sorted(p, key=p.get)
+    ordre = sorted(p, key=lambda k: p[k])
     m, rejet, bloque = len(ordre), {}, False
     for i, k in enumerate(ordre):
         seuil = alpha / (m - i)

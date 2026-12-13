@@ -228,10 +228,10 @@ def publier_volatilite_europe(raw: pd.DataFrame, raw_long: pd.DataFrame, snap: p
     return vol_publiee
 
 
-def publier_europe(macro_raw: pd.DataFrame, univers: pd.DataFrame | None = None) -> dict:
+def publier_europe(macro_raw: pd.DataFrame, univers_donne: pd.DataFrame | None = None) -> dict:
     """Cours, instantané, médianes, vue d'ensemble (id 2) et portefeuille (id 2) de la zone euro.
     Retourne un résumé ; lève une exception si les tables de base ne peuvent pas être écrites (l'appelant avertit)."""
-    univers = marches.univers_zone_euro() if univers is None else univers
+    univers: pd.DataFrame = marches.univers_zone_euro() if univers_donne is None else univers_donne
     tickers = univers["symbol"].tolist() + [EU.indice_crises]
     log.info(f"[EUROPE] {len(tickers)} tickers (zone euro, indice et EURO STOXX 50)")
     dp._sync_incremental(tickers, "market_data", cle_long="market_data_eu", progression=False)

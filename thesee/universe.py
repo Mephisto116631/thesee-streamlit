@@ -217,7 +217,7 @@ def completer_yahoo(df: pd.DataFrame, infos=None) -> pd.DataFrame:
         if d.get("nom") and df.at[i, "nom"] == s:
             df.at[i, "nom"] = str(d["nom"])
             n_nom += 1
-        if SECTEURS_GICS.get(d.get("secteur_yahoo")) and df.at[i, "secteur"] == "Inconnu":
+        if SECTEURS_GICS.get(d.get("secteur_yahoo") or "") and df.at[i, "secteur"] == "Inconnu":
             df.at[i, "secteur"] = SECTEURS_GICS[d["secteur_yahoo"]]
             n_sect += 1
     log.info(f"[UNIVERS] § 4.67 : {len(a_faire)} titres sans nom ou sans secteur ; Yahoo a donné {n_nom} noms et {n_sect} secteurs.")

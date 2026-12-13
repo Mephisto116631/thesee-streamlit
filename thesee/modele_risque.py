@@ -11,6 +11,8 @@
 # Même protocole honnête que modele_horizon : walk-forward avec embargo, réglage
 # choisi sur le passé seulement, seuls les membres du S&P 500 à chaque date.
 # ==============================================================================
+from typing import Any
+
 import numpy as np
 import pandas as pd
 
@@ -227,7 +229,7 @@ def bilan_reel(suivi: pd.DataFrame, px: pd.DataFrame, premiere=None, h: int = JO
     vol_3m) à la volatilité RÉELLEMENT observée pendant les `h` séances suivantes.
     Aucune donnée de test n'a servi à entraîner : c'est la preuve la plus forte.
     `px` : cours de clôture (dates × symboles)."""
-    out = {"n_dates": 0}
+    out: dict[str, Any] = {"n_dates": 0}
     if premiere is None and suivi is not None and not suivi.empty:
         premiere = pd.to_datetime(suivi["date"]).min()
     if premiere is not None:

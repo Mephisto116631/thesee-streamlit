@@ -354,13 +354,13 @@ def resoudre_epure(B: np.ndarray, D: np.ndarray, mu: np.ndarray, lam: float, poi
         garder = [k for k in ordre if w[k] >= poids_min][:n_max]
         if len(garder) < n_min:
             garder = list(ordre[:max(n_min, min(n_max, len(ordre)))])
-        if par_groupe:
+        if par_groupe and groupes is not None and plafond_groupe is not None:
             garder = _completer_groupes(garder, ordre, w, groupes[idx], poids_max, plafond_groupe, n_max)
         if len(garder) == len(idx):
             break
         idx = idx[np.sort(garder)]
         w = resoudre(B[idx], D[idx], mu[idx], lam, poids_max,
-                     groupes=np.unique(groupes[idx], return_inverse=True)[1] if par_groupe else None,
+                     groupes=np.unique(groupes[idx], return_inverse=True)[1] if par_groupe and groupes is not None else None,
                      plafond_groupe=plafond_groupe)
     return idx, w
 

@@ -3,6 +3,7 @@
 # COUCHE DE PERSISTANCE — SUPABASE (remplace global_data.py / DuckDB)
 # ==============================================================================
 import os
+from typing import Any
 import time
 
 import httpx
@@ -22,6 +23,12 @@ SUPABASE_URL = _get_secret("SUPABASE_URL")
 SUPABASE_KEY = _get_secret("SUPABASE_KEY")
 
 _CLIENT = None
+
+
+def lignes(res: Any) -> list[dict[str, Any]]:
+    """Lignes d'une réponse Supabase (liste vide si rien). Le client type ces lignes comme du JSON quelconque : ce typage-ci
+    dit ce qu'elles sont (des objets), pour la vérification des types (Pyright, revue de décembre 2026, § D5)."""
+    return list(res.data or [])
 
 
 def get_client() -> Client:
@@ -94,7 +101,7 @@ def _select_all(query_builder_factory) -> list[dict]:
     rows, start = [], 0
     while True:
         res = avec_relances(lambda: query_builder_factory().range(start, start + PAGE_SIZE - 1).execute())
-        batch = res.data or []
+        batch = lignes(res)
         rows.extend(batch)
         if len(batch) < PAGE_SIZE:
             return rows
@@ -205,7 +212,7 @@ def fetch_credit_spreads(serie_id: str, limit: int | None = None) -> pd.DataFram
     if limit is None:
         rows = _select_all(lambda: client.table("credit_spreads").select("*").eq("serie_id", serie_id).order("date"))
     else:
-        rows = client.table("credit_spreads").select("*").eq("serie_id", serie_id).order("date", desc=True).limit(limit).execute().data
+        rows = lignes(client.table("credit_spreads").select("*").eq("serie_id", serie_id).order("date", desc=True).limit(limit).execute())
     df = pd.DataFrame(rows)
     if not df.empty:
         df["date"] = pd.to_datetime(df["date"])
@@ -233,8 +240,8 @@ def last_credit_spread_date(serie_id: str):
         .limit(1)
         .execute()
     )
-    if res.data:
-        return pd.to_datetime(res.data[0]["date"]).date()
+    if d := lignes(res):
+        return pd.to_datetime(d[0]["date"]).date()
     return None
 
 
@@ -276,7 +283,8 @@ def progression(pct: int, etape: str):
 def sync_log_start() -> int | None:
     try:
         res = get_client().table("sync_log").insert({"status": "running", "progression": 0, "etape": "Démarrage"}).execute()
-        passage.courant().log_id = res.data[0]["id"] if res.data else None
+        d = lignes(res)
+        passage.courant().log_id = int(d[0]["id"]) if d else None
         return passage.courant().log_id
     except Exception as e:  # la table peut ne pas encore exister : ne bloque pas la sync
         log.warning(f"[DB][WARN] sync_log indisponible : {e}")

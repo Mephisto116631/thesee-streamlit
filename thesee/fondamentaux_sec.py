@@ -137,7 +137,7 @@ def annonces_resultats(symboles: list[str], ua: str | None = None, depuis: str =
     return out.sort_values(["symbol", "date"]).reset_index(drop=True)
 
 
-def extraire(faits: dict, symbol: str) -> pd.DataFrame:
+def extraire(faits: dict | None, symbol: str) -> pd.DataFrame:
     """companyfacts JSON -> lignes (symbol, variable, end, filed, val), dédoublonnées :
     pour chaque période, la PREMIÈRE publication (pas les corrections ultérieures)."""
     lignes = []
@@ -384,7 +384,7 @@ def z_altman(actifs, actifs_courants, passifs_courants, benefices_reportes, ebit
     """Z = 1,2 A + 1,4 B + 3,3 C + 0,6 D + 1,0 E (scalaires ou séries alignées). NaN si une composante manque,
     si l'actif ou les dettes ne sont pas positifs, ou si le score sort de [Z_MIN ; Z_MAX]."""
     if np.isscalar(actifs):   # scalaires numpy : une division par zéro donne inf ou nan, pas une exception
-        actifs, passifs, capitalisation = np.float64(actifs), np.float64(passifs), np.float64(capitalisation)
+        actifs, passifs, capitalisation = np.float64(actifs), np.float64(passifs), np.float64(capitalisation)  # pyright: ignore[reportArgumentType]
     ok_a = actifs > 0
     with np.errstate(divide="ignore", invalid="ignore"):
         a = (actifs_courants - passifs_courants) / actifs
@@ -395,7 +395,7 @@ def z_altman(actifs, actifs_courants, passifs_courants, benefices_reportes, ebit
         z = 1.2 * a + 1.4 * b + 3.3 * c + 0.6 * d + 1.0 * e
         valide = ok_a & (passifs > 0) & (capitalisation > 0) & (z >= Z_MIN) & (z <= Z_MAX)
     if np.isscalar(z):
-        return float(z) if bool(valide) and np.isfinite(z) else np.nan
+        return float(z) if bool(valide) and np.isfinite(z) else np.nan  # pyright: ignore[reportArgumentType]
     return pd.Series(np.where(valide, z, np.nan), index=getattr(z, "index", None)).replace([np.inf, -np.inf], np.nan)
 
 
@@ -462,7 +462,7 @@ def zscore_actuel(faits: pd.DataFrame, prix: pd.Series, secteurs: dict, splits: 
     z = z_altman(df["actifs"], df["actifs_courants"], df["passifs_courants"], df["benefices_reportes"],
                  _ebit(df["resultat_exploitation"], df["resultat_avant_impot"], df["charges_interets"]),
                  df["chiffre_affaires"], capi, _passifs(df["passifs"], df["actifs"], df["fonds_propres"]))
-    return pd.DataFrame({"symbol": df.index, "z_score": z.values}).dropna().reset_index(drop=True)
+    return pd.DataFrame({"symbol": df.index, "z_score": np.asarray(z)}).dropna().reset_index(drop=True)
 
 
 def zscore_historique(faits: pd.DataFrame, px_ajuste: pd.DataFrame, splits: pd.DataFrame | None,
@@ -495,10 +495,10 @@ def zscore_historique(faits: pd.DataFrame, px_ajuste: pd.DataFrame, splits: pd.D
     px_reel.columns = ["date", "symbol", "px_reel"]
     px_reel["symbol"] = px_reel["symbol"].astype(str)
     ech = ech.merge(px_reel, on=["date", "symbol"], how="left")
-    ech["z_score"] = z_altman(ech["actifs"], ech["actifs_courants"], ech["passifs_courants"], ech["benefices_reportes"],
+    ech["z_score"] = np.asarray(z_altman(ech["actifs"], ech["actifs_courants"], ech["passifs_courants"], ech["benefices_reportes"],
                               _ebit(ech["resultat_exploitation"], ech["resultat_avant_impot"], ech["charges_interets"]),
                               ech["chiffre_affaires"], ech["px_reel"] * ech["actions"],
-                              _passifs(ech["passifs"], ech["actifs"], ech["fonds_propres"])).values
+                              _passifs(ech["passifs"], ech["actifs"], ech["fonds_propres"])))
     return ech[["date", "symbol", "z_score"]]
 
 

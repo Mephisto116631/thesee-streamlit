@@ -487,7 +487,7 @@ def lire_verdicts() -> list[dict]:
     """Verdicts de l'utilisateur (clé de service : la règle « propriétaire » ne s'applique pas au serveur). Vide si illisible."""
     from thesee import db
     try:
-        return db.get_client().table("verdicts_presentations").select("symbol,titre,verdict").execute().data or []
+        return db.lignes(db.get_client().table("verdicts_presentations").select("symbol,titre,verdict").execute())
     except Exception as e:
         print(f"[PRÉSENTATIONS][AVERTISSEMENT] verdicts illisibles : {type(e).__name__} : {e}")
         return []
@@ -503,7 +503,7 @@ def main() -> int:
     for x in lignes:
         x["maj"] = pd.Timestamp.now("UTC").isoformat()
     db.upsert_rows("presentations", lignes, on_conflict="symbol")
-    existantes = [x["symbol"] for x in db.get_client().table("presentations").select("symbol").eq("source", "a_verifier").execute().data]
+    existantes = [x["symbol"] for x in db.lignes(db.get_client().table("presentations").select("symbol").eq("source", "a_verifier").execute())]
     vieilles_verifiees, vieilles_av = a_supprimer(lignes, existantes)
     db.delete_in("presentations", "symbol", vieilles_verifiees)
     db.delete_in("presentations", "symbol", vieilles_av)

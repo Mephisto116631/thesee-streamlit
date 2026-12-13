@@ -151,7 +151,7 @@ def _safe_get(d: dict, key: str) -> float | None:
 
 
 def _somme(*v: float | None) -> float | None:
-    return None if any(x is None for x in v) else float(sum(v))
+    return None if any(x is None for x in v) else float(sum(x for x in v if x is not None))
 
 
 def ratios_depuis_bilans(bs0: dict, inc0: dict, prix: float | None) -> dict | None:
@@ -189,9 +189,9 @@ def ratios_depuis_bilans(bs0: dict, inc0: dict, prix: float | None) -> dict | No
     actif_courant, passif_courant = _safe_get(bs0, "totalCurrentAssets"), _safe_get(bs0, "totalCurrentLiabilities")
     fonds_roulement = None if actif_courant is None or passif_courant is None else actif_courant - passif_courant
     retenus = _safe_get(bs0, "retainedEarnings")
-    composantes = [fonds_roulement, retenus, ebit, market_cap, revenue]
     z = None
-    if all(c is not None for c in composantes) and total_liabilities and total_liabilities > 0:
+    if (fonds_roulement is not None and retenus is not None and ebit is not None and market_cap is not None
+            and revenue is not None and total_liabilities and total_liabilities > 0):
         z = round(1.2 * fonds_roulement / total_assets + 1.4 * retenus / total_assets + 3.3 * ebit / total_assets
                   + 0.6 * market_cap / total_liabilities + 1.0 * revenue / total_assets, 3)
 
