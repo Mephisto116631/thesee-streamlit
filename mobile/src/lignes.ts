@@ -33,3 +33,20 @@ export function mesuresLignes(avec: Record<string, any> | null | undefined): Map
   }
   return out;
 }
+
+/** Ce que sont devenus 100 € versés pendant l'essai (UX § 57) : rapport valeur finale / versements, indépendant du montant
+ *  (aux frais fixes près). null si l'essai n'a rien versé. */
+export function pour100Verses(m: MesureLignes): number | null {
+  return m.verse > 0 ? (100 * m.valeurFinale) / m.verse : null;
+}
+
+/** Seuil au-delà duquel les frais d'ordre de l'achat pèsent (UX § 57) : 1 % du montant en actions. */
+export const FRAIS_ACHAT_LOURDS = 0.01;
+
+/** Frais d'ordre pour acheter `nLignes` lignes avec `montant` € (UX § 57) ; null sans frais par ordre ou sans montant. */
+export function fraisAchatLignes(nLignes: number, montant: number, fraisOrdre: number):
+  { ordres: number; frais: number; part: number; lourds: boolean } | null {
+  if (!(nLignes > 0) || !(montant > 0) || !(fraisOrdre > 0)) return null;
+  const frais = nLignes * fraisOrdre;
+  return { ordres: nLignes, frais, part: frais / montant, lourds: frais / montant > FRAIS_ACHAT_LOURDS };
+}

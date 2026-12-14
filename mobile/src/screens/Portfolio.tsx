@@ -341,7 +341,8 @@ export function Portfolio() {
           </div>
         )}
         {/* Nombre de lignes sous le choix du risque, avec la conséquence mesurée au labo (UX § 43) */}
-        <CurseurLignes n={params.nMaxLignes} eu={infoMarche().code === "eu"} />
+        <CurseurLignes n={params.nMaxLignes} eu={infoMarche().code === "eu"} montant={capitalActions} fraisOrdre={params.fraisOrdre}
+          nLignes={lignes.length || null} />
       </Card>
 
       {reco.loading && !reco.data ? <Loading /> : !choix || !melange ? (

@@ -81,6 +81,7 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 .h3 { font-size: 14px; margin: 14px 0 8px; color: var(--muted); font-weight: 600; }
 .link { background: none; border: 0; color: var(--accent); padding: 4px 0; font-weight: 600; }
 .hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+.hint.warn { color: var(--accent); font-weight: 600; }   /* frais d'achat lourds (UX § 57) */
 .muted { color: var(--muted); }
 .up { color: var(--up); }
 .down { color: var(--down); }
