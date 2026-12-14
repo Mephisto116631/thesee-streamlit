@@ -50,7 +50,7 @@ jobs:
           fi
       - run: npm test
       - run: npm run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: web-dist, path: mobile/dist }
 
   apk:
@@ -72,7 +72,7 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - run: npm ci
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with: { name: web-dist, path: mobile/dist }
 
       - name: Projet Android (Capacitor) + icônes
@@ -122,7 +122,7 @@ jobs:
           fi
           "$BT/apksigner" verify thesee.apk
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: thesee-apk, path: mobile/thesee.apk }
 
       # Garde-fou (aussi lors d'une relance d'un ancien run) : ne pas publier si l'appli a changé
@@ -142,7 +142,7 @@ jobs:
 
       - name: Publication dans les Releases
         if: steps.ajour.outputs.publier == 'oui'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
         with:
           tag_name: apk-${{ github.run_number }}
           name: Thésée Android 1.${{ github.run_number }}
@@ -166,10 +166,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with: { ref: "${{ needs.web.outputs.sha }}" }
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with: { name: web-dist, path: dist }
       # Un nom par essai : sinon une relance trouve deux artefacts « github-pages » et échoue
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with: { name: "github-pages-${{ github.run_attempt }}", path: dist }
       # Même garde-fou que pour l'APK
       - name: Version encore à jour ?
@@ -184,5 +184,5 @@ jobs:
           fi
       - id: deploy
         if: steps.ajour.outputs.publier == 'oui'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
         with: { artifact_name: "github-pages-${{ github.run_attempt }}" }

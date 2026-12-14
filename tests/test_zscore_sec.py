@@ -3,10 +3,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import backtest_risque as bt
-import experiences as xp
-import fondamentaux_sec as fsec
-import portefeuille as pf
+from labo import backtest_risque as bt
+from labo import experiences as xp
+from thesee import fondamentaux_sec as fsec
+from thesee import portefeuille as pf
 
 
 def test_formule_d_altman():

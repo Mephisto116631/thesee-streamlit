@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-import modele_horizon as mh
+from thesee import modele_horizon as mh
 
 
 def _marche(n=80, jours=1100, persistance=True, seed=0):
@@ -147,7 +147,7 @@ def test_exclure_un_facteur():
 
 def test_entrainement_avec_fondamentaux():
     """Les fondamentaux s'ajoutent aux facteurs ; seuls, ils remplacent ceux de cours."""
-    import fondamentaux_sec as fsec
+    from thesee import fondamentaux_sec as fsec
     raw, syms = _marche(persistance=True)
     faits = pd.DataFrame([
         {"symbol": s, "variable": v, "end": pd.Timestamp(f"{y}-12-31"), "filed": pd.Timestamp(f"{y + 1}-02-15"),
@@ -168,7 +168,7 @@ def test_entrainement_avec_fondamentaux():
 def test_modele_risque_bat_la_reference():
     """Volatilité qui dépend du bêta et d'un régime persistant : le modèle doit retrouver
     le risque futur au moins aussi bien que la volatilité passée."""
-    import modele_risque as mr
+    from thesee import modele_risque as mr
     rng = np.random.default_rng(7)
     n, jours = 60, 1300
     dates = pd.bdate_range("2019-01-01", periods=jours)
@@ -193,7 +193,7 @@ def test_modele_risque_bat_la_reference():
 
 def test_backtest_risque():
     """Risque propre qui change par régimes : le backtest tourne et compare les trois variantes."""
-    import backtest_risque as bt
+    from labo import backtest_risque as bt
     rng = np.random.default_rng(11)
     n, jours = 60, 2600
     dates = pd.bdate_range("2006-01-02", periods=jours)
@@ -228,8 +228,8 @@ def test_backtest_risque():
 
 def test_risque_avec_comptes():
     """Les comptes publiés s'ajoutent aux facteurs du modèle de risque, sans fuite du futur."""
-    import fondamentaux_sec as fsec
-    import modele_risque as mr
+    from thesee import fondamentaux_sec as fsec
+    from thesee import modele_risque as mr
     raw, syms = _marche(persistance=True)
     faits = pd.DataFrame([
         {"symbol": s, "variable": v, "end": pd.Timestamp(f"{y}-12-31"), "filed": pd.Timestamp(f"{y + 1}-02-15"), "val": val}

@@ -6,7 +6,7 @@ import pytest
 sys.path.insert(0, "tests")
 torch = pytest.importorskip("torch", reason="PyTorch est installé par le workflow du laboratoire et des tests")
 
-import modele_cnn as mc  # noqa: E402
+from thesee import modele_cnn as mc  # noqa: E402
 from test_modele_horizon import _marche  # noqa: E402
 
 

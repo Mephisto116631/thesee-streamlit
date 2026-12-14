@@ -482,6 +482,7 @@ input[type="range"] { width: 100%; margin: 10px 0 2px; accent-color: var(--accen
 .jauge .curseur { position: absolute; top: -4px; width: 4px; height: 18px; border-radius: 2px; background: var(--text); transform: translateX(-2px); }
 .jauge .spx { position: absolute; top: 12px; font-size: 10.5px; color: var(--muted); transform: translateX(-50%); white-space: nowrap; }
 .jauge-labels { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 14px; }
+.liste-labo { list-style: none; padding: 0; margin: 0; }
 .ligne-labo { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .ligne-labo:last-child { border-bottom: 0; }
 .ligne-labo .tete { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; align-items: baseline; }

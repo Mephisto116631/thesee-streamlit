@@ -84,7 +84,8 @@ function CourbeEtats({ c }: { c: CourbesPassees | null | undefined }) {
         <Info>{lireMarche() === "eu"
           ? <>Rejoué avec les grandes valeurs de la zone euro d'aujourd'hui : les sociétés disparues ou sorties des indices manquent
             (survivants seulement), ce qui flatte la courbe. L'indice est l'iShares EURO STOXX, dividendes compris. </>
-          : <>Rejoué avec les titres qui étaient membres du S&P 500 à chaque date (anciens membres compris). </>}Chaque révision n'utilise que
+          : <>Rejoué avec les titres qui étaient membres du S&P 500 à chaque date, anciens membres compris quand leurs cours existent encore :
+            il manque environ 39 % des membres de 2008 (faillis, rachetés), ce qui flatte la courbe. </>}Chaque révision n'utilise que
           les données disponibles à sa date. Échelle logarithmique : une même pente veut dire un même rendement en %. Le passé ne garantit pas
           l'avenir : c'est une vérification de la méthode, pas une promesse.</Info></p>
     </>

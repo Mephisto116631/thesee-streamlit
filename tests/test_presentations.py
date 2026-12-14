@@ -3,7 +3,7 @@ from io import StringIO
 
 import pandas as pd
 
-import presentations as pr
+from thesee import presentations as pr
 
 
 def test_resumer_deux_phrases_sans_parentheses():

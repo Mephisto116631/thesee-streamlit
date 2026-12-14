@@ -6,14 +6,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import cron_sync
-import data_pipeline as dp
-import fred
-import marches
-import portefeuille as pf
-import publish
-import publish_europe
-from marches import EU, US
+from thesee import cron_sync
+from thesee import data_pipeline as dp
+from thesee import fred
+from thesee import marches
+from thesee import portefeuille as pf
+from thesee import passage
+from thesee import publish
+from thesee import publish_europe
+from thesee.marches import EU, US
 
 
 # ------------------------------------------------------------------------------
@@ -116,10 +117,10 @@ def test_taux_europe_lit_l_estr(monkeypatch):
 
 
 def test_taux_europe_repli(monkeypatch):
-    publish.AVERTISSEMENTS.clear()
+    publish.avertissements().clear()
     monkeypatch.setattr(fred, "taux_sans_risque", lambda *serie: None)
     assert publish.taux_du_jour(EU.serie_taux, EU.taux_repli) == (0.02, None)
-    assert any("ECBESTRVOLWGTTRMDMNRT" in a for a in publish.AVERTISSEMENTS)
+    assert any("ECBESTRVOLWGTTRMDMNRT" in a for a in publish.avertissements())
 
 
 # ------------------------------------------------------------------------------
@@ -161,12 +162,12 @@ def test_publier_europe_n_ecrit_que_les_tables_europeennes(monkeypatch, base_sim
 
     def sync(tickers, table, cle_long=None, progression=True):
         demandes.append((tuple(tickers), table, cle_long, progression))
-        dp._HISTORIQUE_LONG[cle_long or table] = raw
+        passage.courant().historique_long[cle_long or table] = raw
         return raw
 
     monkeypatch.setattr(dp, "_sync_incremental", sync)
     macro = pd.DataFrame({"symbol": ["^VIX", "^VIX"], "date": pd.to_datetime(["2022-10-03", "2022-10-04"]), "close": [30.0, 25.0]})
-    publish.AVERTISSEMENTS.clear()
+    publish.avertissements().clear()
     res = publish_europe.publier_europe(macro, univers)
 
     # cours : table partagée market_data, historique long rangé à part, sans toucher à la barre de progression
@@ -194,7 +195,7 @@ def test_publier_europe_n_ecrit_que_les_tables_europeennes(monkeypatch, base_sim
     assert u["marche"]["code"] == "eu" and u["marche"]["survivants_seulement"] is True
     assert u["chocs"] and "2020 (Covid)" in [c["nom"] for c in u["chocs"]["crises"]]
     assert res["portefeuille"] == len(reco["lignes"]) >= 5
-    assert any("ECBESTRVOLWGTTRMDMNRT" in a for a in publish.AVERTISSEMENTS)
+    assert any("ECBESTRVOLWGTTRMDMNRT" in a for a in publish.avertissements())
 
 
 def test_tables_de_base_us_inchangees(base_simulee):
@@ -218,7 +219,7 @@ def test_panne_europe_donne_un_passage_partiel(monkeypatch):
     monkeypatch.setattr(cron_sync.fred, "get_spreads_hy_ig", lambda: {"hy_actuel": None})
 
     def publier_us(data, univers_df, spreads):
-        publish.AVERTISSEMENTS.clear()
+        publish.avertissements().clear()
         return {"portefeuille": 12, "avertissements": []}
 
     def panne(macro_raw):

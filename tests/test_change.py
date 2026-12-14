@@ -2,9 +2,9 @@
 import numpy as np
 import pandas as pd
 
-import fred
-import portefeuille as pf
-import publish
+from thesee import fred
+from thesee import portefeuille as pf
+from thesee import publish
 
 
 def _donnees(n=6, jours=900, seed=1):
@@ -68,7 +68,7 @@ def test_ajouter_change_publie_les_mesures(monkeypatch):
     raw, eurusd, expo, sf = _donnees()
     syms = [f"T{i}" for i in range(len(expo))]
     monkeypatch.setattr(fred, "taux_sans_risque", lambda serie=None: (0.0193, "2026-12-03"))
-    publish.AVERTISSEMENTS.clear()
+    publish.avertissements().clear()
     reco = {"univers_facteurs": {"symbols": syms[:4], "hors_sp500": {"symbols": syms[4:]},
                                  "chocs": {"crises": [{"nom": "x", "debut": "2023-03-01", "fin": "2023-06-01"}]}}}
     publish.ajouter_change(reco, raw, eurusd)
@@ -77,7 +77,7 @@ def test_ajouter_change_publie_les_mesures(monkeypatch):
     assert c["taux_eur"] == 0.0193 and c["taux_eur_date"] == "2026-12-03"
     assert c["symbole"] == "EURUSD=X" and c["eurusd"] > 0
     assert len(reco["univers_facteurs"]["chocs"]["change"]) == 1
-    assert publish.AVERTISSEMENTS == []
+    assert publish.avertissements() == []
 
 
 def test_ajouter_change_repli_taux_euro_et_echec_sans_blocage(monkeypatch):
@@ -86,7 +86,7 @@ def test_ajouter_change_repli_taux_euro_et_echec_sans_blocage(monkeypatch):
     reco = {"univers_facteurs": {"symbols": ["T0", "T1"]}}
     publish.ajouter_change(reco, raw, eurusd)
     assert reco["univers_facteurs"]["change"]["taux_eur"] == 0.02 and reco["univers_facteurs"]["change"]["taux_eur_date"] is None
-    publish.AVERTISSEMENTS.clear()
+    publish.avertissements().clear()
     reco = {"univers_facteurs": {"symbols": ["T0"]}}
     publish.ajouter_change(reco, raw, pd.Series(dtype=float))      # pas de change : avertissement, rien de publié
-    assert "change" not in reco["univers_facteurs"] and len(publish.AVERTISSEMENTS) == 1
+    assert "change" not in reco["univers_facteurs"] and len(publish.avertissements()) == 1

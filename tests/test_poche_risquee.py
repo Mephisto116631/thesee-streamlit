@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import backtest_risque as bt
+from labo import backtest_risque as bt
 
 
 def test_part_actions_constante():

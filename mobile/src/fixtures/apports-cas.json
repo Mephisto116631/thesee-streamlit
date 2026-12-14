@@ -1,0 +1,152 @@
+{
+ "_note": "Cas de la règle des apports, lus par pytest (backtest_risque.achats_argent_neuf) ET par vitest (fiscal.achatsArgentNeuf) : le laboratoire et l'appli doivent faire le même calcul (METHODE §§ 4.70, 4.73 ; revue de décembre 2026, § D4). Montants attendus en euros, arrondis à 1e-6 ; les achats de moins d'un demi-centime sont omis.",
+ "cas": [
+  {
+   "nom": "portefeuille vide",
+   "detenu": {},
+   "cible": {
+    "AAA": 0.5,
+    "BBB": 0.3,
+    "CCC": 0.2
+   },
+   "apport": 1000,
+   "n_lignes": null,
+   "attendu": {
+    "AAA": 500.0,
+    "BBB": 300.0,
+    "CCC": 200.0
+   }
+  },
+  {
+   "nom": "apport insuffisant : manques réduits",
+   "detenu": {
+    "AAA": 100,
+    "BBB": 600,
+    "CCC": 300
+   },
+   "cible": {
+    "AAA": 0.4,
+    "BBB": 0.4,
+    "CCC": 0.2
+   },
+   "apport": 200,
+   "n_lignes": null,
+   "attendu": {
+    "AAA": 200.0
+   }
+  },
+  {
+   "nom": "apport plus grand que les manques",
+   "detenu": {
+    "AAA": 400,
+    "BBB": 350,
+    "CCC": 250
+   },
+   "cible": {
+    "AAA": 0.4,
+    "BBB": 0.4,
+    "CCC": 0.2
+   },
+   "apport": 1000,
+   "n_lignes": null,
+   "attendu": {
+    "AAA": 400.0,
+    "BBB": 450.0,
+    "CCC": 150.0
+   }
+  },
+  {
+   "nom": "titre hors cible gardé, rien reçu",
+   "detenu": {
+    "AAA": 300,
+    "ZZZ": 900
+   },
+   "cible": {
+    "AAA": 0.5,
+    "BBB": 0.5
+   },
+   "apport": 500,
+   "n_lignes": null,
+   "attendu": {
+    "AAA": 100.0,
+    "BBB": 400.0
+   }
+  },
+  {
+   "nom": "2 lignes au plus grand manque",
+   "detenu": {
+    "AAA": 100,
+    "BBB": 500,
+    "CCC": 50,
+    "DDD": 400
+   },
+   "cible": {
+    "AAA": 0.25,
+    "BBB": 0.25,
+    "CCC": 0.25,
+    "DDD": 0.25
+   },
+   "apport": 300,
+   "n_lignes": 2,
+   "attendu": {
+    "AAA": 135.714286,
+    "CCC": 164.285714
+   }
+  },
+  {
+   "nom": "2 lignes, apport plus grand que leurs manques",
+   "detenu": {
+    "AAA": 100,
+    "BBB": 500,
+    "CCC": 50,
+    "DDD": 400
+   },
+   "cible": {
+    "AAA": 0.25,
+    "BBB": 0.25,
+    "CCC": 0.25,
+    "DDD": 0.25
+   },
+   "apport": 2000,
+   "n_lignes": 2,
+   "attendu": {
+    "AAA": 975.0,
+    "CCC": 1025.0
+   }
+  },
+  {
+   "nom": "égalité de manques : ordre alphabétique",
+   "detenu": {
+    "AAA": 100,
+    "BBB": 100,
+    "CCC": 400
+   },
+   "cible": {
+    "AAA": 1,
+    "BBB": 1,
+    "CCC": 1
+   },
+   "apport": 100,
+   "n_lignes": 1,
+   "attendu": {
+    "AAA": 100.0
+   }
+  },
+  {
+   "nom": "poids non normalisés",
+   "detenu": {
+    "AAA": 50
+   },
+   "cible": {
+    "AAA": 2,
+    "BBB": 6
+   },
+   "apport": 400,
+   "n_lignes": null,
+   "attendu": {
+    "AAA": 62.5,
+    "BBB": 337.5
+   }
+  }
+ ]
+}

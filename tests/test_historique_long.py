@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-import data_pipeline as dp
+from thesee import data_pipeline as dp
 
 
 def test_stockage_limite_et_historique_long(monkeypatch):

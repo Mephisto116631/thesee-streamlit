@@ -5,8 +5,8 @@
 // Garde-fous :
 //   - réservé à un utilisateur CONNECTÉ (compte de l'onglet Positions) : la clé anon est publique
 //     (embarquée dans la PWA), elle ne suffit pas ;
-//   - si le secret RELANCE_EMAILS est défini (adresses séparées par des virgules), seuls ces comptes
-//     peuvent relancer ;
+//   - seuls les comptes du secret RELANCE_EMAILS (adresses séparées par des virgules) peuvent relancer ;
+//     sans ce secret, la relance est refusée à tous (revue de décembre 2026, § S1 : l'inscription est ouverte) ;
 //   - pas de relance si un calcul tourne déjà ou a démarré il y a moins de 10 minutes.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -42,7 +42,10 @@ Deno.serve(async (req: Request) => {
     return json(401, { ok: false, message: "Connecte-toi (onglet Positions) pour relancer le calcul." });
   }
   const autorises = (Deno.env.get("RELANCE_EMAILS") ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
-  if (autorises.length && !autorises.includes((utilisateur.email ?? "").toLowerCase())) {
+  if (!autorises.length) {
+    return json(503, { ok: false, message: "Relance non configurée : secret RELANCE_EMAILS absent dans Supabase." });
+  }
+  if (!autorises.includes((utilisateur.email ?? "").toLowerCase())) {
     return json(403, { ok: false, message: "Ce compte n'est pas autorisé à relancer le calcul." });
   }
 

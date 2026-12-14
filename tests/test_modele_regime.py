@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-import modele_regime as mr
+from labo import modele_regime as mr
 
 
 def _marche(signal: bool, seed=1, jours=6500):

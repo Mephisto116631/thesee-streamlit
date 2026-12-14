@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import monte_carlo_verif as mcv
+from labo import monte_carlo_verif as mcv
 
 
 def _couverture_simulee(vol_reelle, version="A_actuelle", n_dates=150, jours=252, vol_visee=0.15, seed=0):

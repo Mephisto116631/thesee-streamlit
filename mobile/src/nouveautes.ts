@@ -2,6 +2,7 @@
 // Règle : chaque PR qui change ce que l'on voit, ou la méthode, ajoute son entrée en tête de liste, dans la même PR.
 import { useEffect, useState } from "preact/hooks";
 import type { Marche } from "./marche";
+import { problemesNonVus } from "./surveillance";
 
 export interface Nouveaute {
   n: number;           // numéro croissant : ce qui a été vu se repère par le plus grand numéro lu
@@ -13,6 +14,22 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 50, date: "2026-12-12", titre: "L'appli surveille ses calculs", lien: "#/parametres",
+    texte: "Si un calcul tombe en panne sur GitHub ou annonce un abandon à venir, l'appli le signale ici, avec la phrase à donner pour réparer. Détail dans Paramètres › Surveillance des calculs." },
+  { n: 49, date: "2026-12-11", titre: "Et si les actions rapportaient moins ?", lien: "#/portefeuille",
+    texte: "Sous la probabilité d'être en gain, la même avec une prime de risque de 3 % au lieu de 5 % : le bas de la fourchette des études." },
+  { n: 48, date: "2026-12-11", titre: "Des chiffres du passé flattés : l'appli le dit partout", lien: "#/parametres",
+    texte: "Il manque aux essais environ 39 % des sociétés de 2008 (faillies, rachetées). Chaque rendement passé affiché le rappelle désormais." },
+  { n: 47, date: "2026-12-11", titre: "Le suivi réel demandera plus de recul", lien: "#/risque",
+    texte: "Les tests tiennent désormais compte du risque qui évolue par vagues. Le suivi réel de la prévision de risque ne pourra conclure que vers 2034, et non plus 2031." },
+  { n: 46, date: "2026-12-11", titre: "Gagner du pouvoir d'achat", lien: "#/portefeuille",
+    texte: "Sous les probabilités d'être en gain, une ligne dit aussi la probabilité de faire mieux que l'inflation (2 % par an)." },
+  { n: 45, date: "2026-12-11", titre: "Et un simple ETF ?", marche: "us", lien: "#/portefeuille",
+    texte: "Dans Portefeuille, groupe « Le risque » : le portefeuille conseillé tenu sur un compte-titres, comparé au backtest à un "
+      + "ETF S&P 500 dans un PEA, impôts et frais comptés. La carte s'affiche dès que le labo a fait l'essai." },
+  { n: 44, date: "2026-12-11", titre: "Quelle source tient le mieux ta limite", lien: "#/portefeuille",
+    texte: "Dans « Fiabilité du risque », en mode « Je limite le risque » : si l'autre façon de mesurer le risque a tenu ta limite "
+      + "nettement plus souvent par le passé, l'appli le dit et propose de l'utiliser." },
   { n: 43, date: "2026-12-11", titre: "PEA : verser 2 fois par an", marche: "eu", lien: "#/portefeuille",
     texte: "Dans « J'ajoute de l'argent », sur l'onglet Europe : le labo conseille de verser dans le PEA 2 fois par an, au moment "
       + "des révisions (janvier et juillet), plutôt que tous les 2 mois. Pas moins bien, et moins d'ordres." },
@@ -178,7 +195,9 @@ export function useNonVues(): number {
   useEffect(() => {
     const f = () => maj((x) => x + 1);
     addEventListener(EVENEMENT, f);
-    return () => removeEventListener(EVENEMENT, f);
+    addEventListener("thesee:surveillance", f);
+    return () => { removeEventListener(EVENEMENT, f); removeEventListener("thesee:surveillance", f); };
   }, []);
-  return nombreNonVues(lireVu());
+  // Un problème de calcul pas encore vu compte comme une nouveauté (UX § 56)
+  return nombreNonVues(lireVu()) + problemesNonVus();
 }

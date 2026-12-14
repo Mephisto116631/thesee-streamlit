@@ -3,9 +3,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import db
-import portefeuille as pf
-import publish
+from thesee import db
+from thesee import portefeuille as pf
+from thesee import publish
 
 
 def _raw(jours=900, seed=3):
@@ -84,7 +84,7 @@ def test_ajouter_suivi_deux_revisions_et_couverture_du_labo(monkeypatch):
     revs = [{"date": dates[-4].date().isoformat()}, {"date": dates[-130].date().isoformat()}]
     labo = [{"lot": "2026-12-06", "moyennes": {"21": 0.89, "63": 0.88, "126": 0.86}, "debut": "2006-02-01"}]
     monkeypatch.setattr(db, "get_client", lambda: _Client({"revisions_portefeuille": revs, "experiences": labo}))
-    publish.AVERTISSEMENTS.clear()
+    publish.avertissements().clear()
     reco = {"univers_facteurs": {"symbols": ["T0", "T1"]}}
     eurusd = pd.Series(np.linspace(1.10, 1.05, len(dates)), index=dates)
     publish.ajouter_suivi(reco, raw, "revisions_portefeuille", "SPY", eurusd)
@@ -92,7 +92,7 @@ def test_ajouter_suivi_deux_revisions_et_couverture_du_labo(monkeypatch):
     assert s["indice"] == "SPY" and [r["seances"] for r in s["revisions"]] == [3, 129]
     assert s["revisions"][0]["change"] > 0                  # EUR/USD baisse : le dollar vaut plus d'euros
     assert s["couverture"]["parts"]["63"] == 0.88
-    assert publish.AVERTISSEMENTS == []
+    assert publish.avertissements() == []
 
 
 def test_ajouter_suivi_sans_seance_sans_labo_et_en_panne(monkeypatch):
@@ -104,8 +104,8 @@ def test_ajouter_suivi_sans_seance_sans_labo_et_en_panne(monkeypatch):
     monkeypatch.setattr(db, "get_client", lambda: _Client({"revisions_portefeuille": [{"date": dates[-3].date().isoformat()}]}))
     publish.ajouter_suivi(reco, raw, "revisions_portefeuille", "SPY")
     assert reco["univers_facteurs"]["suivi"]["couverture"] is None   # examen pas encore lancé
-    publish.AVERTISSEMENTS.clear()
+    publish.avertissements().clear()
     monkeypatch.setattr(db, "get_client", lambda: _Client({}, erreur=True))
     reco = {"univers_facteurs": {"symbols": ["T0"]}}
     publish.ajouter_suivi(reco, raw, "revisions_portefeuille", "SPY")
-    assert "suivi" not in reco["univers_facteurs"] and len(publish.AVERTISSEMENTS) == 1
+    assert "suivi" not in reco["univers_facteurs"] and len(publish.avertissements()) == 1

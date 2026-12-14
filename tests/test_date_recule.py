@@ -4,10 +4,11 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-import fred
-import publish
-import publish_europe
-from marches import EU
+from thesee import fred
+from thesee import passage
+from thesee import publish
+from thesee import publish_europe
+from thesee.marches import EU
 from tests.test_europe import _zone_euro
 
 
@@ -48,7 +49,9 @@ def base(monkeypatch):
     monkeypatch.setattr(publish.db, "delete_in", lambda table, col, vals: etat["ecrit"].append(table))
     monkeypatch.setattr(publish.db, "progression", lambda *a, **k: None, raising=False)
     monkeypatch.setattr(fred, "taux_sans_risque", lambda *serie: None)
-    publish.AVERTISSEMENTS.clear()
+    monkeypatch.setattr(publish, "taux_eurusd", lambda: None)               # pas de réseau dans les tests (Yahoo, STOXX)
+    monkeypatch.setattr(publish_europe, "mesure_vol_zone", lambda: None)
+    publish.avertissements().clear()
     return etat
 
 
@@ -82,7 +85,7 @@ def test_publier_us_ne_remplace_rien_si_la_date_recule(base, monkeypatch):
     res = publish.publier({"market_data_raw": pd.DataFrame(), "macro_data_raw": pd.DataFrame()}, pd.DataFrame(), {})
     assert base["ecrit"] == []
     assert res["date_reculee"] == "2026-12-04" and res["portefeuille"] == 0
-    assert any("2026-12-03" in a and "2026-12-04" in a and "rien n'est remplacé" in a for a in publish.AVERTISSEMENTS)
+    assert any("2026-12-03" in a and "2026-12-04" in a and "rien n'est remplacé" in a for a in publish.avertissements())
 
 
 def test_publier_europe_ne_remplace_rien_si_la_date_recule(base, monkeypatch):
@@ -90,14 +93,14 @@ def test_publier_europe_ne_remplace_rien_si_la_date_recule(base, monkeypatch):
     base["dates"][EU.reco_id] = "2026-12-04"                      # bien après la fin des données synthétiques (2022)
 
     def sync(tickers, table, cle_long=None, progression=True):
-        publish_europe.dp._HISTORIQUE_LONG[cle_long or table] = raw
+        passage.courant().historique_long[cle_long or table] = raw
         return raw
 
     monkeypatch.setattr(publish_europe.dp, "_sync_incremental", sync)
     res = publish_europe.publier_europe(pd.DataFrame(columns=["symbol", "date", "close"]), univers)
     assert base["ecrit"] == []
     assert res["date_reculee"] == "2026-12-04"
-    assert any(a.startswith("Europe") and "rien n'est remplacé" in a for a in publish.AVERTISSEMENTS)
+    assert any(a.startswith("Europe") and "rien n'est remplacé" in a for a in publish.avertissements())
 
 
 def test_publier_europe_normal_quand_la_date_avance(base, monkeypatch):
@@ -105,7 +108,7 @@ def test_publier_europe_normal_quand_la_date_avance(base, monkeypatch):
     base["dates"][EU.reco_id] = "2020-01-02"
 
     def sync(tickers, table, cle_long=None, progression=True):
-        publish_europe.dp._HISTORIQUE_LONG[cle_long or table] = raw
+        passage.courant().historique_long[cle_long or table] = raw
         return raw
 
     monkeypatch.setattr(publish_europe.dp, "_sync_incremental", sync)

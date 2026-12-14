@@ -63,6 +63,8 @@ export function CarteApport({ base, recalculer, partActions, poche, dateRevision
           <label class="field" style={{ marginTop: 0 }}>Montant (€)
             <input type="number" inputMode="decimal" min={0} value={txt} onInput={(ev) => setTxt((ev.target as HTMLInputElement).value)} /></label>
           <p class="hint">{source} Rien n'est vendu.</p>
+          {europe && <p class="hint">PEA : 150 000 € de versements au plus (les gains ne comptent pas). Un retrait avant 5 ans ferme le
+            plan, sauf exceptions prévues par la loi.</p>}
           {rythmeG6 && <p class="hint">Dans le PEA, mieux vaut verser <b>2 fois par an, au moment des révisions</b> (janvier et juillet).
             Prochaine révision : {dateFr(prochaine.toISOString().slice(0, 10))}.<Info>Essai du labo : verser 2 fois par an aux révisions
             n'a pas fait moins bien que 200 € tous les 2 mois, avec moins d'ordres. C'est un conseil : tu peux ajouter de l'argent à tout

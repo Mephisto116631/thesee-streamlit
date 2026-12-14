@@ -138,6 +138,17 @@ describe("marge de sécurité par source et par limite", () => {
     const { choisirMarge } = await import("./strategy");
     expect(choisirMarge(undefined, "hist_3a", 0.15).m).toBe(1);
   });
+  it("UX § 47 : dit quand l'autre source a tenu la limite au moins 10 points plus souvent", async () => {
+    const { autreSourceTientMieux } = await import("./strategy");
+    const diag = { marges_par_source: {
+      hist_3a: { "12": { marge_actuelle: 0.86, part_respectee_avec_marge: 0.59 }, "25": { marge_actuelle: 0.97, part_respectee_avec_marge: 0.70 } },
+      hybride: { "12": { marge_actuelle: 0.89, part_respectee_avec_marge: 0.22 }, "25": { marge_actuelle: 0.8, part_respectee_avec_marge: 0.73 } } } };
+    expect(autreSourceTientMieux(diag, "hybride", 0.12)).toEqual({ source: "hist_3a", part: 0.59, limiteTestee: 0.12 });
+    expect(autreSourceTientMieux(diag, "hist_3a", 0.12)).toBeNull();          // la source choisie tient déjà mieux
+    expect(autreSourceTientMieux(diag, "hist_3a", 0.25)).toBeNull();          // 3 points d'écart seulement
+    expect(autreSourceTientMieux({ marge: 0.9, marges: { "12": { part_respectee_avec_marge: 0.5 } } }, "hybride", 0.12)).toBeNull();
+    expect(autreSourceTientMieux(undefined, "hybride", 0.12)).toBeNull();
+  });
 });
 
 describe("seuil de rentabilité", () => {

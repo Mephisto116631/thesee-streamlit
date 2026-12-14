@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-import fondamentaux_sec as fsec
+from thesee import fondamentaux_sec as fsec
 
 
 def _fait(end, val, filed, start=None, form="10-K"):

@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-import publish_europe as pe
+from thesee import publish_europe as pe
 
 
 def test_lire_fichier_stoxx():

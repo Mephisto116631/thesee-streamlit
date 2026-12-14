@@ -1,8 +1,8 @@
 """Correction de Holm dans les familles « rendement » et « risque » (docs/METHODE.md § 4.32)."""
 import pytest
 
-import experiences
-import modele_horizon as mh
+from labo import experiences
+from thesee import modele_horizon as mh
 
 # Derniers résultats réels de la famille « risque » (§ 27) : (t, périodes indépendantes)
 RISQUE = {("vol", "6m"): (7.34, 27.2), ("vol_comptes", "6m"): (6.48, 27.1), ("vol", "1a"): (3.65, 13.3),

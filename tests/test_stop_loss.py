@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import backtest_risque as bt
+from labo import backtest_risque as bt
 
 
 def _cas_chute():
@@ -166,9 +166,9 @@ def test_fenetres_et_seuils_appris():
 def test_examen_stop_loss_bout_en_bout(monkeypatch):
     """L'examen complet sur des données synthétiques : toutes les règles, les deux portefeuilles, résultat enregistrable."""
     import json
-    import experiences as ex
-    import modele_horizon as mh
-    from publish import _clean
+    from labo import experiences as ex
+    from thesee import modele_horizon as mh
+    from thesee.publish import _clean
 
     px, compo = _fenetres_synthetiques()
     rows = []

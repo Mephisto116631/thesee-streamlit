@@ -8,10 +8,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import audit_modeles as am        # noqa: E402
-import experiences                # noqa: E402
-import modele_horizon as mh       # noqa: E402
-import modele_regime as mreg      # noqa: E402
+from labo import audit_modeles as am  # noqa: E402
+from labo import experiences  # noqa: E402
+from thesee import modele_horizon as mh  # noqa: E402
+from labo import modele_regime as mreg  # noqa: E402
 from test_biais import _cours     # noqa: E402
 
 
@@ -100,7 +100,7 @@ def test_audit_regime_vrai_signal_et_placebo():
 def test_titres_inedits_exclut_tout_ancien_membre_du_sp500():
     compo = pd.DataFrame({"symbol": ["AAA", "BBB"], "debut": pd.to_datetime(["2000-01-01", "2005-01-01"]),
                           "fin": pd.to_datetime([None, "2010-01-01"])})
-    assert am.titres_inedits(["AAA", "BBB", "CCC", mh.INDICE, "DDD"], compo) == ["CCC", "DDD"]
+    assert am.titres_inedits(["AAA", "BBB", "CCC", mh.indice(), "DDD"], compo) == ["CCC", "DDD"]
     assert am.titres_inedits(["CCC"], None) == ["CCC"]
 
 

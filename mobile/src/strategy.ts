@@ -221,6 +221,17 @@ export function choisirMarge(diag: any, source: "hist_3a" | "hybride", volMax: n
     : { m: borne(diag?.marge), part: exacte ? st?.part_respectee_avec_marge ?? undefined : undefined, limiteTestee, exacte, parSource };
 }
 
+/** UX § 47 (METHODE § 7.4) : l'autre source de risque a-t-elle tenu la même limite nettement plus souvent (au moins `ecartMin`) ?
+ *  Seulement avec le format par source, pour la même limite testée. null sinon. */
+export function autreSourceTientMieux(diag: any, source: "hist_3a" | "hybride", volMax: number, ecartMin = 0.1):
+  { source: "hist_3a" | "hybride"; part: number; limiteTestee: number } | null {
+  const autre = source === "hybride" ? "hist_3a" : "hybride";
+  const ici = choisirMarge(diag, source, volMax);
+  const la = choisirMarge(diag, autre, volMax);
+  if (!ici.parSource || !la.parSource || ici.part == null || la.part == null || ici.limiteTestee !== la.limiteTestee) return null;
+  return la.part - ici.part >= ecartMin - 1e-12 ? { source: autre, part: la.part, limiteTestee: la.limiteTestee! } : null;
+}
+
 /** Seuil de rentabilité : hausse nécessaire pour retrouver sa mise après les frais d'achat ET de revente,
  *  et temps estimé pour l'atteindre à la rentabilité de long terme (hypothèse, pas une prévision). */
 export function seuilRentabilite(capital: number, fraisEntree: number, nbOrdres: number, fraisOrdre: number, fraisChange: number,

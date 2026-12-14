@@ -3,9 +3,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import data_pipeline as dp
-import portefeuille as pf
-import publish
+from thesee import data_pipeline as dp
+from thesee import portefeuille as pf
+from thesee import passage
+from thesee import publish
 
 
 def _series(rho=0.6, jours=1000, seed=5):
@@ -44,13 +45,13 @@ def test_ajouter_lien_us_avec_et_sans_historique_americain(monkeypatch):
     us, eu, v = _series()
     raw_us = pd.DataFrame({"symbol": "SPY", "date": us.index, "close": us.values})
     raw_eu = pd.DataFrame({"symbol": "EXSI.DE", "date": eu.index, "close": eu.values})
-    monkeypatch.setitem(publish._CHANGE_DU_PASSAGE, "v", 1 / v)          # EURUSD
+    passage.courant().change_eurusd = 1 / v        # EURUSD
     monkeypatch.setattr(dp, "historique_long", lambda table="market_data": raw_us if table == "market_data" else None)
-    publish.AVERTISSEMENTS.clear()
+    publish.avertissements().clear()
     reco = {"univers_facteurs": {"symbols": ["X"]}}
     publish.ajouter_lien_us(reco, raw_eu)
-    assert reco["univers_facteurs"]["lien_us"]["semaines"] == 156 and publish.AVERTISSEMENTS == []
+    assert reco["univers_facteurs"]["lien_us"]["semaines"] == 156 and publish.avertissements() == []
     monkeypatch.setattr(dp, "historique_long", lambda table="market_data": None)
     reco = {"univers_facteurs": {"symbols": ["X"]}}
     publish.ajouter_lien_us(reco, raw_eu)
-    assert "lien_us" not in reco["univers_facteurs"] and publish.AVERTISSEMENTS == []
+    assert "lien_us" not in reco["univers_facteurs"] and publish.avertissements() == []

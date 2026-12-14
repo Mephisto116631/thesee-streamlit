@@ -2,9 +2,9 @@
 import numpy as np
 import pandas as pd
 
-import backtest_risque as bt
-import experiences as xp
-import portefeuille as pf
+from labo import backtest_risque as bt
+from labo import experiences as xp
+from thesee import portefeuille as pf
 
 
 def _frontieres(n_titres=6, annees=10, seed=3):

@@ -8,27 +8,27 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import cron_sync
-import experiences
-import fred
-import modele_horizon as mh
-import portefeuille as pf
-import publish
+from thesee import cron_sync
+from labo import experiences
+from thesee import fred
+from thesee import modele_horizon as mh
+from thesee import portefeuille as pf
+from thesee import publish
 
 FIXTURE = Path(__file__).resolve().parent.parent / "mobile" / "src" / "fixtures" / "univers-test.json"
 
 
 # --- 1. Échecs non bloquants : le passage est « partiel », pas « success » -----------------------------
 def test_avertir_collecte_et_statut_partiel(capsys):
-    publish.AVERTISSEMENTS.clear()
+    publish.avertissements().clear()
     publish.avertir("Volatilité IA non calculée : boom")
-    assert publish.AVERTISSEMENTS == ["Volatilité IA non calculée : boom"]
+    assert publish.avertissements() == ["Volatilité IA non calculée : boom"]
     assert "[PUBLISH][WARN]" in capsys.readouterr().out
 
-    statut, msg = cron_sync.statut_passage(500, {"avertissements": list(publish.AVERTISSEMENTS)}, 120)
+    statut, msg = cron_sync.statut_passage(500, {"avertissements": list(publish.avertissements())}, 120)
     assert statut == "partiel"
     assert "1 avertissement(s)" in msg and "boom" in msg
-    publish.AVERTISSEMENTS.clear()
+    publish.avertissements().clear()
 
 
 def test_statut_success_sans_avertissement():
@@ -143,16 +143,16 @@ def test_choisir_taux_derniere_valeur_plausible_et_recente():
 
 
 def test_taux_du_jour_repli_et_avertissement(monkeypatch):
-    publish.AVERTISSEMENTS.clear()
+    publish.avertissements().clear()
     monkeypatch.setattr(fred, "taux_sans_risque", lambda *serie: (0.0372, "2026-11-20"))
-    assert publish.taux_du_jour() == (0.0372, "2026-11-20") and not publish.AVERTISSEMENTS
+    assert publish.taux_du_jour() == (0.0372, "2026-11-20") and not publish.avertissements()
 
     def panne(*serie):
         raise RuntimeError("FRED_API_KEY manquante")
     monkeypatch.setattr(fred, "taux_sans_risque", panne)
     assert publish.taux_du_jour() == (pf.RF, None)
-    assert len(publish.AVERTISSEMENTS) == 1 and "repli" in publish.AVERTISSEMENTS[0]
-    publish.AVERTISSEMENTS.clear()
+    assert len(publish.avertissements()) == 1 and "repli" in publish.avertissements()[0]
+    publish.avertissements().clear()
 
 
 def test_le_taux_decale_les_rendements_sans_changer_les_poids_a_lambda_donne():

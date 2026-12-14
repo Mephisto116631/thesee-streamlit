@@ -34,7 +34,8 @@ function ScenariosTitre({ symbol }: { symbol: string }) {
         const i = u!.symbols.indexOf(symbol);
         const vol = (volIA ? u!.vol_ia?.[i] : null) ?? Math.sqrt(Math.max(bv.variance, 0));
         return <><h3 class="h3">Probabilité d'être en gain selon la durée</h3>
-          <ProbaGainBarres rendement={rendementsAttendus(u!, params)[i]} volatilite={vol} choisi={h.annees} /></>;
+          <ProbaGainBarres rendement={rendementsAttendus(u!, params)[i]} volatilite={vol} choisi={h.annees}
+            prudente={{ beta: u!.beta[i], prime: params.primeRisque, poidsHistorique: params.poidsHistorique }} /></>;
       })()}
     </Card>
   );

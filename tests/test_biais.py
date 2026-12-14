@@ -3,9 +3,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import examen_risque as ex
-import modele_horizon as mh
-import modele_risque as mr
+from labo import examen_risque as ex
+from thesee import modele_horizon as mh
+from thesee import modele_risque as mr
 
 
 def _cours(n=60, jours=1300, seed=7, extra=()):
@@ -112,7 +112,7 @@ def test_couverture_survivant():
 
 # --- § 4.22 : membres historiques retrouvés ---------------------------------------------------------------
 def test_symboles_examen_ajoute_les_anciens_membres():
-    import experiences
+    from labo import experiences
     compo = pd.DataFrame({"symbol": ["A", "OLD"], "debut": pd.Timestamp("2000-01-01"), "fin": [pd.NaT, pd.Timestamp("2010-01-01")]})
     assert experiences.symboles_examen(["A", "B"], compo) == ["A", "B", "OLD"]
     assert experiences.symboles_examen(["B"], None) == ["B"]
@@ -120,7 +120,7 @@ def test_symboles_examen_ajoute_les_anciens_membres():
 
 def test_couverture_ecarte_un_titre_peu_cote():
     raw, syms, compo = _cours(n=55, jours=700)
-    trous = raw["symbol"].eq("T03") & (pd.to_datetime(raw["date"]).dt.dayofweek < 2)     # coté 3 jours sur 5
+    trous = raw["symbol"].eq("T03") & (pd.to_datetime(raw["date"]).dt.day_of_week < 2)     # coté 3 jours sur 5
     raw = raw[~trous]
     cov = ex.couverture_cours(raw, syms)
     assert cov["T03"].iloc[-1] == pytest.approx(0.6, abs=0.05) and cov["T00"].iloc[-1] == pytest.approx(1.0)

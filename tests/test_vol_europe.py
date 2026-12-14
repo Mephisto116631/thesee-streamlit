@@ -5,11 +5,12 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-import modele_horizon as mh
-import modele_risque
-import publish
-import publish_europe
-from marches import EU
+from thesee import modele_horizon as mh
+from thesee import modele_risque
+from thesee import publish
+from thesee import publish_europe
+from thesee import marches
+from thesee.marches import EU
 
 PROBANT = {"probant": True, "verdict": "probant", "t_stat": 4.8, "seuil": 2.4}
 
@@ -66,10 +67,10 @@ def test_verdict_labo_par_nom():
 
 def test_indice_remis_meme_en_cas_d_erreur():
     with pytest.raises(RuntimeError):
-        with mh.indice_marche(EU.indice):
-            assert mh.INDICE == EU.indice
+        with marches.sur_le_marche(EU):
+            assert mh.indice() == EU.indice
             raise RuntimeError("panne")
-    assert mh.INDICE == "SPY"
+    assert mh.indice() == "SPY"
 
 
 # ------------------------------------------------------------------------------
@@ -112,10 +113,10 @@ def base(monkeypatch):
     monkeypatch.setattr(publish.db, "_select_all", lambda f: [])
 
     def predire(raw, symboles, composition=None, nom="6m", niveaux="vol_3m", exclus=()):
-        appels.update(indice=mh.INDICE, composition=composition, niveaux=niveaux, exclus=set(exclus), symboles=symboles)
+        appels.update(indice=mh.indice(), composition=composition, niveaux=niveaux, exclus=set(exclus), symboles=symboles)
         return pd.Series({"AI.PA": 0.21, "MC.PA": 0.27, EU.indice: 0.16})
     monkeypatch.setattr(modele_risque, "predire_volatilite", predire)
-    publish.AVERTISSEMENTS.clear()
+    publish.avertissements().clear()
     return journal, appels
 
 
@@ -134,14 +135,14 @@ def test_publication_europe_si_conditions(monkeypatch, base):
     assert vol is not None and vol["AI.PA"] == 0.21
     # calcul : indice européen pendant le calcul, sans composition, niveaux HAR, l'ETF jamais classé ; SPY remis
     assert appels["indice"] == EU.indice and appels["composition"] is None and appels["niveaux"] == "har"
-    assert appels["exclus"] == {EU.indice} and mh.INDICE == "SPY"
+    assert appels["exclus"] == {EU.indice} and mh.indice() == "SPY"
     ecrites = {t for k, t, _ in journal if k == "ecriture"}
     assert ecrites == {"titres_snapshot_eu", "suivi_volatilite_eu", "model_runs"}
     run = next(r for k, t, r in journal if k == "ecriture" and t == "model_runs")[0]
     assert run["kind"] == "risque_volatilite_reel_eu" and run["diagnostics"]["vol_ia_publiee"] is True
     lues = {t for k, t, _ in journal if k == "lecture"}
     assert "suivi_volatilite" not in lues and "titres_snapshot" not in lues
-    assert not publish.AVERTISSEMENTS
+    assert not publish.avertissements()
 
 
 def test_rien_publie_sans_conditions_mais_suivi(monkeypatch, base):
@@ -165,7 +166,7 @@ def test_panne_du_calcul_avertit_et_remet_l_indice(monkeypatch, base):
     monkeypatch.setattr(publish, "source_volatilite", lambda suffixe="": publish.conditions_europe(dict(PROBANT), "hybride", "hybride"))
     raw = _cours()
     assert publish_europe.publier_volatilite_europe(raw, raw, pd.DataFrame({"symbol": ["AI.PA"], "date": [raw["date"].max()]})) is None
-    assert mh.INDICE == "SPY" and any("volatilité prévue non calculée" in a for a in publish.AVERTISSEMENTS)
+    assert mh.indice() == "SPY" and any("volatilité prévue non calculée" in a for a in publish.avertissements())
 
 
 # ------------------------------------------------------------------------------
