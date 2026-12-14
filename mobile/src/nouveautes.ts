@@ -14,6 +14,8 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 52, date: "2026-12-14", titre: "Les titres de la poche risquée ouvrent leur fiche", lien: "#/portefeuille",
+    texte: "Dans la poche risquée, touche le nom d'un titre (IDR.MC, ASML.AS…) pour ouvrir sa fiche, comme dans le tableau des achats." },
   { n: 51, date: "2026-12-14", titre: "Le nombre de lignes parle de ton argent", lien: "#/portefeuille",
     texte: "Sous le curseur du nombre de lignes, l'essai du labo est ramené à 100 € versés, au lieu de ses 93 000 € pour 20 ans de versements. Si tu paies des frais par ordre, une ligne dit ce que coûte l'achat avec ton montant." },
   { n: 50, date: "2026-12-12", titre: "L'appli surveille ses calculs", lien: "#/parametres",
