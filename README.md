@@ -33,6 +33,7 @@ Elle reste dans l'historique git : `git checkout b4ce74f -- app.py pages theme.p
 | `docs/REVUE_2026-11.md` | **Revue de code de novembre 2026** : points relevés, corrections, ce qui reste à décider |
 | `docs/REVUE_2026-12.md` | **Revue de décembre 2026** : méthode, code et spécificités de la finance (constats, suites proposées et suite donnée) |
 | `docs/ENTRETIEN.md` | **Entretien** : ce qui peut casser sans qu'on touche à rien (actions GitHub, Yahoo, Alpha Vantage…), comment le voir, et quoi demander pour réparer |
+| `docs/ETUDE_ORDRES.md` | **Étude : passer les ordres depuis l'appli** : API des courtiers (Trade Republic, Saxo, IBKR, Trading 212…), PEA, coût à ton échelle, sécurité, cadre légal, recommandation |
 | `requirements-lock.txt` | Versions figées de toutes les dépendances Python (contrainte des workflows) |
 | `thesee/modele_risque.py` | **IA de volatilité à 6 mois** (seul modèle probant), bilan en conditions réelles |
 | `thesee/har.py` | Modèle HAR (et HAR-X), préparation et nettoyage des données : code de production, réimporté par le laboratoire |
