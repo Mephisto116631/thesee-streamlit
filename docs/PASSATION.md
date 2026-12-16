@@ -29,8 +29,9 @@ Rien de tout cela ne dépend de Claude. Tout tourne sur GitHub Actions (gratuit 
 1. **Fusionner une PR** : GitHub › Pull requests › la PR › « Merge pull request ». Aucune PR ouverte après la #133.
 2. **Noter la date d'expiration du jeton** (à faire une fois, maintenant) : GitHub › photo du profil › Settings › Developer
    settings › Personal access tokens › Fine-grained tokens. Le jeton de Thésée y figure avec sa date d'expiration.
-   **Date d'expiration de `GH_DISPATCH_TOKEN` : ____________** (à recopier ici). Une semaine avant : remplace-le (ENTRETIEN § 2,
-   « Jeton `GH_DISPATCH_TOKEN` expiré », 5 minutes).
+   **Date d'expiration de `GH_DISPATCH_TOKEN` : vers le 17/11/2027** (jeton créé pour un an, d'après le propriétaire ; premiers
+   lancements par jeton le 17/11/2026, jour de création de la fonction « Relancer le calcul »). La date exacte est sur la page de
+   GitHub ci-dessus. Début novembre 2027 : remplace-le (ENTRETIEN § 2, « Jeton `GH_DISPATCH_TOKEN` expiré », 5 minutes).
 3. **Révision trimestrielle de l'univers européen** (prochaine : 4 janvier 2027) : le workflow ouvre une PR « Univers zone euro :
    révision AAAA-MM ». Ouvre `data/zone_euro_rapport.md` dans la PR : il liste les titres entrés et sortis. Quelques entrées et
    sorties : fusionne. Des dizaines, ou une liste vide : ne fusionne pas, la source a sans doute changé ; laisse la PR ouverte.
@@ -52,6 +53,7 @@ ou un développeur.
 | 01/01/2027 | Le laboratoire compte ses essais : 12 par an au plus (METHODE § 4.76) |
 | 02/01/2027 | Premier re-test mensuel de l'année (laboratoire) |
 | 04/01/2027 | Révision trimestrielle de l'univers européen : **PR à fusionner** (§ 2) |
+| Début novembre 2027 | **Remplacer le jeton `GH_DISPATCH_TOKEN`** avant son expiration, vers le 17/11/2027 (§ 2). Sinon, seul le passage de secours du soir tourne, et l'appli le signale après 4 jours |
 | Avril 2028 | Fin de vie annoncée de Node.js 24 : la publication de l'APK finira par avertir puis casser (ENTRETIEN § 1) |
 | Février 2034 | Première conclusion du suivi réel de la volatilité prévue (METHODE § 4.82) |
 
