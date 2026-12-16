@@ -43,6 +43,25 @@ describe("analyser un workflow (UX § 56)", () => {
     expect(c.raison).toContain("softprops/action-gh-release@v2");
     expect(c.phrase).toContain("docs/ENTRETIEN.md § 1");
   });
+  it("entretien à prévoir : le secours tourne mais plus aucun lancement par Supabase depuis 4 jours (UX § 59)", () => {
+    const secours = (jour: string) => p(jour, "success", { event: "schedule" });
+    const c = analyser(sync, [secours("2026-12-11"), secours("2026-12-10"), secours("2026-12-09"), p("2026-12-07", "success")], [],
+      maintenant);
+    expect(c.etat).toBe("entretien");
+    expect(c.raison).toContain("GH_DISPATCH_TOKEN");
+    expect(c.phrase).toContain("Supabase › Edge Functions › Secrets");
+    // Aucun lancement dans la liste : même constat
+    expect(analyser(sync, [secours("2026-12-11"), secours("2026-12-10")], [], maintenant).etat).toBe("entretien");
+    // Un lancement récent, même annulé ou en cours, prouve que le jeton marche
+    expect(analyser(sync, [secours("2026-12-11"), p("2026-12-10", "cancelled")], [], maintenant).etat).toBe("ok");
+    expect(analyser(sync, [p("2026-12-12", null, { status: "in_progress" }), secours("2026-12-11")], [], maintenant).etat).toBe("ok");
+    // Du vendredi 16 h 30 au lundi 10 h (New York), il s'écoule moins de 4 jours
+    expect(analyser(sync, [secours("2026-12-11"), p("2026-12-08", "success")], [], maintenant).etat).toBe("ok");
+    // Les autres workflows planifiés ne sont pas lancés par Supabase ; une panne passe avant
+    const labo = SURVEILLES.find((w) => w.fichier === "experiences.yml")!;
+    expect(analyser(labo, [secours("2026-12-02")], [], maintenant).etat).toBe("ok");
+    expect(analyser(sync, [p("2026-12-11", "failure", { event: "schedule" })], [], maintenant).etat).toBe("panne");
+  });
   it("les passages de PR sont ignorés ; sans passage, panne seulement pour un workflow à rythme fixe", () => {
     expect(analyser(sync, [p("2026-12-11", "failure", { event: "pull_request" })], [], maintenant).etat).toBe("panne");
     expect(analyser(mobile, [], [], maintenant).etat).toBe("inconnu");

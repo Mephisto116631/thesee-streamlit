@@ -14,6 +14,8 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 53, date: "2026-12-16", titre: "L'appli voit aussi un jeton expiré", lien: "#/parametres",
+    texte: "Si les 3 calculs du jour lancés par Supabase s'arrêtent (jeton GitHub expiré) alors que celui du soir tourne encore, la surveillance le signale ici, avec la marche à suivre pour remplacer le jeton." },
   { n: 52, date: "2026-12-14", titre: "Les titres de la poche risquée ouvrent leur fiche", lien: "#/portefeuille",
     texte: "Dans la poche risquée, touche le nom d'un titre (IDR.MC, ASML.AS…) pour ouvrir sa fiche, comme dans le tableau des achats." },
   { n: 51, date: "2026-12-14", titre: "Le nombre de lignes parle de ton argent", lien: "#/portefeuille",

@@ -52,7 +52,8 @@ jobs:
 
   # GitHub désactive automatiquement les workflows planifiés après 60 jours sans
   # commit sur le dépôt (c'est ce qui a arrêté la synchro le 23/09/2026).
-  # Ce job ré-active le workflow via l'API GitHub, sans créer de commit.
+  # Ce job ré-active les quatre workflows planifiés via l'API GitHub, sans créer
+  # de commit (docs/UX_2026-12.md § 59).
   keepalive:
     runs-on: ubuntu-latest
     permissions:
@@ -60,10 +61,13 @@ jobs:
     steps:
       # Appel direct à l'API GitHub (pas d'action tierce : celle utilisée avant
       # était bloquée par GitHub, « Repository access blocked »).
-      - name: Réactiver le workflow
+      # Calcul quotidien (secours), re-test mensuel du labo, présentations
+      # mensuelles, univers européen trimestriel : un échec n'arrête pas les autres.
+      - name: Réactiver les workflows planifiés
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api -X PUT "repos/${{ github.repository }}/actions/workflows/sync.yml/enable"
-          # Re-test mensuel de l'IA de volatilité : même risque de désactivation
-          gh api -X PUT "repos/${{ github.repository }}/actions/workflows/experiences.yml/enable"
+          for w in sync.yml experiences.yml presentations.yml europe_donnees.yml; do
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$w/enable" \
+              || echo "::warning::Réactivation de $w impossible (voir docs/ENTRETIEN.md § 2)"
+          done

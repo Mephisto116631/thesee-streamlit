@@ -40,7 +40,7 @@ function Probleme({ c }: { c: Constat }) {
     <li>
       <b>{c.nom}</b> <span class={`badge ${BADGE[c.etat][1]}`}>{BADGE[c.etat][0]}</span>
       <p>{c.raison.charAt(0).toUpperCase() + c.raison.slice(1)}.</p>
-      {c.phrase && <p class="hint">À donner à Claude : « {c.phrase} »</p>}
+      {c.phrase && <p class="hint">À donner à qui fait l'entretien (assistant de code ou développeur) : « {c.phrase} »</p>}
       {c.lien && <a href={c.lien} target="_blank" rel="noopener">Voir sur GitHub ›</a>}
     </li>
   );
