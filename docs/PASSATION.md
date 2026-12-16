@@ -61,7 +61,6 @@ ou un développeur.
 
 | Point | État | Raison |
 |---|---|---|
-| **S1** : « Relancer le calcul » refusé par défaut | Corrigé dans le dépôt, pas encore déployé dans Supabase (ENTRETIEN § 2) | Il faut aussi renseigner le secret `RELANCE_EMAILS` avec ton adresse, sinon le bouton est refusé à tous |
 | **F6** : borne chiffrée du biais du survivant (titres disparus à −100 % ou au rendement de l'indice) | Non fait | La mention est affichée partout ; la borne demande un essai du laboratoire |
 | **D7** : un fichier par essai pour le journal de méthode | Non fait | Il casserait les renvois « § N » de tout le dépôt ; `ETAT_ACTUEL.md` sert d'index |
 | Découpage de `labo/experiences.py` (2 450 lignes) | Non fait | Il ne protège rien de plus : le laboratoire ne publie rien |
@@ -102,7 +101,7 @@ ou un développeur.
 | Où | Secrets |
 |---|---|
 | GitHub › Settings › Secrets › Actions | `SUPABASE_URL`, `SUPABASE_KEY` (clé service_role), `SUPABASE_ANON_KEY`, `ALPHA_VANTAGE_KEY`, `FRED_API_KEY`, `SEC_USER_AGENT`, `ANDROID_KEYSTORE_BASE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` |
-| Supabase › projet « Thésee » › Edge Functions › Secrets | `GH_DISPATCH_TOKEN` (jeton GitHub, expire), `RELANCE_EMAILS` |
+| Supabase › projet « Thésee » › Edge Functions › Secrets | `GH_DISPATCH_TOKEN` (jeton GitHub, expire) ; `RELANCE_EMAILS` n'est plus lu (16/12/2026) |
 | Supabase › Vault | `jeton_calcul_programme` (créé par la migration V16, rien à copier) |
 
 **La clé de signature de l'APK** (`ANDROID_KEYSTORE_*`) ne peut pas être relue depuis GitHub. Si tu en as une copie, garde-la hors
