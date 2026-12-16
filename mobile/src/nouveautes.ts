@@ -14,6 +14,8 @@ export interface Nouveaute {
 }
 
 export const NOUVEAUTES: Nouveaute[] = [
+  { n: 54, date: "2026-12-16", titre: "Passer les ordres un par un", lien: "#/portefeuille",
+    texte: "Dans « Passer les ordres », « Un ordre à la fois » montre un seul ordre en grand : la quantité et le prix limite se copient séparément, et l'appli retient où tu en es pendant que tu es dans Trade Republic." },
   { n: 53, date: "2026-12-16", titre: "L'appli voit aussi un jeton expiré", lien: "#/parametres",
     texte: "Si les 3 calculs du jour lancés par Supabase s'arrêtent (jeton GitHub expiré) alors que celui du soir tourne encore, la surveillance le signale ici, avec la marche à suivre pour remplacer le jeton." },
   { n: 52, date: "2026-12-14", titre: "Les titres de la poche risquée ouvrent leur fiche", lien: "#/portefeuille",

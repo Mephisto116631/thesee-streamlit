@@ -438,6 +438,11 @@ input[type="range"] { width: 100%; margin: 10px 0 2px; accent-color: var(--accen
 /* ---- Ordres, positions ---------------------------------------------------- */
 .actions-ordres { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .actions-ordres .more { flex: 1 1 140px; margin: 0; }
+.ordre-guide { border: 1px solid var(--accent); border-radius: 12px; padding: 12px; margin-top: 12px; }
+.ordre-guide-titre { font-size: 1.15rem; margin: 4px 0 8px; }
+.champ-ordre { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+.champ-ordre span { flex: 1; color: var(--muted); }
+.champ-ordre b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .copier { background: var(--card2); border: 1px solid var(--border); border-radius: 8px; width: 34px; height: 30px; color: var(--accent); }
 .liste-achats { list-style: none; margin: 0; padding: 0; font-size: 13px; }
 .liste-achats li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--border); }
