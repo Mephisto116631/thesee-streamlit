@@ -47,7 +47,7 @@ ou un développeur.
 
 | Date | Ce qui se passe |
 |---|---|
-| Semaine du 21/12/2026 | Chargement hebdomadaire des comptes SEC : premier poids des secteurs dans le S&P 500 (colonne V21), sauf s'il a déjà été écrit le 16/12 |
+| Semaine du 21/12/2026 | Chargement hebdomadaire des comptes SEC (le premier poids des secteurs dans le S&P 500, colonne V21, a été écrit le 16/12 par un passage lancé à la main : 99 % des membres couverts) |
 | 31/12/2026 | Fin des données d'apprentissage : tout ce qui vient après est réservé à la validation (METHODE § 4.76) |
 | 01/01/2027 | Le laboratoire compte ses essais : 12 par an au plus (METHODE § 4.76) |
 | 02/01/2027 | Premier re-test mensuel de l'année (laboratoire) |
