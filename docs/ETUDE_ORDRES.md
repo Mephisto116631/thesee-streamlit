@@ -180,7 +180,7 @@ capital : doubler le coût par ordre pour gagner quelques minutes n'a pas de sen
 
 Ces pistes ne demandent ni changement de courtier, ni clé, ni risque nouveau :
 
-1. **Un ordre à la fois** : un mode « je passe les ordres » qui montre un seul ordre en grand. Chaque champ (quantité, limite) se
+1. **Un ordre à la fois** (**fait le 16/12/2026**, UX § 60) : un mode « je passe les ordres » qui montre un seul ordre en grand. Chaque champ (quantité, limite) se
    copie séparément, comme Trade Republic les demande. Puis « Fait », et on passe au suivant. À la fin, « J'ai passé ces ordres »
    est proposé tout seul.
 2. **Chercher par code ISIN** : dans Trade Republic, la recherche par ISIN tombe directement sur la bonne action (pas d'erreur de
@@ -192,7 +192,8 @@ Ces pistes ne demandent ni changement de courtier, ni clé, ni risque nouveau :
 
 ## 7. Recommandation
 
-1. **Maintenant** : garder Trade Republic et le parcours manuel. Si tu veux, faire les améliorations du § 6, la 1 d'abord.
+1. **Maintenant** : garder Trade Republic et le parcours manuel. L'amélioration 1 du § 6 est faite (16/12/2026) ; les deux autres
+   restent possibles.
 2. **Plus tard, si le capital grandit** (par exemple quand les frais d'achat passent sous 1 % du capital avec 2 € par ordre, soit
    à partir d'environ 2 000 € pour 10 lignes) **et** que tu veux un ordre en un geste : un essai Saxo, dans cet ordre :
    ouverture d'un compte de démonstration, clé d'appli personnelle, connexion PKCE dans l'APK, lecture des positions, puis un
