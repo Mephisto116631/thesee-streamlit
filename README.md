@@ -33,6 +33,8 @@ Elle reste dans l'historique git : `git checkout b4ce74f -- app.py pages theme.p
 | `docs/REVUE_2026-11.md` | **Revue de code de novembre 2026** : points relevés, corrections, ce qui reste à décider |
 | `docs/REVUE_2026-12.md` | **Revue de décembre 2026** : méthode, code et spécificités de la finance (constats, suites proposées et suite donnée) |
 | `docs/ENTRETIEN.md` | **Entretien** : ce qui peut casser sans qu'on touche à rien (actions GitHub, Yahoo, Alpha Vantage…), comment le voir, et quoi demander pour réparer |
+| `docs/PASSATION.md` | **Passation** : ce qui tourne seul, ce que le propriétaire fait lui-même, calendrier, ce qui n'est pas fait, comment reprendre le projet avec un autre assistant ou un développeur |
+| `docs/ETUDE_ORDRES.md` | **Étude : passer les ordres depuis l'appli** : API des courtiers (Trade Republic, Saxo, IBKR, Trading 212…), PEA, coût à ton échelle, sécurité, cadre légal, recommandation |
 | `requirements-lock.txt` | Versions figées de toutes les dépendances Python (contrainte des workflows) |
 | `thesee/modele_risque.py` | **IA de volatilité à 6 mois** (seul modèle probant), bilan en conditions réelles |
 | `thesee/har.py` | Modèle HAR (et HAR-X), préparation et nettoyage des données : code de production, réimporté par le laboratoire |
@@ -136,8 +138,8 @@ Le bouton « Relancer le calcul » (Analyse › Modèles IA, Paramètres) appell
 1. GitHub → Settings → Developer settings → Fine-grained tokens → *Generate new token* :
    accès au seul dépôt `thesee-streamlit`, permission **Actions : Read and write**.
 2. Supabase → projet Thésée → Edge Functions → Secrets : ajouter `GH_DISPATCH_TOKEN` = ce jeton.
-3. **Obligatoire** : secret `RELANCE_EMAILS` = votre adresse (seuls ces comptes peuvent relancer ; sans ce secret, la relance
-   est refusée à tous, car l'inscription est ouverte à tout compte Google).
+3. Pas de liste d'adresses (décision du propriétaire, 16/12/2026 : appli personnelle) : tout compte connecté peut relancer.
+   Le secret `RELANCE_EMAILS` n'est plus lu.
 
 Garde-fous : il faut être connecté (onglet Positions) ; refus si un calcul tourne déjà ou a démarré il y a moins de 10 minutes.
 
@@ -157,6 +159,7 @@ Arrêter la tâche : `select cron.unschedule('calcul-programme');`
 
 | PR | Apport |
 |---|---|
+| #133 | Nombre de lignes ramené à 100 € versés, avec les frais d'ordre de ton montant (UX § 57) ; titres de la poche risquée cliquables (§ 58) ; « Un ordre à la fois » pour recopier les ordres dans Trade Republic (§ 60) ; surveillance d'un jeton de lancement expiré et réactivation des quatre workflows planifiés (§ 59) ; vue `market_data_last` rapide (V26, un passage passe de 25 à 4 minutes) ; étude [`docs/ETUDE_ORDRES.md`](docs/ETUDE_ORDRES.md) ; passation [`docs/PASSATION.md`](docs/PASSATION.md) |
 | (revue de décembre, code) | Code rangé en `thesee/` (production) et `labo/` (laboratoire), frontière vérifiée par ruff et un test ; marché du calcul et état du passage sans variable globale (`marches.sur_le_marche`, `passage.py`) ; Pyright sur la production en CI ; fixtures communes Python / appli pour l'impôt PMP, le risque vu d'euros et la projection. Aucun calcul ne change |
 | (entretien) | L'appli surveille les workflows GitHub (Paramètres › Surveillance des calculs) et signale une panne ou un abandon annoncé dans les Nouveautés, avec la phrase à donner pour réparer (UX § 56) ; actions du workflow de l'appli passées sur Node.js 24 ; page [`docs/ENTRETIEN.md`](docs/ENTRETIEN.md) |
 | (revue de décembre, véracité) | Inférence EWC partout, appliquée aussi au passé par décision du propriétaire (METHODE § 4.82) : aucune décision publiée ne change, le risque à 1 an devient non probant faute de recul, le suivi réel ne conclura qu'en février 2034 ; GARCH devient la meilleure référence moyenne sans écart significatif, le niveau reste HAR (§ 58) ; Alpha Vantage : donnée manquante inconnue, jamais 0 (§ 4.83) ; journal du cron par `logging` (`journal.py`) ; action tierce de publication de l'APK épinglée par empreinte de commit ; appli : biais du survivant rappelé sur chaque niveau de backtest, probabilité de gain avec une prime de 3 %, libellé de l'examen des références (UX §§ 52 à 55) |

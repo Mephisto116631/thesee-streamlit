@@ -9,10 +9,15 @@ export interface Surveille {
   nom: string;                // nom affiché
   bloque: string;             // ce qui s'arrête s'il casse
   delaiJours: number | null;  // au-delà, plus de passage réussi = panne (null : pas de rythme fixe)
+  lanceParSupabase?: boolean; // passages du jour lancés par Supabase (workflow_dispatch, jeton GH_DISPATCH_TOKEN) : UX § 59
 }
 
+/** Au-delà, aucun passage lancé par Supabase alors que le secours tourne = jeton expiré (vendredi 16 h 30 → lundi 10 h : < 3 jours). */
+export const DELAI_LANCEMENT_JOURS = 4;
+
 export const SURVEILLES: Surveille[] = [
-  { fichier: "sync.yml", nom: "Calcul quotidien", bloque: "les cours, le portefeuille et le risque ne sont plus mis à jour", delaiJours: 4 },
+  { fichier: "sync.yml", nom: "Calcul quotidien", bloque: "les cours, le portefeuille et le risque ne sont plus mis à jour", delaiJours: 4,
+    lanceParSupabase: true },
   { fichier: "experiences.yml", nom: "Laboratoire", bloque: "les re-tests mensuels (la volatilité prévue n'est publiée que si son dernier test est probant)", delaiJours: 35 },
   { fichier: "mobile.yml", nom: "Appli (APK et version web)", bloque: "les nouvelles versions de l'appli ne sont plus publiées", delaiJours: null },
   { fichier: "presentations.yml", nom: "Présentations des entreprises", bloque: "les présentations des titres ne sont plus rafraîchies", delaiJours: 35 },
@@ -29,7 +34,7 @@ export interface Constat {
   dernier: string | null;      // date du dernier passage terminé
   lien: string | null;         // passage concerné sur GitHub
   raison: string;              // en mots simples
-  phrase: string | null;       // à donner à Claude pour réparer
+  phrase: string | null;       // à donner à qui fait l'entretien, pour réparer
 }
 
 const ECHECS = new Set(["failure", "timed_out", "startup_failure", "action_required"]);
@@ -66,6 +71,19 @@ export function analyser(w: Surveille, passages: Passage[], annotations: Annotat
     return { ...base, etat: "panne", dernier: dernier.created_at, lien: dernier.html_url,
       raison: `aucun passage réussi depuis plus de ${w.delaiJours} jours : ${w.bloque}`,
       phrase: `Le workflow « ${w.nom} » ne tourne plus depuis plus de ${w.delaiJours} jours : vérifie qu'il n'est pas suspendu par GitHub et relance-le (docs/ENTRETIEN.md).` };
+  }
+  if (w.lanceParSupabase) {
+    // Un lancement manuel ou par Supabase, même annulé ou en cours, prouve que le jeton marche
+    const lance = passages.find((p) => p.event === "workflow_dispatch");
+    const ageLance = lance ? (maintenant.getTime() - new Date(lance.created_at).getTime()) / 864e5 : Infinity;
+    if (ageLance > DELAI_LANCEMENT_JOURS) {
+      return { ...base, etat: "entretien", dernier: dernier.created_at, lien: dernier.html_url,
+        raison: `seul le passage de secours du soir tourne depuis plus de ${DELAI_LANCEMENT_JOURS} jours : les 3 passages du jour et le `
+          + "bouton « Relancer le calcul » sont arrêtés (jeton GH_DISPATCH_TOKEN sans doute expiré)",
+        phrase: "Les passages lancés par Supabase n'arrivent plus : le jeton GH_DISPATCH_TOKEN a sans doute expiré. Crée un nouveau "
+          + "jeton GitHub (accès au seul dépôt thesee-streamlit, permission Actions : Read and write) et remplace le secret "
+          + "GH_DISPATCH_TOKEN dans Supabase › Edge Functions › Secrets (README, « Relancer le calcul depuis l'appli »)." };
+    }
   }
   const abandon = annotations.filter(estAbandon);
   if (abandon.length) {

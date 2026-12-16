@@ -6,6 +6,7 @@ import { num, pct } from "../format";
 import { useParametres } from "../settings";
 import { coutAnnualise, planAchat, type Reglages } from "../strategy";
 import { lireMarche, tauxConversion } from "../marche";
+import { guideEnCours, OrdreParOrdre } from "./OrdreParOrdre";
 
 // Frais, change, fractions et prix limite : page Paramètres. Ici : seulement l'étalement de l'achat.
 const KEY = "thesee:etalement:v1";
@@ -39,6 +40,17 @@ export function PlanAchat({ capital, lignes, prix, eurusd, annees, seuil }: {
   const plan = planAchat(capital, lignes, prix, fx, r);
   const coutAn = coutAnnualise(plan.partFrais, r.fraisChange, annees);
   const t0 = plan.tranches[0];
+  // Un ordre à la fois (UX § 60) : rouvert tout seul si un passage est en cours (retour de Trade Republic)
+  const [guide, setGuide] = useState(() => Boolean(t0 && guideEnCours(t0.ordres)));
+  const enregistrer = async () => {
+    if (!t0 || !confirm("Enregistrer ces ordres dans « Mes positions » ? (à faire une fois les ordres exécutés)")) return;
+    const lignes = t0.ordres.filter((o) => o.quantite > 0).map((o) => ({
+      symbol: o.symbol, quantite: o.quantite, prix_achat_eur: Math.round((o.limite / fx) * 100) / 100,
+      frais_eur: r.fraisOrdre, date_achat: new Date().toISOString().slice(0, 10), note: "Depuis le plan d'achat",
+    }));
+    const err = await ajouterPositions(lignes);
+    flash(err ? `Erreur : ${err}` : `${lignes.length} positions enregistrées (corrige-les si le prix exécuté diffère)`);
+  };
 
   return (
     <>
@@ -87,18 +99,17 @@ export function PlanAchat({ capital, lignes, prix, eurusd, annees, seuil }: {
               <button class="more" onClick={async () => flash(await copier(t0.ordres.filter((o) => o.quantite > 0)
                 .map((o) => texteOrdre(o, undefined, devise, fx, r.fractions)).join("\n")) ? "Tous les ordres sont copiés" : "Copie impossible")}>⧉ Copier tous les ordres</button>
               <button class="more" onClick={() => ouvrirTradeRepublic()}>↗ Ouvrir Trade Republic</button>
+              {t0.ordres.some((o) => o.quantite > 0) && !guide && (
+                <button class="more" onClick={() => setGuide(true)}>▶ Un ordre à la fois</button>
+              )}
               {connecte && (
-                <button class="more" onClick={async () => {
-                  if (!confirm("Enregistrer ces ordres dans « Mes positions » ? (à faire une fois les ordres exécutés)")) return;
-                  const lignes = t0.ordres.filter((o) => o.quantite > 0).map((o) => ({
-                    symbol: o.symbol, quantite: o.quantite, prix_achat_eur: Math.round((o.limite / fx) * 100) / 100,
-                    frais_eur: r.fraisOrdre, date_achat: new Date().toISOString().slice(0, 10), note: "Depuis le plan d'achat",
-                  }));
-                  const err = await ajouterPositions(lignes);
-                  flash(err ? `Erreur : ${err}` : `${lignes.length} positions enregistrées (corrige-les si le prix exécuté diffère)`);
-                }}>✓ J'ai passé ces ordres</button>
+                <button class="more" onClick={enregistrer}>✓ J'ai passé ces ordres</button>
               )}
             </div>
+            {guide && (
+              <OrdreParOrdre ordres={t0.ordres} devise={devise} fx={fx} fractions={r.fractions} connecte={connecte}
+                enregistrer={enregistrer} fermer={() => setGuide(false)} />
+            )}
             {message && <p class="hint accent">{message}</p>}
             <p class="hint">Trade Republic n'a pas d'API publique : Thésée prépare les ordres, tu les recopies dans l'appli
               (recherche par ticker ou nom). Prix en {devise === "EUR" ? "euros, comme sur Trade Republic" : "dollars"}.</p>

@@ -52,7 +52,7 @@ export function CartePoche({ etat, maj, res, capitalTotal, liste, nomMarche, hor
                 const aLaMain = etat.symbols.includes(s);
                 return (
                   <li>
-                    <b>{s}</b>{horsSp.has(s) && <small class="accent"> Nasdaq-100</small>}
+                    <a href={`#/titre/${encodeURIComponent(s)}`} title={nom.get(s) ?? s}><b>{s}</b></a>{horsSp.has(s) && <small class="accent"> Nasdaq-100</small>}
                     <span class="muted ellipsis">{t ? `${etat.mode === "auto" ? `${pct(poids, 0, false)} · ` : ""}risque ${pct(t.vol, 0, false)} · corr. ${num(t.correlation, 2)}` : "hors calcul"}
                       {aLaMain && etat.mode === "auto" ? " · ajouté" : ""}</span>
                     <span class="nowrap"><b>{num(montant * poids, 0)} €</b>{aLaMain && <>{" "}

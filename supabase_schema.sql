@@ -588,3 +588,21 @@ alter table market_overview add column if not exists credit_horizons jsonb;
 -- V25 — Nervosité du marché européen (docs/METHODE.md § 4.71) : le VSTOXX, sinon la volatilité réelle de l'Euro Stoxx 50 sur le
 -- dernier mois ; valeur, rang depuis 2007, source. La colonne vix reste le VIX américain (anciennes versions de l'appli).
 alter table market_overview add column if not exists vol_zone jsonb;
+
+-- ==============================================================================
+-- V26 — Dernière date par titre sans parcourir toute la table (docs/ENTRETIEN.md § 2). L'ancienne vue (`max(date) … group by
+-- symbol`) lisait tout `market_data` (plus d'un million de lignes) et dépassait le délai de Supabase à chaque passage : le cron
+-- réécrivait alors tous les cours (« Vue market_data_last indisponible — écriture complète », ~25 minutes par passage). Celle-ci
+-- saute de titre en titre par l'index de la clé primaire (symbol, date) : une lecture d'index par titre. Mêmes lignes, mêmes
+-- colonnes (vérifié sur 1,4 million de lignes : résultats identiques, 10 à 25 fois plus rapide).
+-- ==============================================================================
+create or replace view market_data_last as
+with recursive titres(symbol) as (
+    (select symbol from market_data order by symbol limit 1)
+    union all
+    select (select m.symbol from market_data m where m.symbol > t.symbol order by m.symbol limit 1)
+    from titres t where t.symbol is not null
+)
+select t.symbol, (select max(m.date) from market_data m where m.symbol = t.symbol) as last_date
+from titres t where t.symbol is not null;
+alter view market_data_last set (security_invoker = true);
